@@ -559,16 +559,12 @@ public struct ConnectionSettingsView: View {
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(palette.textTertiary)
 
-                        Text(draftProfile.mode == .homeAssistant ? "Awaiting Home Assistant Traffic" : "Awaiting Live EU Traffic")
+                        Text("Awaiting Live EU Traffic")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(palette.textPrimary)
                     }
 
-                    Text(
-                        draftProfile.mode == .homeAssistant
-                            ? "Tap Test Connection & Sync Entities or trigger a vehicle control to inspect Home Assistant REST API requests and responses."
-                            : "Tap Test Login or send a command in Live EU mode to inspect HTTP requests, status codes, and raw TSP responses."
-                    )
+                    Text("Tap Test Login or send a command in Live EU mode to inspect HTTP requests, status codes, and raw TSP responses.")
                         .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

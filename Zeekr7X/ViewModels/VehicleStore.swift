@@ -26,13 +26,11 @@ public final class VehicleStore {
         hasManualThemeOverride ? themeMode.colorScheme : nil
     }
 
-    // MARK: - Cloud & Home Assistant Connection State
+    // MARK: - Cloud Connection State
 
     public var connectionProfile: ZeekrConnectionProfile
     public private(set) var activeSession: ZeekrSession?
     public private(set) var discoveredVehicles: [DiscoveredVehicle] = []
-    public private(set) var haEntities: [HAEntitySnapshot] = []
-    public private(set) var isHomeAssistantVerified: Bool = false
     public private(set) var diagnostics: [APIDiagnosticEntry] = []
     public private(set) var lastConnectionError: String?
     public private(set) var isAuthenticating: Bool = false
@@ -46,8 +44,6 @@ public final class VehicleStore {
         switch connectionProfile.mode {
         case .demo:
             return false
-        case .homeAssistant:
-            return isHomeAssistantVerified && connectionProfile.hasHomeAssistantConfig
         case .liveEU:
             return activeSession != nil && !(activeSession?.isExpired ?? true)
         }
@@ -57,14 +53,6 @@ public final class VehicleStore {
         switch connectionProfile.mode {
         case .demo:
             return "Offline Demo"
-        case .homeAssistant:
-            if isHomeAssistantVerified && connectionProfile.hasHomeAssistantConfig {
-                return "Connected · Home Assistant"
-            }
-            if connectionProfile.hasHomeAssistantConfig {
-                return "Home Assistant · Ready"
-            }
-            return "Home Assistant · Not Configured"
         case .liveEU:
             guard let session = activeSession else {
                 return "Live EU · Not Signed In"
@@ -80,7 +68,6 @@ public final class VehicleStore {
 
     private var mockClient: MockZeekrAPIClient
     private var liveClient: ZeekrEUTSPClient?
-    private var homeAssistantClient: HomeAssistantAPIClient?
     private var injectedClient: (any ZeekrAPIClientProtocol)?
     private var toastDismissTask: Task<Void, Never>?
     private var postCommandSyncTask: Task<Void, Never>?
@@ -98,15 +85,6 @@ public final class VehicleStore {
         }
         switch connectionProfile.mode {
         case .demo:
-            return mockClient
-        case .homeAssistant:
-            if let homeAssistantClient {
-                return homeAssistantClient
-            }
-            rebuildClients()
-            if let homeAssistantClient {
-                return homeAssistantClient
-            }
             return mockClient
         case .liveEU:
             if let liveClient {
@@ -175,18 +153,10 @@ public final class VehicleStore {
         rebuildClients()
     }
 
-    // MARK: - Cloud & Home Assistant Connection Management
+    // MARK: - Cloud Connection Management
 
     public func saveConnectionProfile(_ profile: ZeekrConnectionProfile) {
-        let previousHAURL = connectionProfile.homeAssistantURL
-        let previousHAToken = connectionProfile.homeAssistantToken
         connectionProfile = profile
-        if previousHAURL != profile.homeAssistantURL
-            || previousHAToken != profile.homeAssistantToken
-            || !profile.hasHomeAssistantConfig
-        {
-            isHomeAssistantVerified = false
-        }
         persistProfile(profile)
         rebuildClients()
         triggerLightHaptic()
@@ -207,75 +177,9 @@ public final class VehicleStore {
         let toast: String
         switch mode {
         case .demo: toast = "Offline Demo Mode"
-        case .homeAssistant: toast = "Home Assistant Mode"
         case .liveEU: toast = "Live EU Cloud Mode"
         }
         showToast(toast)
-    }
-
-    public func testHomeAssistantConnection() {
-        guard !isAuthenticating else { return }
-
-        guard connectionProfile.parsedHomeAssistantURL != nil else {
-            lastConnectionError = "Enter a valid Home Assistant server URL (e.g. http://192.168.1.50:8123)."
-            showToast("Invalid Home Assistant URL")
-            return
-        }
-
-        guard !connectionProfile.homeAssistantToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            lastConnectionError = "Enter your Home Assistant Long-Lived Access Token before testing."
-            showToast("Missing Home Assistant Token")
-            return
-        }
-
-        triggerMediumHaptic()
-        isAuthenticating = true
-        lastConnectionError = nil
-
-        if connectionProfile.mode != .homeAssistant {
-            connectionProfile.mode = .homeAssistant
-        }
-        persistProfile(connectionProfile)
-        rebuildClients()
-
-        guard let client = homeAssistantClient else {
-            isAuthenticating = false
-            lastConnectionError = "Unable to initialize Home Assistant client."
-            showToast("Home Assistant Setup Error")
-            return
-        }
-
-        let targetVIN = activeVIN
-
-        Task { [weak self] in
-            guard let self else { return }
-            defer { self.isAuthenticating = false }
-
-            do {
-                let apiMessage = try await client.verifyConnection()
-                let entities = try await client.fetchMatchingEntities()
-                let latestState = try await client.fetchVehicleStatus(vin: targetVIN)
-
-                self.haEntities = entities
-                self.isHomeAssistantVerified = true
-                self.lastConnectionError = nil
-
-                withAnimation(NordicAnimation.nordicEase(duration: 0.35)) {
-                    self.state = latestState
-                }
-
-                if entities.isEmpty {
-                    self.showToast("Home Assistant Connected · \(apiMessage)")
-                } else {
-                    let label = entities.count == 1 ? "1 Entity" : "\(entities.count) Entities"
-                    self.showToast("Home Assistant Synced · \(label)")
-                }
-            } catch {
-                self.isHomeAssistantVerified = false
-                self.lastConnectionError = error.localizedDescription
-                self.showToast("Home Assistant Connection Failed")
-            }
-        }
     }
 
     @discardableResult
@@ -387,8 +291,6 @@ public final class VehicleStore {
         postCommandSyncTask = nil
         activeSession = nil
         discoveredVehicles = []
-        isHomeAssistantVerified = false
-        haEntities = []
         lastConnectionError = nil
         ZeekrKeychainStore.shared.clearSession()
         rebuildClients()
@@ -434,18 +336,6 @@ public final class VehicleStore {
             isLiveNetworkEnabled: true,
             onDiagnostic: diagnosticHandler
         )
-
-        if let haURL = connectionProfile.parsedHomeAssistantURL {
-            homeAssistantClient = HomeAssistantAPIClient(
-                baseURL: haURL,
-                token: connectionProfile.homeAssistantToken,
-                entityPrefix: connectionProfile.homeAssistantEntityPrefix,
-                fallbackState: state,
-                onDiagnostic: diagnosticHandler
-            )
-        } else {
-            homeAssistantClient = nil
-        }
     }
 
     // MARK: - Toast & Presentation Actions
@@ -615,12 +505,6 @@ public final class VehicleStore {
                     self.syncCameraAngleIfNeeded(for: latest, previous: previous)
                 }
                 self.lastSyncedAt = Date()
-                if self.connectionProfile.mode == .homeAssistant {
-                    self.isHomeAssistantVerified = true
-                    if let haClient = self.homeAssistantClient {
-                        self.haEntities = await haClient.cachedMatchingEntities()
-                    }
-                }
                 self.lastConnectionError = nil
                 if !silent {
                     self.showToast("Telemetry Synced")
@@ -631,12 +515,6 @@ public final class VehicleStore {
                     self.lastConnectionError = error.localizedDescription
                     if !silent {
                         self.showToast("EU Sync Failed · Check Diagnostics")
-                    }
-                case .homeAssistant:
-                    self.isHomeAssistantVerified = false
-                    self.lastConnectionError = error.localizedDescription
-                    if !silent {
-                        self.showToast("Home Assistant Sync Failed · Check Diagnostics")
                     }
                 case .demo:
                     if !silent {
@@ -662,12 +540,6 @@ public final class VehicleStore {
                 syncCameraAngleIfNeeded(for: latest, previous: previous)
             }
             lastSyncedAt = Date()
-            if connectionProfile.mode == .homeAssistant {
-                isHomeAssistantVerified = true
-                if let haClient = homeAssistantClient {
-                    haEntities = await haClient.cachedMatchingEntities()
-                }
-            }
             lastConnectionError = nil
             showToast("Telemetry Synced")
         } catch {
@@ -1284,9 +1156,6 @@ public final class VehicleStore {
                 case .liveEU:
                     self.lastConnectionError = error.localizedDescription
                     self.showToast("EU Command Failed · Rolled Back")
-                case .homeAssistant:
-                    self.lastConnectionError = error.localizedDescription
-                    self.showToast("HA Command Failed · Rolled Back")
                 case .demo:
                     self.showToast("Command Failed · Try Again")
                 }

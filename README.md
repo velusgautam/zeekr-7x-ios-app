@@ -24,7 +24,7 @@
 
 ## Designed Like the Car It Controls
 
-Built in pure SwiftUI with zero external package dependencies, **Zeekr 7X Nordic** pairs a tailored digital studio twin of the **European Forest Green Metallic 7X Privilege AWD** (contrasting gloss-black roof, clean EU front visor, 21-inch 5-petal alloys, orange 4-piston calipers, Charcoal Black Nappa interior) with real-time 800V telemetry, spatial climate control, and direct EU TSP cloud or Home Assistant connectivity.
+Built in pure SwiftUI with zero external package dependencies, **Zeekr 7X Nordic** pairs a tailored digital studio twin of the **European Forest Green Metallic 7X Privilege AWD** (contrasting gloss-black roof, clean EU front visor, 21-inch 5-petal alloys, orange 4-piston calipers, Charcoal Black Nappa interior) with real-time 800V telemetry, spatial climate control, and direct Zeekr EU TSP cloud connectivity.
 
 <div align="center">
   <img src="docs/images/screens-showcase.png" alt="Zeekr 7X iOS Real App Screenshots: Nordic Night Front 3/4, Nordic Night Side Profile, Nordic Frost Front 3/4, Nordic Frost Side Profile" width="100%" />
@@ -57,8 +57,8 @@ Built in pure SwiftUI with zero external package dependencies, **Zeekr 7X Nordic
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Triple-Mode Connectivity</h3>
-      <p>Explore instantly in interactive <strong>Offline Demo Mode</strong>, connect directly to the <strong>Zeekr EU TSP Cloud</strong> (<code>eu-snc-tsp-api-gw.zeekrlife.com</code>) with HMAC-SHA256 request signing and Keychain storage, or bridge through your self-hosted <strong>Home Assistant</strong> instance.</p>
+      <h3>Direct EU Cloud &amp; Offline Demo</h3>
+      <p>Explore immediately with realistic offline telemetry out of the box, or connect directly to the <strong>Zeekr EU TSP Cloud</strong> (<code>eu-snc-tsp-api-gw.zeekrlife.com</code>) with HMAC-SHA256 request signing, encrypted Keychain persistence, and live HTTP diagnostics.</p>
     </td>
     <td width="50%" valign="top">
       <h3>Seamless Cold Launch &amp; 8pt Grid</h3>
@@ -149,7 +149,7 @@ Every screen, studio backdrop, and vehicle photograph automatically adapts betwe
 
 ## Architecture
 
-State flows unidirectionally through `@Observable VehicleStore`, decoupling all SwiftUI views cleanly from the Demo Engine, Zeekr EU TSP client, and Home Assistant REST bridge.
+State flows unidirectionally through `@Observable VehicleStore`, decoupling all SwiftUI views cleanly from the Demo Engine, Zeekr EU TSP client, and Trip Orchestrator.
 
 <div align="center">
   <img src="docs/images/architecture-diagram.png" alt="Zeekr 7X iOS Unidirectional Architecture Diagram" width="100%" />
@@ -169,7 +169,6 @@ Zeekr7X/
 │   └── VehicleStore.swift             # @Observable store, Trip Orchestrator queue/sync, optimistic commands
 ├── Services/
 │   ├── ZeekrAPIClient.swift           # EU TSP auth & vehicle telemetry/command endpoints
-│   ├── HomeAssistantAPIClient.swift   # Home Assistant entity discovery & control bridge
 │   └── ZeekrKeychainStore.swift       # Encrypted credential, VIN, and bearer session persistence
 ├── Views/
 │   ├── RootNavigationView.swift       # NavigationStack, adaptive LaunchLoadingView, toasts
@@ -178,7 +177,7 @@ Zeekr7X/
 │   ├── Climate/                       # Spatial Nappa cabin, seat heat/vent, steering heat, spectrum
 │   ├── Charging/                      # 800V DC / 22 kW AC telemetry, future-date scheduled trips, V2L
 │   ├── Location/                      # Map view & Sentry Mode 360° perimeter guard
-│   ├── Settings/                      # Vehicle specs, theme switcher, EU Cloud & HA diagnostics
+│   ├── Settings/                      # Vehicle specs, theme switcher & EU Cloud diagnostics
 │   └── Components/                    # Shared Nordic glyphs, seasonal particles, nav headers
 ├── Config/
 │   ├── Secrets.xcconfig.template      # Local EU TSP build config template (real secrets gitignored)
@@ -218,10 +217,6 @@ Select any iOS Simulator (e.g. **iPhone 16 Pro**) and press `Cmd + R`. The app l
    ```
 2. Populate your locally extracted EU HMAC signing material (`hmac_access_key`, `hmac_secret_key`, `prod_secret`, `password_public_key`, `vin_key`, `vin_iv`) using [`Wysie/zeekr_key_extractor`](https://github.com/Wysie/zeekr_key_extractor).
 3. In the app, navigate to **Settings → EU Cloud** to enter your secondary EU account credentials, VIN, or paste/import keys directly into encrypted iOS Keychain storage.
-
-### 3. Home Assistant Bridge Mode
-
-Already syncing your Zeekr via Home Assistant? Open **Settings → Connection**, select **Home Assistant**, enter your server URL (e.g. `http://homeassistant.local:8123`) and Long-Lived Access Token, and tap **Test Connection** to auto-discover your Zeekr 7X entities.
 
 ---
 

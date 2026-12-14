@@ -3,17 +3,15 @@ import Security
 
 // MARK: - Connection Mode
 
-/// Transport mode selecting between the offline 2026 Zeekr 7X simulator, Home Assistant bridge,
+/// Transport mode selecting between the offline 2026 Zeekr 7X simulator
 /// and the live EU TSP cloud.
 public enum ConnectionMode: String, CaseIterable, Codable, Sendable {
     case demo = "Demo (Offline)"
-    case homeAssistant = "Home Assistant"
     case liveEU = "Live EU Cloud"
 
     public var shortLabel: String {
         switch self {
         case .demo: "Demo"
-        case .homeAssistant: "Home Asst"
         case .liveEU: "EU Cloud"
         }
     }
@@ -21,7 +19,7 @@ public enum ConnectionMode: String, CaseIterable, Codable, Sendable {
 
 // MARK: - Connection Profile
 
-/// Persisted connection configuration for Home Assistant and EU TSP cloud credentials/signing keys.
+/// Persisted connection configuration for EU TSP cloud credentials/signing keys.
 ///
 /// Stored exclusively in the iOS Keychain via `ZeekrKeychainStore` using
 /// `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`.
@@ -40,9 +38,6 @@ public struct ZeekrConnectionProfile: Equatable, Codable, Sendable {
     public var passwordPublicKey: String
     public var vinKey: String
     public var vinIV: String
-    public var homeAssistantURL: String
-    public var homeAssistantToken: String
-    public var homeAssistantEntityPrefix: String
 
     public init(
         mode: ConnectionMode = .liveEU,
@@ -58,10 +53,7 @@ public struct ZeekrConnectionProfile: Equatable, Codable, Sendable {
         prodSecret: String = "",
         passwordPublicKey: String = "",
         vinKey: String = "",
-        vinIV: String = "",
-        homeAssistantURL: String = "",
-        homeAssistantToken: String = "",
-        homeAssistantEntityPrefix: String = "zeekr_7x"
+        vinIV: String = ""
     ) {
         self.mode = mode
         self.authGatewayHost = authGatewayHost
@@ -77,9 +69,6 @@ public struct ZeekrConnectionProfile: Equatable, Codable, Sendable {
         self.passwordPublicKey = passwordPublicKey
         self.vinKey = vinKey
         self.vinIV = vinIV
-        self.homeAssistantURL = homeAssistantURL
-        self.homeAssistantToken = homeAssistantToken
-        self.homeAssistantEntityPrefix = homeAssistantEntityPrefix
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -97,15 +86,12 @@ public struct ZeekrConnectionProfile: Equatable, Codable, Sendable {
         case passwordPublicKey
         case vinKey
         case vinIV
-        case homeAssistantURL
-        case homeAssistantToken
-        case homeAssistantEntityPrefix
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let decodedMode = try container.decodeIfPresent(ConnectionMode.self, forKey: .mode) ?? .liveEU
-        self.mode = (decodedMode == .liveEU) ? .liveEU : .liveEU
+        let _ = try? container.decodeIfPresent(String.self, forKey: .mode)
+        self.mode = .liveEU
         self.authGatewayHost = try container.decodeIfPresent(String.self, forKey: .authGatewayHost) ?? "gateway-pub-azure.zeekr.eu"
         self.gatewayHost = try container.decodeIfPresent(String.self, forKey: .gatewayHost) ?? "eu-snc-tsp-api-gw.zeekrlife.com"
         self.email = try container.decodeIfPresent(String.self, forKey: .email) ?? ""
@@ -119,42 +105,6 @@ public struct ZeekrConnectionProfile: Equatable, Codable, Sendable {
         self.passwordPublicKey = try container.decodeIfPresent(String.self, forKey: .passwordPublicKey) ?? ""
         self.vinKey = try container.decodeIfPresent(String.self, forKey: .vinKey) ?? ""
         self.vinIV = try container.decodeIfPresent(String.self, forKey: .vinIV) ?? ""
-        self.homeAssistantURL = try container.decodeIfPresent(String.self, forKey: .homeAssistantURL) ?? ""
-        self.homeAssistantToken = try container.decodeIfPresent(String.self, forKey: .homeAssistantToken) ?? ""
-        self.homeAssistantEntityPrefix = try container.decodeIfPresent(String.self, forKey: .homeAssistantEntityPrefix) ?? "zeekr_7x"
-    }
-
-    /// Trims whitespace and trailing slashes and validates an `http://` or `https://` Home Assistant base URL.
-    public var parsedHomeAssistantURL: URL? {
-        var trimmed = homeAssistantURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        while trimmed.hasSuffix("/") {
-            trimmed.removeLast()
-        }
-        guard !trimmed.isEmpty else {
-            return nil
-        }
-
-        if !trimmed.contains("://") {
-            trimmed = "http://\(trimmed)"
-        }
-
-        guard
-            let components = URLComponents(string: trimmed),
-            let scheme = components.scheme?.lowercased(),
-            scheme == "http" || scheme == "https",
-            let host = components.host,
-            !host.isEmpty,
-            let url = components.url
-        else {
-            return nil
-        }
-
-        return url
-    }
-
-    public var hasHomeAssistantConfig: Bool {
-        parsedHomeAssistantURL != nil
-            && !homeAssistantToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Safely constructs `https://\(authGatewayHost)`, falling back to `ZeekrEUConfiguration.productionEU.authBaseURL`.
