@@ -1,0 +1,647 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		35E9501AAD3A63B554947957 /* Zeekr7XCoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16564BB586FBB59AE219326 /* Zeekr7XCoreTests.swift */; };
+		4603F45A365C0505D0CC259B /* Zeekr7XApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A1FA5013A2DD756784D0B61 /* Zeekr7XApp.swift */; };
+		487907E0FA43B6EE24C6D077 /* LocationSentryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AB751B4F8E1BF5B39A04098 /* LocationSentryView.swift */; };
+		4FAADE07795D6906EDAC5443 /* NordicComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94334593198CE2B646ADE85 /* NordicComponents.swift */; };
+		686020BFF26A16FF0DCD56B7 /* VehicleState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06F29DDA5D1A388D598287D4 /* VehicleState.swift */; };
+		6FF9D71C6BD655368E6CADB7 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86FAA187A5463701D2EE311E /* HomeView.swift */; };
+		774C71A706884F86E86C19F8 /* RootNavigationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 774C109A99E89D2C65D706B1 /* RootNavigationView.swift */; };
+		8308D9B61D073C31EA272F2E /* ZeekrAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24EE306DBF54514EB55D5AD2 /* ZeekrAPIClient.swift */; };
+		9B4E21C8A5D7491E88F301A2 /* ZeekrKeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4E21C8A5D7491E88F301A1 /* ZeekrKeychainStore.swift */; };
+		9B4E21C8A5D7491E88F301B2 /* ConnectionSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4E21C8A5D7491E88F301B1 /* ConnectionSettingsView.swift */; };
+		9B4E21C8A5D7491E88F301D2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4E21C8A5D7491E88F301D1 /* SettingsView.swift */; };
+		9B4E21C8A5D7491E88F301C2 /* HomeAssistantAPIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4E21C8A5D7491E88F301C1 /* HomeAssistantAPIClient.swift */; };
+		AD8FB25430068BE9A0A16267 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F27350402AF113B3B6541427 /* Assets.xcassets */; };
+		B772D5E402D0844EAFFB10A6 /* NordicTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48DDF1DA242D9026CCE67E83 /* NordicTheme.swift */; };
+		C418578AEDCF9529D48206BD /* VehicleStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF61428C9D5816736EE00A2A /* VehicleStore.swift */; };
+		D2F00461F0E423DB52987730 /* ChargingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2F59798AAC8F45FE180750 /* ChargingView.swift */; };
+		ED4C10406791868FE3B9D91B /* ClimateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCE955661120CDA92BF1302F /* ClimateView.swift */; };
+		F27C6B555C0000618B2638F8 /* ControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3407299BE49CAF18DA5CCF76 /* ControlsView.swift */; };
+		F99A9207998051C55ECF3933 /* HeroStageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AE4A0812A83A831FF296E83 /* HeroStageView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		2D0F61DBC9654AB61CE31A99 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 8B60E16485868E535E20E968 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D491F78B2F69750F4F74C229;
+			remoteInfo = Zeekr7X;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		06F29DDA5D1A388D598287D4 /* VehicleState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleState.swift; path = Zeekr7X/Models/VehicleState.swift; sourceTree = SOURCE_ROOT; };
+		1146D323038681ED0A34BAC7 /* Secrets.xcconfig.template */ = {isa = PBXFileReference; lastKnownFileType = text; name = Secrets.xcconfig.template; path = Zeekr7X/Config/Secrets.xcconfig.template; sourceTree = SOURCE_ROOT; };
+		A8B1C2D3E4F5467890123401 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Base.xcconfig; path = Zeekr7X/Config/Base.xcconfig; sourceTree = SOURCE_ROOT; };
+		A8B1C2D3E4F5467890123402 /* Local.xcconfig.template */ = {isa = PBXFileReference; lastKnownFileType = text; name = Local.xcconfig.template; path = Zeekr7X/Config/Local.xcconfig.template; sourceTree = SOURCE_ROOT; };
+		A8B1C2D3E4F5467890123403 /* zeekr_secrets.json.template */ = {isa = PBXFileReference; lastKnownFileType = text; name = zeekr_secrets.json.template; path = Zeekr7X/Config/zeekr_secrets.json.template; sourceTree = SOURCE_ROOT; };
+		1AE4A0812A83A831FF296E83 /* HeroStageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HeroStageView.swift; path = Zeekr7X/Views/Home/HeroStageView.swift; sourceTree = SOURCE_ROOT; };
+		24EE306DBF54514EB55D5AD2 /* ZeekrAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ZeekrAPIClient.swift; path = Zeekr7X/Services/ZeekrAPIClient.swift; sourceTree = SOURCE_ROOT; };
+		3407299BE49CAF18DA5CCF76 /* ControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ControlsView.swift; path = Zeekr7X/Views/Controls/ControlsView.swift; sourceTree = SOURCE_ROOT; };
+		48DDF1DA242D9026CCE67E83 /* NordicTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NordicTheme.swift; path = Zeekr7X/Theme/NordicTheme.swift; sourceTree = SOURCE_ROOT; };
+		5AB751B4F8E1BF5B39A04098 /* LocationSentryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LocationSentryView.swift; path = Zeekr7X/Views/Location/LocationSentryView.swift; sourceTree = SOURCE_ROOT; };
+		774C109A99E89D2C65D706B1 /* RootNavigationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RootNavigationView.swift; path = Zeekr7X/Views/RootNavigationView.swift; sourceTree = SOURCE_ROOT; };
+		7B29D6FCA8B363DA3F3385CD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = Zeekr7X/Resources/Info.plist; sourceTree = SOURCE_ROOT; };
+		815BAC22642C2BDCF01A5555 /* Zeekr7XTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Zeekr7XTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		86FAA187A5463701D2EE311E /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HomeView.swift; path = Zeekr7X/Views/Home/HomeView.swift; sourceTree = SOURCE_ROOT; };
+		9A1FA5013A2DD756784D0B61 /* Zeekr7XApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Zeekr7XApp.swift; path = Zeekr7X/App/Zeekr7XApp.swift; sourceTree = SOURCE_ROOT; };
+		9B4E21C8A5D7491E88F301A1 /* ZeekrKeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ZeekrKeychainStore.swift; path = Zeekr7X/Services/ZeekrKeychainStore.swift; sourceTree = SOURCE_ROOT; };
+		9B4E21C8A5D7491E88F301B1 /* ConnectionSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ConnectionSettingsView.swift; path = Zeekr7X/Views/Settings/ConnectionSettingsView.swift; sourceTree = SOURCE_ROOT; };
+		9B4E21C8A5D7491E88F301D1 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SettingsView.swift; path = Zeekr7X/Views/Settings/SettingsView.swift; sourceTree = SOURCE_ROOT; };
+		9B4E21C8A5D7491E88F301C1 /* HomeAssistantAPIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HomeAssistantAPIClient.swift; path = Zeekr7X/Services/HomeAssistantAPIClient.swift; sourceTree = SOURCE_ROOT; };
+		A16564BB586FBB59AE219326 /* Zeekr7XCoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Zeekr7XCoreTests.swift; path = Zeekr7XTests/Zeekr7XCoreTests.swift; sourceTree = SOURCE_ROOT; };
+		AFA1E0DEBA9BD47403FA82D2 /* Zeekr7X.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Zeekr7X.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BCE955661120CDA92BF1302F /* ClimateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ClimateView.swift; path = Zeekr7X/Views/Climate/ClimateView.swift; sourceTree = SOURCE_ROOT; };
+		CC2F59798AAC8F45FE180750 /* ChargingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ChargingView.swift; path = Zeekr7X/Views/Charging/ChargingView.swift; sourceTree = SOURCE_ROOT; };
+		DF61428C9D5816736EE00A2A /* VehicleStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleStore.swift; path = Zeekr7X/ViewModels/VehicleStore.swift; sourceTree = SOURCE_ROOT; };
+		F27350402AF113B3B6541427 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Zeekr7X/Resources/Assets.xcassets; sourceTree = SOURCE_ROOT; };
+		F94334593198CE2B646ADE85 /* NordicComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NordicComponents.swift; path = Zeekr7X/Views/Components/NordicComponents.swift; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A6C0F604E5C0514BAEE127B3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E03A35629272B0F97A840F2B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1B079A8A61B937C8DF499F95 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				F94334593198CE2B646ADE85 /* NordicComponents.swift */,
+			);
+			name = Components;
+			sourceTree = "<group>";
+		};
+		2D7236920881C86B24371F55 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				774C109A99E89D2C65D706B1 /* RootNavigationView.swift */,
+				1B079A8A61B937C8DF499F95 /* Components */,
+				72821DBA5E8966C2CF3BD877 /* Home */,
+				FB67DF30ED33C1E77291E364 /* Controls */,
+				E20C98C935225B6625430765 /* Climate */,
+				43426C312C6893E5045CBEE0 /* Charging */,
+				68237C292818148CADB80F6C /* Location */,
+				9B4E21C8A5D7491E88F301C0 /* Settings */,
+			);
+			name = Views;
+			sourceTree = "<group>";
+		};
+		43426C312C6893E5045CBEE0 /* Charging */ = {
+			isa = PBXGroup;
+			children = (
+				CC2F59798AAC8F45FE180750 /* ChargingView.swift */,
+			);
+			name = Charging;
+			sourceTree = "<group>";
+		};
+		4A0FAD7FDFD7143445BD32D6 /* Zeekr7X */ = {
+			isa = PBXGroup;
+			children = (
+				56242CB67C35D5AA575918D5 /* App */,
+				BC8814B2CC5D56CB76DD0805 /* Theme */,
+				B257203CD0D7DE01AD1F5138 /* Models */,
+				DE6977616E591BAE7A50E3A1 /* Services */,
+				C47742DC99352BBED3A6CF8D /* ViewModels */,
+				2D7236920881C86B24371F55 /* Views */,
+				8EB37DD076CC020C0C2FCBD3 /* Resources */,
+				818B38D2BECA881FA1D69F8D /* Config */,
+			);
+			name = Zeekr7X;
+			sourceTree = "<group>";
+		};
+		56242CB67C35D5AA575918D5 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				9A1FA5013A2DD756784D0B61 /* Zeekr7XApp.swift */,
+			);
+			name = App;
+			sourceTree = "<group>";
+		};
+		68237C292818148CADB80F6C /* Location */ = {
+			isa = PBXGroup;
+			children = (
+				5AB751B4F8E1BF5B39A04098 /* LocationSentryView.swift */,
+			);
+			name = Location;
+			sourceTree = "<group>";
+		};
+		72821DBA5E8966C2CF3BD877 /* Home */ = {
+			isa = PBXGroup;
+			children = (
+				1AE4A0812A83A831FF296E83 /* HeroStageView.swift */,
+				86FAA187A5463701D2EE311E /* HomeView.swift */,
+			);
+			name = Home;
+			sourceTree = "<group>";
+		};
+		818B38D2BECA881FA1D69F8D /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				A8B1C2D3E4F5467890123401 /* Base.xcconfig */,
+				A8B1C2D3E4F5467890123402 /* Local.xcconfig.template */,
+				1146D323038681ED0A34BAC7 /* Secrets.xcconfig.template */,
+				A8B1C2D3E4F5467890123403 /* zeekr_secrets.json.template */,
+			);
+			name = Config;
+			sourceTree = "<group>";
+		};
+		8EB37DD076CC020C0C2FCBD3 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				F27350402AF113B3B6541427 /* Assets.xcassets */,
+				7B29D6FCA8B363DA3F3385CD /* Info.plist */,
+			);
+			name = Resources;
+			sourceTree = "<group>";
+		};
+		94F9AD917135469E142F650B /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				AFA1E0DEBA9BD47403FA82D2 /* Zeekr7X.app */,
+				815BAC22642C2BDCF01A5555 /* Zeekr7XTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		9F133DE63ECCEC4BEA5AE8B1 = {
+			isa = PBXGroup;
+			children = (
+				4A0FAD7FDFD7143445BD32D6 /* Zeekr7X */,
+				E7DDC9E4F41129F5288C01BD /* Zeekr7XTests */,
+				94F9AD917135469E142F650B /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		9B4E21C8A5D7491E88F301C0 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				9B4E21C8A5D7491E88F301D1 /* SettingsView.swift */,
+				9B4E21C8A5D7491E88F301B1 /* ConnectionSettingsView.swift */,
+			);
+			name = Settings;
+			sourceTree = "<group>";
+		};
+		B257203CD0D7DE01AD1F5138 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				06F29DDA5D1A388D598287D4 /* VehicleState.swift */,
+			);
+			name = Models;
+			sourceTree = "<group>";
+		};
+		BC8814B2CC5D56CB76DD0805 /* Theme */ = {
+			isa = PBXGroup;
+			children = (
+				48DDF1DA242D9026CCE67E83 /* NordicTheme.swift */,
+			);
+			name = Theme;
+			sourceTree = "<group>";
+		};
+		C47742DC99352BBED3A6CF8D /* ViewModels */ = {
+			isa = PBXGroup;
+			children = (
+				DF61428C9D5816736EE00A2A /* VehicleStore.swift */,
+			);
+			name = ViewModels;
+			sourceTree = "<group>";
+		};
+		DE6977616E591BAE7A50E3A1 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				24EE306DBF54514EB55D5AD2 /* ZeekrAPIClient.swift */,
+				9B4E21C8A5D7491E88F301A1 /* ZeekrKeychainStore.swift */,
+				9B4E21C8A5D7491E88F301C1 /* HomeAssistantAPIClient.swift */,
+			);
+			name = Services;
+			sourceTree = "<group>";
+		};
+		E20C98C935225B6625430765 /* Climate */ = {
+			isa = PBXGroup;
+			children = (
+				BCE955661120CDA92BF1302F /* ClimateView.swift */,
+			);
+			name = Climate;
+			sourceTree = "<group>";
+		};
+		E7DDC9E4F41129F5288C01BD /* Zeekr7XTests */ = {
+			isa = PBXGroup;
+			children = (
+				A16564BB586FBB59AE219326 /* Zeekr7XCoreTests.swift */,
+			);
+			name = Zeekr7XTests;
+			sourceTree = "<group>";
+		};
+		FB67DF30ED33C1E77291E364 /* Controls */ = {
+			isa = PBXGroup;
+			children = (
+				3407299BE49CAF18DA5CCF76 /* ControlsView.swift */,
+			);
+			name = Controls;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		9C403E68151518887E302DCA /* Zeekr7XTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 281622FF7AC1386D1978ABEE /* Build configuration list for PBXNativeTarget "Zeekr7XTests" */;
+			buildPhases = (
+				155D80516E4B4EC94ABF3CFC /* Sources */,
+				E03A35629272B0F97A840F2B /* Frameworks */,
+				2D356DF0CF5882EE47EE4875 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DEF2ACEEAAC1062EB8C65A58 /* PBXTargetDependency */,
+			);
+			name = Zeekr7XTests;
+			productName = Zeekr7XTests;
+			productReference = 815BAC22642C2BDCF01A5555 /* Zeekr7XTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		D491F78B2F69750F4F74C229 /* Zeekr7X */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3083060FFD84BD9788D1F7DA /* Build configuration list for PBXNativeTarget "Zeekr7X" */;
+			buildPhases = (
+				0D41A93F9DD41D7DA1DF9C61 /* Sources */,
+				A6C0F604E5C0514BAEE127B3 /* Frameworks */,
+				2F709C7A1CCDA464BA8C779A /* Resources */,
+				A8B1C2D3E4F5467890123404 /* Copy Optional Local Secrets */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Zeekr7X;
+			productName = Zeekr7X;
+			productReference = AFA1E0DEBA9BD47403FA82D2 /* Zeekr7X.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		8B60E16485868E535E20E968 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					9C403E68151518887E302DCA = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = D491F78B2F69750F4F74C229;
+					};
+					D491F78B2F69750F4F74C229 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = D352BA36ECCA4E22D22A50E5 /* Build configuration list for PBXProject "Zeekr7X" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 9F133DE63ECCEC4BEA5AE8B1;
+			productRefGroup = 94F9AD917135469E142F650B /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D491F78B2F69750F4F74C229 /* Zeekr7X */,
+				9C403E68151518887E302DCA /* Zeekr7XTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		2D356DF0CF5882EE47EE4875 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2F709C7A1CCDA464BA8C779A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AD8FB25430068BE9A0A16267 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A8B1C2D3E4F5467890123404 /* Copy Optional Local Secrets */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy Optional Local Secrets";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "SECRETS_SRC=\"${SRCROOT}/Zeekr7X/Config/zeekr_secrets.json\"\nSECRETS_DST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/zeekr_secrets.json\"\nif [ -f \"$SECRETS_SRC\" ]; then\n    cp -f \"$SECRETS_SRC\" \"$SECRETS_DST\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0D41A93F9DD41D7DA1DF9C61 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4603F45A365C0505D0CC259B /* Zeekr7XApp.swift in Sources */,
+				B772D5E402D0844EAFFB10A6 /* NordicTheme.swift in Sources */,
+				686020BFF26A16FF0DCD56B7 /* VehicleState.swift in Sources */,
+				8308D9B61D073C31EA272F2E /* ZeekrAPIClient.swift in Sources */,
+				9B4E21C8A5D7491E88F301A2 /* ZeekrKeychainStore.swift in Sources */,
+				9B4E21C8A5D7491E88F301C2 /* HomeAssistantAPIClient.swift in Sources */,
+				9B4E21C8A5D7491E88F301B2 /* ConnectionSettingsView.swift in Sources */,
+				9B4E21C8A5D7491E88F301D2 /* SettingsView.swift in Sources */,
+				C418578AEDCF9529D48206BD /* VehicleStore.swift in Sources */,
+				4FAADE07795D6906EDAC5443 /* NordicComponents.swift in Sources */,
+				774C71A706884F86E86C19F8 /* RootNavigationView.swift in Sources */,
+				F99A9207998051C55ECF3933 /* HeroStageView.swift in Sources */,
+				6FF9D71C6BD655368E6CADB7 /* HomeView.swift in Sources */,
+				F27C6B555C0000618B2638F8 /* ControlsView.swift in Sources */,
+				ED4C10406791868FE3B9D91B /* ClimateView.swift in Sources */,
+				D2F00461F0E423DB52987730 /* ChargingView.swift in Sources */,
+				487907E0FA43B6EE24C6D077 /* LocationSentryView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		155D80516E4B4EC94ABF3CFC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				35E9501AAD3A63B554947957 /* Zeekr7XCoreTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		DEF2ACEEAAC1062EB8C65A58 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D491F78B2F69750F4F74C229 /* Zeekr7X */;
+			targetProxy = 2D0F61DBC9654AB61CE31A99 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2D40AD6CB2E536D1F0B62292 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		2EC79BE109C51507A710E19D /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A8B1C2D3E4F5467890123401 /* Base.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Zeekr7X/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Zeekr 7X";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		58BF9E882543FB7B50E14D0A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nordic.zeekr7x.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Zeekr7X.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Zeekr7X";
+			};
+			name = Release;
+		};
+		B432A32B68726040B9B79262 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A8B1C2D3E4F5467890123401 /* Base.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_ASSET_PATHS = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Zeekr7X/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Zeekr 7X";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		CEBF8CBD3974B285C7E4FCDB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		F01C7500C689DDE832A3A7D8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.nordic.zeekr7x.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Zeekr7X.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Zeekr7X";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		281622FF7AC1386D1978ABEE /* Build configuration list for PBXNativeTarget "Zeekr7XTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F01C7500C689DDE832A3A7D8 /* Debug */,
+				58BF9E882543FB7B50E14D0A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		3083060FFD84BD9788D1F7DA /* Build configuration list for PBXNativeTarget "Zeekr7X" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B432A32B68726040B9B79262 /* Debug */,
+				2EC79BE109C51507A710E19D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D352BA36ECCA4E22D22A50E5 /* Build configuration list for PBXProject "Zeekr7X" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CEBF8CBD3974B285C7E4FCDB /* Debug */,
+				2D40AD6CB2E536D1F0B62292 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 8B60E16485868E535E20E968 /* Project object */;
+}

@@ -1,0 +1,1549 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zeekr 7X · Nordic iOS Companion</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* ==========================================================================
+           DESIGN TOKENS: NORDIC NIGHT (DARK) & NORDIC FROST (LIGHT)
+           ========================================================================== */
+        :root {
+            --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+            --transition-theme: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+                                color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+                                border-color 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        [data-theme="dark"] {
+            --studio-backdrop: #050606;
+            --bg-primary: #0B0D0C;
+            --bg-elevated: #141715;
+            --bg-surface: #1A1E1C;
+            --bg-surface-hover: #222825;
+            --border-hairline: rgba(255, 255, 255, 0.08);
+            --border-subtle: rgba(255, 255, 255, 0.13);
+            --text-primary: #F4F6F5;
+            --text-secondary: #8E9893;
+            --text-tertiary: #5C6661;
+            --accent-pine: #34D399;
+            --accent-pine-soft: rgba(52, 211, 153, 0.14);
+            --accent-pine-border: rgba(52, 211, 153, 0.38);
+            --hero-spotlight: radial-gradient(ellipse 85% 65% at 50% 42%, rgba(42, 74, 58, 0.28) 0%, rgba(11, 13, 12, 0) 72%);
+            --floor-shadow: radial-gradient(ellipse 72% 24% at 50% 50%, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.35) 55%, rgba(0, 0, 0, 0) 100%);
+            --floor-glow: radial-gradient(ellipse 58% 22% at 50% 50%, rgba(30, 82, 58, 0.32) 0%, rgba(11, 13, 12, 0) 75%);
+            --bezel-outer: #1C1F1E;
+            --bezel-inner: #000000;
+            --toolbar-bg: rgba(20, 23, 21, 0.85);
+            --map-bg: #111513;
+            --map-road: #202724;
+            --map-water: #0D191E;
+        }
+
+        [data-theme="light"] {
+            --studio-backdrop: #E7EAE6;
+            --bg-primary: #F5F6F4;
+            --bg-elevated: #FFFFFF;
+            --bg-surface: #ECEFEA;
+            --bg-surface-hover: #E2E6E0;
+            --border-hairline: rgba(15, 24, 20, 0.07);
+            --border-subtle: rgba(15, 24, 20, 0.12);
+            --text-primary: #111614;
+            --text-secondary: #5B6660;
+            --text-tertiary: #8A958F;
+            --accent-pine: #1B5E42;
+            --accent-pine-soft: rgba(27, 94, 66, 0.11);
+            --accent-pine-border: rgba(27, 94, 66, 0.32);
+            --hero-spotlight: radial-gradient(ellipse 85% 65% at 50% 42%, rgba(255, 255, 255, 0.95) 0%, rgba(245, 246, 244, 0) 72%);
+            --floor-shadow: radial-gradient(ellipse 70% 22% at 50% 50%, rgba(15, 24, 20, 0.24) 0%, rgba(15, 24, 20, 0.09) 55%, rgba(15, 24, 20, 0) 100%);
+            --floor-glow: radial-gradient(ellipse 58% 20% at 50% 50%, rgba(27, 94, 66, 0.08) 0%, rgba(245, 246, 244, 0) 75%);
+            --bezel-outer: #2A2E2C;
+            --bezel-inner: #0D0F0E;
+            --toolbar-bg: rgba(255, 255, 255, 0.86);
+            --map-bg: #E8ECE7;
+            --map-road: #FFFFFF;
+            --map-water: #D4E4EA;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: var(--font-sans);
+            background-color: var(--studio-backdrop);
+            color: var(--text-primary);
+            transition: var(--transition-theme);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px 16px 32px;
+            overflow-x: hidden;
+        }
+
+        .tabular {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* ==========================================================================
+           FLOATING STUDIO TOOLBAR (OUTSIDE IPHONE FRAME)
+           ========================================================================== */
+        .studio-toolbar {
+            background: var(--toolbar-bg);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid var(--border-subtle);
+            border-radius: 9999px;
+            padding: 6px 8px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            margin-bottom: 18px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+            max-width: 100%;
+        }
+
+        .toolbar-btn {
+            font-size: 12px;
+            font-weight: 500;
+            padding: 6px 12px;
+            border-radius: 9999px;
+            color: var(--text-secondary);
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+        }
+
+        .toolbar-btn:hover {
+            color: var(--text-primary);
+            background: var(--bg-surface);
+        }
+
+        .toolbar-btn.active {
+            color: var(--text-primary);
+            background: var(--bg-surface-hover);
+            box-shadow: inset 0 0 0 1px var(--border-subtle);
+        }
+
+        .toolbar-divider {
+            width: 1px;
+            height: 16px;
+            background: var(--border-subtle);
+            margin: 0 2px;
+        }
+
+        /* ==========================================================================
+           IPHONE 16 PRO HARDWARE FRAME (EXACT 393 x 852 VIEWPORT)
+           ========================================================================== */
+        .iphone-shell {
+            width: 413px;
+            max-width: 100%;
+            height: 872px;
+            background: var(--bezel-outer);
+            border-radius: 58px;
+            padding: 10px;
+            box-shadow:
+                0 32px 80px rgba(0, 0, 0, 0.42),
+                0 0 0 1px rgba(255, 255, 255, 0.12) inset;
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        .iphone-screen {
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-primary);
+            border-radius: 48px;
+            overflow: hidden;
+            position: relative;
+            transition: var(--transition-theme);
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Status Bar & Dynamic Island */
+        .ios-status-bar {
+            height: 54px;
+            padding: 14px 28px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: relative;
+            z-index: 40;
+            flex-shrink: 0;
+        }
+
+        .dynamic-island {
+            width: 120px;
+            height: 34px;
+            background: #000000;
+            border-radius: 20px;
+            position: absolute;
+            left: 50%;
+            top: 11px;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding-right: 12px;
+        }
+
+        .dynamic-island-cam {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #1e293b, #020617 70%);
+            box-shadow: inset 0 0 2px rgba(255,255,255,0.2);
+        }
+
+        /* Home Indicator */
+        .ios-home-indicator {
+            position: absolute;
+            bottom: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 134px;
+            height: 5px;
+            border-radius: 9999px;
+            background: var(--text-primary);
+            opacity: 0.22;
+            z-index: 50;
+            pointer-events: none;
+        }
+
+        /* ==========================================================================
+           IOS NAVIGATION STACK (PUSH / POP TRANSITIONS)
+           ========================================================================== */
+        .screen-container {
+            position: relative;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .app-screen {
+            position: absolute;
+            inset: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding-bottom: 36px;
+            background-color: var(--bg-primary);
+            transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.3s ease, background-color 0.35s ease;
+            scrollbar-width: none;
+        }
+
+        .app-screen::-webkit-scrollbar {
+            display: none;
+        }
+
+        .app-screen.home-screen {
+            z-index: 10;
+            transform: translateX(0);
+            opacity: 1;
+        }
+
+        .app-screen.home-screen.pushed {
+            transform: translateX(-24%);
+            opacity: 0.45;
+            pointer-events: none;
+        }
+
+        .app-screen.sub-screen {
+            z-index: 20;
+            transform: translateX(100%);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .app-screen.sub-screen.active {
+            transform: translateX(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        /* ==========================================================================
+           HOME HERO STAGE: OFFICIAL ZEEKR 7X PNG + LIVE OVERLAYS
+           ========================================================================== */
+        .hero-stage {
+            position: relative;
+            width: 100%;
+            height: 248px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: visible;
+            margin: 4px 0 8px;
+        }
+
+        .hero-spotlight {
+            position: absolute;
+            inset: -24px 0 -16px 0;
+            background: var(--hero-spotlight);
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .hero-floor-glow {
+            position: absolute;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 86%;
+            height: 64px;
+            background: var(--floor-glow);
+            pointer-events: none;
+            z-index: 2;
+            transition: opacity 0.4s ease;
+        }
+
+        .hero-floor-shadow {
+            position: absolute;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 82%;
+            height: 40px;
+            background: var(--floor-shadow);
+            pointer-events: none;
+            z-index: 3;
+            transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.65s ease;
+        }
+
+        /* Air Suspension Animated Wrapper */
+        .car-suspension-rig {
+            position: relative;
+            width: 100%;
+            padding: 0 6px;
+            z-index: 10;
+            transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: transform;
+        }
+
+        .car-hero-img {
+            width: 100%;
+            height: auto;
+            max-height: 224px;
+            object-fit: contain;
+            display: block;
+            user-select: none;
+            -webkit-user-drag: none;
+            filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.32));
+        }
+
+        /* Overlay 1: Matrix LED Headlight / DRL Flash */
+        .overlay-drl-flash {
+            position: absolute;
+            top: 47%;
+            left: 11%;
+            width: 34%;
+            height: 13%;
+            border-radius: 9999px;
+            background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.98) 0%, rgba(226, 242, 255, 0.72) 45%, rgba(255, 255, 255, 0) 78%);
+            filter: blur(5px);
+            opacity: 0;
+            pointer-events: none;
+            transform: rotate(-4deg);
+            z-index: 15;
+        }
+
+        .overlay-drl-flash.flashing {
+            animation: drlPulse 0.85s ease-out forwards;
+        }
+
+        @keyframes drlPulse {
+            0% { opacity: 0; transform: rotate(-4deg) scale(0.92); }
+            18% { opacity: 1; transform: rotate(-4deg) scale(1.08); }
+            42% { opacity: 0.25; transform: rotate(-4deg) scale(0.98); }
+            64% { opacity: 0.95; transform: rotate(-4deg) scale(1.06); }
+            100% { opacity: 0; transform: rotate(-4deg) scale(1); }
+        }
+
+        /* Overlay 2: Climate Preconditioning Glasshouse Mist */
+        .overlay-climate-mist {
+            position: absolute;
+            top: 8%;
+            left: 28%;
+            width: 52%;
+            height: 36%;
+            border-radius: 50%;
+            pointer-events: none;
+            opacity: 0;
+            filter: blur(18px);
+            z-index: 14;
+            transition: opacity 0.6s ease;
+        }
+
+        .overlay-climate-mist.heating {
+            opacity: 0.65;
+            background: radial-gradient(ellipse at 50% 65%, rgba(251, 146, 60, 0.55) 0%, rgba(245, 158, 11, 0.22) 50%, transparent 78%);
+            animation: mistFloat 3.4s ease-in-out infinite;
+        }
+
+        .overlay-climate-mist.cooling {
+            opacity: 0.65;
+            background: radial-gradient(ellipse at 50% 65%, rgba(56, 189, 248, 0.55) 0%, rgba(125, 211, 252, 0.22) 50%, transparent 78%);
+            animation: mistFloat 3.4s ease-in-out infinite;
+        }
+
+        @keyframes mistFloat {
+            0%, 100% { transform: translateY(0px) scale(1); }
+            50% { transform: translateY(-8px) scale(1.05); }
+        }
+
+        /* Overlay 3: 800V Charging Aura (Rear-Left Port + Floor) */
+        .overlay-charge-port {
+            position: absolute;
+            top: 40%;
+            right: 12%;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(52, 211, 153, 0.9) 0%, rgba(52, 211, 153, 0.28) 45%, transparent 72%);
+            filter: blur(6px);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 16;
+            transition: opacity 0.4s ease;
+        }
+
+        .overlay-charge-port.active {
+            opacity: 1;
+            animation: chargePulse 2.2s ease-in-out infinite;
+        }
+
+        .overlay-charge-floor {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 78%;
+            height: 36px;
+            border-radius: 50%;
+            background: radial-gradient(ellipse at center, rgba(52, 211, 153, 0.34) 0%, rgba(52, 211, 153, 0.08) 55%, transparent 80%);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 4;
+            transition: opacity 0.5s ease;
+        }
+
+        .overlay-charge-floor.active {
+            opacity: 1;
+            animation: chargePulse 2.2s ease-in-out infinite;
+        }
+
+        @keyframes chargePulse {
+            0%, 100% { opacity: 0.45; transform: scale(0.96); }
+            50% { opacity: 1; transform: scale(1.04); }
+        }
+
+        /* Overlay 4: Sentry Mode Optical Indicator */
+        .overlay-sentry-eye {
+            position: absolute;
+            top: 23%;
+            left: 44%;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #EF4444;
+            box-shadow: 0 0 12px 3px rgba(239, 68, 68, 0.85), 0 0 22px 6px rgba(52, 211, 153, 0.35);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 17;
+            transition: opacity 0.35s ease;
+        }
+
+        .overlay-sentry-eye.active {
+            opacity: 1;
+            animation: sentryBlink 2.4s ease-in-out infinite;
+        }
+
+        @keyframes sentryBlink {
+            0%, 100% { opacity: 0.35; transform: scale(0.88); }
+            50% { opacity: 1; transform: scale(1.12); }
+        }
+
+        /* ==========================================================================
+           QUICK ACTIONS & TESLA-STYLE LIST ROWS (STRICT 8PT GRID)
+           ========================================================================== */
+        .quick-btn {
+            width: 48px;
+            height: 48px;
+            border-radius: 9999px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-surface);
+            color: var(--text-primary);
+            border: 1px solid var(--border-hairline);
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .quick-btn:active {
+            transform: scale(0.92);
+        }
+
+        .quick-btn.active {
+            background: var(--accent-pine-soft);
+            color: var(--accent-pine);
+            border-color: var(--accent-pine-border);
+        }
+
+        .nav-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px 24px;
+            cursor: pointer;
+            transition: background-color 0.18s ease;
+            border-bottom: 1px solid var(--border-hairline);
+        }
+
+        .nav-row:first-child {
+            border-top: 1px solid var(--border-hairline);
+        }
+
+        .nav-row:hover {
+            background-color: var(--bg-surface);
+        }
+
+        /* ==========================================================================
+           CONTROLS SCREEN: OUTWARD-OPENING POWER DOOR KINEMATICS
+           ========================================================================== */
+        .power-door {
+            transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+            cursor: pointer;
+        }
+
+        /* Verified SVG Kinematics (Car faces UP / -Y):
+           - Left doors hinge at front-left (x=58), extend downward (+Y).
+             Positive rotation (+42deg) swings strictly LEFT (outward).
+           - Right doors hinge at front-right (x=182), extend downward (+Y).
+             Negative rotation (-42deg) swings strictly RIGHT (outward). */
+        #door-fl { transform-origin: 58px 152px; }
+        #door-fl.open { transform: rotate(42deg); }
+
+        #door-rl { transform-origin: 58px 232px; }
+        #door-rl.open { transform: rotate(42deg); }
+
+        #door-fr { transform-origin: 182px 152px; }
+        #door-fr.open { transform: rotate(-42deg); }
+
+        #door-rr { transform-origin: 182px 232px; }
+        #door-rr.open { transform: rotate(-42deg); }
+
+        .radar-arc {
+            opacity: 0;
+            transition: opacity 0.4s ease;
+            pointer-events: none;
+        }
+
+        .radar-arc.visible {
+            opacity: 1;
+            animation: radarSweep 1.8s ease-in-out infinite;
+        }
+
+        @keyframes radarSweep {
+            0%, 100% { opacity: 0.35; }
+            50% { opacity: 0.95; }
+        }
+
+        /* ==========================================================================
+           CUSTOM RANGE SLIDER (CHARGING LIMIT)
+           ========================================================================== */
+        input[type="range"].nordic-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 9999px;
+            background: var(--bg-surface-hover);
+            outline: none;
+        }
+
+        input[type="range"].nordic-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: var(--text-primary);
+            border: 3px solid var(--bg-elevated);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+            cursor: pointer;
+        }
+
+        /* Subtle Toast Notification inside iPhone */
+        .ios-toast {
+            position: absolute;
+            top: 58px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-16px);
+            background: var(--bg-elevated);
+            color: var(--text-primary);
+            border: 1px solid var(--border-subtle);
+            padding: 8px 16px;
+            border-radius: 9999px;
+            font-size: 12px;
+            font-weight: 500;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 60;
+            transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+            white-space: nowrap;
+        }
+
+        .ios-toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ======================================================================
+         FLOATING STUDIO PREVIEW TOOLBAR (OUTSIDE IPHONE FRAME)
+         ====================================================================== -->
+    <div class="studio-toolbar" role="toolbar" aria-label="Prototype Controls">
+        <button id="theme-dark-btn" class="toolbar-btn active" onclick="setTheme('dark')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+            Nordic Night
+        </button>
+        <button id="theme-light-btn" class="toolbar-btn" onclick="setTheme('light')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+            Nordic Frost
+        </button>
+
+        <div class="toolbar-divider"></div>
+
+        <button class="toolbar-btn active" data-nav="home" onclick="navigateTo('home')">Home</button>
+        <button class="toolbar-btn" data-nav="controls" onclick="navigateTo('controls')">Controls</button>
+        <button class="toolbar-btn" data-nav="climate" onclick="navigateTo('climate')">Climate</button>
+        <button class="toolbar-btn" data-nav="charging" onclick="navigateTo('charging')">Charging</button>
+        <button class="toolbar-btn" data-nav="location" onclick="navigateTo('location')">Location</button>
+
+        <div class="toolbar-divider"></div>
+
+        <label class="toolbar-btn cursor-pointer" title="Upload custom front 3/4 PNG">
+            Custom Hero PNG
+            <input type="file" accept="image/png,image/webp,image/jpeg" class="hidden" onchange="handleCustomUpload(event, 'hero')">
+        </label>
+        <label class="toolbar-btn cursor-pointer" title="Upload custom top-down PNG">
+            Custom Top-Down PNG
+            <input type="file" accept="image/png,image/webp,image/jpeg" class="hidden" onchange="handleCustomUpload(event, 'topdown')">
+        </label>
+    </div>
+
+    <!-- ======================================================================
+         IPHONE 16 PRO FRAME (393 x 852 INNER VIEWPORT)
+         ====================================================================== -->
+    <div class="iphone-shell">
+        <div class="iphone-screen">
+
+            <!-- iOS Status Bar -->
+            <div class="ios-status-bar">
+                <span class="text-[14px] font-semibold tracking-tight tabular">22:05</span>
+                <div class="dynamic-island">
+                    <div class="dynamic-island-cam"></div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="0.8"/><rect x="4.5" y="5" width="3" height="7" rx="0.8"/><rect x="9" y="2.5" width="3" height="9.5" rx="0.8"/><rect x="13.5" y="0" width="2.5" height="12" rx="0.8" opacity="0.35"/></svg>
+                    <svg width="15" height="11" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 4.2C4.8 0.8 11.2 0.8 15 4.2" stroke-linecap="round"/><path d="M3.8 7C6.1 4.9 9.9 4.9 12.2 7" stroke-linecap="round"/><circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>
+                    <div class="w-[22px] h-[11px] rounded-[3px] border border-current p-[1.5px] flex items-center relative">
+                        <div class="h-full w-[82%] bg-current rounded-[1.5px]"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- In-App Toast -->
+            <div id="ios-toast" class="ios-toast">Vehicle Locked</div>
+
+            <!-- Screen Stack -->
+            <div class="screen-container">
+
+                <!-- ============================================================
+                     SCREEN 1: HOME
+                     ============================================================ -->
+                <section id="screen-home" class="app-screen home-screen">
+                    <!-- Top Header (Strict 24px horizontal padding) -->
+                    <div class="px-6 pt-3 pb-1 flex items-start justify-between">
+                        <div>
+                            <h1 class="text-[26px] font-semibold tracking-[-0.03em] leading-tight">Zeekr 7X</h1>
+                            <p id="home-status-sub" class="text-[13px] mt-0.5 font-normal" style="color: var(--text-secondary);">
+                                Parked · Locked
+                            </p>
+                        </div>
+                        <div class="text-right pt-1">
+                            <div class="flex items-center justify-end gap-2">
+                                <!-- Minimalist Battery Bar -->
+                                <div class="w-9 h-[16px] rounded-[4px] p-[2px] flex items-center" style="border: 1.5px solid var(--text-secondary);">
+                                    <div id="home-soc-fill" class="h-full rounded-[1.5px] transition-all duration-500" style="width: 78%; background: var(--accent-pine);"></div>
+                                </div>
+                                <span id="home-soc-text" class="text-[15px] font-semibold tabular">78%</span>
+                            </div>
+                            <p id="home-range-text" class="text-[12px] mt-1 tabular" style="color: var(--text-secondary);">424 km WLTP</p>
+                        </div>
+                    </div>
+
+                    <!-- Official Zeekr 7X Forest Green Hero Stage -->
+                    <div class="hero-stage">
+                        <div class="hero-spotlight"></div>
+                        <div class="hero-floor-glow"></div>
+                        <div id="overlay-charge-floor" class="overlay-charge-floor"></div>
+                        <div id="hero-floor-shadow" class="hero-floor-shadow"></div>
+
+                        <div id="car-suspension-rig" class="car-suspension-rig">
+                            <!-- Official DatoCMS Zeekr 7X Forest Green 21" Front 3/4 PNG -->
+                            <img
+                                id="hero-car-img"
+                                class="car-hero-img"
+                                src="https://www.datocms-assets.com/128969/1791794360-26w36d01_cx1e_ext_21inch_f3q_forest-green.png?auto=format%2Ccompress%2Cenhance&q=65"
+                                alt="Zeekr 7X Privilege AWD in Forest Green Metallic"
+                                onerror="handleHeroImageError(this)"
+                            />
+
+                            <!-- Live State Overlays Synced to Official PNG -->
+                            <div id="overlay-drl-flash" class="overlay-drl-flash"></div>
+                            <div id="overlay-climate-mist" class="overlay-climate-mist"></div>
+                            <div id="overlay-charge-port" class="overlay-charge-port"></div>
+                            <div id="overlay-sentry-eye" class="overlay-sentry-eye"></div>
+                        </div>
+                    </div>
+
+                    <!-- Subtle Suspension & Spec Pill -->
+                    <div class="px-6 mb-5 flex items-center justify-between text-[11px] font-medium" style="color: var(--text-tertiary);">
+                        <span>Privilege AWD · 100 kWh 800V</span>
+                        <button onclick="cycleSuspension()" class="px-2.5 py-1 rounded-full transition-colors tabular" style="background: var(--bg-surface); color: var(--text-secondary);">
+                            Air Suspension: <span id="home-susp-label" style="color: var(--text-primary);">Standard</span>
+                        </button>
+                    </div>
+
+                    <!-- 5 Evenly Spaced 48px Circular Quick-Action Buttons -->
+                    <div class="px-6 mb-7 flex items-start justify-between">
+                        <!-- Lock -->
+                        <div class="flex flex-col items-center gap-2">
+                            <button id="qa-lock" class="quick-btn active" onclick="toggleLock()" aria-label="Toggle Lock">
+                                <svg id="qa-lock-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                            </button>
+                            <span id="qa-lock-label" class="text-[11px] font-medium" style="color: var(--text-secondary);">Locked</span>
+                        </div>
+                        <!-- Climate -->
+                        <div class="flex flex-col items-center gap-2">
+                            <button id="qa-climate" class="quick-btn" onclick="toggleClimate()" aria-label="Toggle Climate">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.33-6 4Z"/><path d="M12 12c2.67-2 4-4 4-6a4 4 0 1 0-8 0c0 2 1.33 4 4 6Zm0 0c-2.67 2-4 4-4 6a4 4 0 0 0 8 0c0-2-1.33-4-4-6Z"/></svg>
+                            </button>
+                            <span class="text-[11px] font-medium" style="color: var(--text-secondary);">Climate</span>
+                        </div>
+                        <!-- Charge Port -->
+                        <div class="flex flex-col items-center gap-2">
+                            <button id="qa-port" class="quick-btn" onclick="toggleChargePort()" aria-label="Toggle Charge Port">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                            </button>
+                            <span class="text-[11px] font-medium" style="color: var(--text-secondary);">Port</span>
+                        </div>
+                        <!-- Frunk -->
+                        <div class="flex flex-col items-center gap-2">
+                            <button id="qa-frunk" class="quick-btn" onclick="toggleFrunk()" aria-label="Toggle Frunk">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15h18v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3Z"/><path d="M5 15l2.5-6h9L19 15"/><path d="M7 9l-3-3"/></svg>
+                            </button>
+                            <span class="text-[11px] font-medium" style="color: var(--text-secondary);">Frunk</span>
+                        </div>
+                        <!-- Sentry -->
+                        <div class="flex flex-col items-center gap-2">
+                            <button id="qa-sentry" class="quick-btn" onclick="toggleSentry()" aria-label="Toggle Sentry Mode">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="11" r="2.5"/></svg>
+                            </button>
+                            <span class="text-[11px] font-medium" style="color: var(--text-secondary);">Sentry</span>
+                        </div>
+                    </div>
+
+                    <!-- Tesla-Style Full-Width Navigation List -->
+                    <div>
+                        <div class="nav-row" onclick="navigateTo('controls')">
+                            <div class="flex items-center gap-4">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="color: var(--text-secondary);"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
+                                <div>
+                                    <div class="text-[15px] font-medium">Controls</div>
+                                    <div id="nav-controls-sub" class="text-[12px] mt-0.5" style="color: var(--text-secondary);">Power Doors · Air Suspension</div>
+                                </div>
+                            </div>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color: var(--text-tertiary);"><polyline points="9 18 15 12 9 6"/></svg>
+                        </div>
+
+                        <div class="nav-row" onclick="navigateTo('climate')">
+                            <div class="flex items-center gap-4">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="color: var(--text-secondary);"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+                                <div>
+                                    <div class="text-[15px] font-medium">Climate</div>
+                                    <div id="nav-climate-sub" class="text-[12px] mt-0.5 tabular" style="color: var(--text-secondary);">21.5°C · Cabin 14°C</div>
+                                </div>
+                            </div>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color: var(--text-tertiary);"><polyline points="9 18 15 12 9 6"/></svg>
+                        </div>
+
+                        <div class="nav-row" onclick="navigateTo('charging')">
+                            <div class="flex items-center gap-4">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="color: var(--text-secondary);"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                                <div>
+                                    <div class="text-[15px] font-medium">Charging</div>
+                                    <div id="nav-charging-sub" class="text-[12px] mt-0.5 tabular" style="color: var(--text-secondary);">Limit 80% · 22 kW AC Ready</div>
+                                </div>
+                            </div>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color: var(--text-tertiary);"><polyline points="9 18 15 12 9 6"/></svg>
+                        </div>
+
+                        <div class="nav-row" onclick="navigateTo('location')">
+                            <div class="flex items-center gap-4">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="color: var(--text-secondary);"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                                <div>
+                                    <div class="text-[15px] font-medium">Location &amp; Sentry</div>
+                                    <div id="nav-location-sub" class="text-[12px] mt-0.5" style="color: var(--text-secondary);">Stockholm, Sweden</div>
+                                </div>
+                            </div>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color: var(--text-tertiary);"><polyline points="9 18 15 12 9 6"/></svg>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ============================================================
+                     SCREEN 2: CONTROLS (TOP-DOWN OUTWARD POWER DOORS)
+                     ============================================================ -->
+                <section id="screen-controls" class="app-screen sub-screen">
+                    <!-- Sub-screen Header -->
+                    <div class="px-6 pt-3 pb-3 flex items-center justify-between">
+                        <button onclick="navigateTo('home')" class="flex items-center gap-1 text-[15px] font-medium" style="color: var(--accent-pine);">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+                            Home
+                        </button>
+                        <span class="text-[16px] font-semibold">Controls</span>
+                        <button onclick="closeAllDoors()" class="text-[12px] font-medium" style="color: var(--text-secondary);">Close All</button>
+                    </div>
+
+                    <!-- Obstacle Radar Badge -->
+                    <div class="px-6 flex justify-center mb-1">
+                        <div id="obstacle-badge" class="px-3 py-1 rounded-full text-[11px] font-medium flex items-center gap-1.5 opacity-0 transition-opacity duration-300" style="background: var(--accent-pine-soft); color: var(--accent-pine); border: 1px solid var(--accent-pine-border);">
+                            <span class="w-1.5 h-1.5 rounded-full bg-current"></span>
+                            Ultrasonic Radar · Obstacle Clear
+                        </div>
+                    </div>
+
+                    <!-- Top-Down Orthographic Blueprint Stage -->
+                    <div class="px-6 relative flex items-center justify-center my-1">
+                        <img id="custom-topdown-img" class="hidden max-h-[340px] w-auto object-contain rounded-2xl" alt="Custom Top-Down Zeekr 7X" />
+
+                        <svg id="topdown-svg" viewBox="0 0 240 390" class="w-[248px] h-auto select-none">
+                            <defs>
+                                <linearGradient id="forestBody" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#2A513E"/>
+                                    <stop offset="50%" stop-color="#193326"/>
+                                    <stop offset="100%" stop-color="#0E1D16"/>
+                                </linearGradient>
+                                <linearGradient id="panoGlass" x1="0%" y1="0%" x2="0%" y2="100%">
+                                    <stop offset="0%" stop-color="#1B2321" stop-opacity="0.96"/>
+                                    <stop offset="55%" stop-color="#0B0E0D" stop-opacity="0.98"/>
+                                    <stop offset="100%" stop-color="#161D1B" stop-opacity="0.96"/>
+                                </linearGradient>
+                            </defs>
+
+                            <!-- Ultrasonic Radar Arcs (Left & Right) -->
+                            <path id="radar-fl" class="radar-arc" d="M 38 148 Q 8 186 24 226" fill="none" stroke="#34D399" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/>
+                            <path id="radar-rl" class="radar-arc" d="M 38 228 Q 8 266 24 306" fill="none" stroke="#34D399" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/>
+                            <path id="radar-fr" class="radar-arc" d="M 202 148 Q 232 186 216 226" fill="none" stroke="#34D399" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/>
+                            <path id="radar-rr" class="radar-arc" d="M 202 228 Q 232 266 216 306" fill="none" stroke="#34D399" stroke-width="2" stroke-dasharray="4 4" stroke-linecap="round"/>
+
+                            <!-- Soft Ground Shadow -->
+                            <ellipse cx="120" cy="198" rx="70" ry="164" fill="rgba(0,0,0,0.28)" filter="blur(8px)"/>
+
+                            <!-- Main SUV Body Silhouette -->
+                            <path d="M 74 36 C 92 24, 148 24, 166 36 C 178 44, 182 68, 182 96 L 182 318 C 182 344, 174 362, 160 368 C 142 374, 98 374, 80 368 C 66 362, 58 344, 58 318 L 58 96 C 58 68, 62 44, 74 36 Z"
+                                  fill="url(#forestBody)" stroke="rgba(255,255,255,0.16)" stroke-width="1.2"/>
+
+                            <!-- Front Matrix LED Signature -->
+                            <path d="M 72 44 Q 120 34 168 44" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="2.2" stroke-linecap="round"/>
+
+                            <!-- Rear Full-Width Taillight -->
+                            <path d="M 74 360 Q 120 366 166 360" fill="none" stroke="rgba(239,68,68,0.65)" stroke-width="2.2" stroke-linecap="round"/>
+
+                            <!-- Smoked Panoramic Glass Roof & Windshield -->
+                            <path d="M 74 118 Q 120 106 166 118 L 162 296 Q 120 306 78 296 Z"
+                                  fill="url(#panoGlass)" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+                            <line x1="76" y1="158" x2="164" y2="158" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+                            <line x1="78" y1="262" x2="162" y2="262" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+
+                            <!-- Side Mirrors -->
+                            <ellipse cx="51" cy="144" rx="7" ry="4" fill="#182C22" stroke="rgba(255,255,255,0.18)" stroke-width="0.9"/>
+                            <ellipse cx="189" cy="144" rx="7" ry="4" fill="#182C22" stroke="rgba(255,255,255,0.18)" stroke-width="0.9"/>
+
+                            <!-- 4 ARTICULATED POWER DOORS (STRICTLY OUTWARD HINGES) -->
+                            <!-- Front Left (Hinge at 58, 152 -> rotates +42deg outward to LEFT) -->
+                            <g id="door-fl" class="power-door" onclick="toggleDoor('fl')">
+                                <rect x="55" y="152" width="6" height="74" rx="2.5" fill="#2F5B45" stroke="#34D399" stroke-width="1.2"/>
+                            </g>
+                            <!-- Rear Left (Hinge at 58, 232 -> rotates +42deg outward to LEFT) -->
+                            <g id="door-rl" class="power-door" onclick="toggleDoor('rl')">
+                                <rect x="55" y="232" width="6" height="70" rx="2.5" fill="#2F5B45" stroke="#34D399" stroke-width="1.2"/>
+                            </g>
+                            <!-- Front Right (Hinge at 182, 152 -> rotates -42deg outward to RIGHT) -->
+                            <g id="door-fr" class="power-door" onclick="toggleDoor('fr')">
+                                <rect x="179" y="152" width="6" height="74" rx="2.5" fill="#2F5B45" stroke="#34D399" stroke-width="1.2"/>
+                            </g>
+                            <!-- Rear Right (Hinge at 182, 232 -> rotates -42deg outward to RIGHT) -->
+                            <g id="door-rr" class="power-door" onclick="toggleDoor('rr')">
+                                <rect x="179" y="232" width="6" height="70" rx="2.5" fill="#2F5B45" stroke="#34D399" stroke-width="1.2"/>
+                            </g>
+
+                            <!-- Interactive Hotspot Pills on Blueprint -->
+                            <!-- Frunk (42L) -->
+                            <g class="cursor-pointer" onclick="toggleFrunk()">
+                                <rect id="bp-frunk-bg" x="88" y="64" width="64" height="22" rx="11" fill="rgba(11,13,12,0.72)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+                                <text id="bp-frunk-txt" x="120" y="79" text-anchor="middle" fill="#F4F6F5" font-size="10" font-weight="500">Frunk</text>
+                            </g>
+                            <!-- Tailgate (539L) -->
+                            <g class="cursor-pointer" onclick="toggleTrunk()">
+                                <rect id="bp-trunk-bg" x="84" y="316" width="72" height="22" rx="11" fill="rgba(11,13,12,0.72)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+                                <text id="bp-trunk-txt" x="120" y="331" text-anchor="middle" fill="#F4F6F5" font-size="10" font-weight="500">Tailgate</text>
+                            </g>
+                            <!-- Charge Port (Rear Left) -->
+                            <g class="cursor-pointer" onclick="toggleChargePort()">
+                                <circle id="bp-port-dot" cx="56" cy="316" r="10" fill="rgba(11,13,12,0.8)" stroke="rgba(255,255,255,0.3)" stroke-width="1"/>
+                                <text x="56" y="320" text-anchor="middle" fill="#34D399" font-size="10">⚡</text>
+                            </g>
+                        </svg>
+                    </div>
+
+                    <!-- Power Door Direct Buttons -->
+                    <div class="px-6 mb-5">
+                        <div class="text-[11px] font-medium uppercase tracking-wider mb-2.5" style="color: var(--text-tertiary);">Automatic Power Doors</div>
+                        <div class="grid grid-cols-4 gap-2">
+                            <button id="btn-door-fl" onclick="toggleDoor('fl')" class="py-2.5 rounded-xl text-[12px] font-medium border transition-all" style="background: var(--bg-surface); border-color: var(--border-hairline);">FL</button>
+                            <button id="btn-door-fr" onclick="toggleDoor('fr')" class="py-2.5 rounded-xl text-[12px] font-medium border transition-all" style="background: var(--bg-surface); border-color: var(--border-hairline);">FR</button>
+                            <button id="btn-door-rl" onclick="toggleDoor('rl')" class="py-2.5 rounded-xl text-[12px] font-medium border transition-all" style="background: var(--bg-surface); border-color: var(--border-hairline);">RL</button>
+                            <button id="btn-door-rr" onclick="toggleDoor('rr')" class="py-2.5 rounded-xl text-[12px] font-medium border transition-all" style="background: var(--bg-surface); border-color: var(--border-hairline);">RR</button>
+                        </div>
+                    </div>
+
+                    <!-- Active Air Suspension Selector -->
+                    <div class="px-6 mb-5">
+                        <div class="flex items-center justify-between mb-2.5">
+                            <span class="text-[11px] font-medium uppercase tracking-wider" style="color: var(--text-tertiary);">Air Suspension Height</span>
+                            <span id="susp-mm-readout" class="text-[12px] font-medium tabular" style="color: var(--accent-pine);">0 mm</span>
+                        </div>
+                        <div class="grid grid-cols-4 gap-1.5 p-1 rounded-2xl" style="background: var(--bg-surface);">
+                            <button data-susp="entry" onclick="setSuspension('entry')" class="susp-btn py-2 rounded-xl text-[11px] font-medium transition-all">Entry</button>
+                            <button data-susp="standard" onclick="setSuspension('standard')" class="susp-btn py-2 rounded-xl text-[11px] font-medium transition-all">Standard</button>
+                            <button data-susp="high" onclick="setSuspension('high')" class="susp-btn py-2 rounded-xl text-[11px] font-medium transition-all">High</button>
+                            <button data-susp="offroad" onclick="setSuspension('offroad')" class="susp-btn py-2 rounded-xl text-[11px] font-medium transition-all">Off-Road</button>
+                        </div>
+                    </div>
+
+                    <!-- Windows & EU Matrix LED Actions -->
+                    <div class="px-6 grid grid-cols-2 gap-3">
+                        <button id="btn-windows" onclick="toggleWindows()" class="py-3 px-4 rounded-2xl text-[13px] font-medium border text-left transition-all" style="background: var(--bg-surface); border-color: var(--border-hairline);">
+                            <div style="color: var(--text-primary);">Windows</div>
+                            <div id="windows-sub" class="text-[11px] mt-0.5" style="color: var(--text-secondary);">Closed · Tap to Vent</div>
+                        </button>
+                        <button onclick="triggerWelcomeLights()" class="py-3 px-4 rounded-2xl text-[13px] font-medium border text-left transition-all" style="background: var(--bg-surface); border-color: var(--border-hairline);">
+                            <div style="color: var(--text-primary);">Matrix LEDs</div>
+                            <div class="text-[11px] mt-0.5" style="color: var(--text-secondary);">Flash Welcome Light</div>
+                        </button>
+                    </div>
+                </section>
+
+                <!-- ============================================================
+                     SCREEN 3: CLIMATE
+                     ============================================================ -->
+                <section id="screen-climate" class="app-screen sub-screen">
+                    <div class="px-6 pt-3 pb-4 flex items-center justify-between">
+                        <button onclick="navigateTo('home')" class="flex items-center gap-1 text-[15px] font-medium" style="color: var(--accent-pine);">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+                            Home
+                        </button>
+                        <span class="text-[16px] font-semibold">Climate</span>
+                        <button id="climate-power-btn" onclick="toggleClimate()" class="text-[13px] font-semibold" style="color: var(--text-secondary);">Off</button>
+                    </div>
+
+                    <!-- Cabin Telemetry -->
+                    <div class="px-6 mb-6 flex items-center justify-between py-3 px-4 rounded-2xl" style="background: var(--bg-surface);">
+                        <div>
+                            <div class="text-[11px] uppercase tracking-wider" style="color: var(--text-tertiary);">Interior</div>
+                            <div class="text-[18px] font-semibold tabular mt-0.5">14.0°C</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-[11px] uppercase tracking-wider" style="color: var(--text-tertiary);">Exterior</div>
+                            <div class="text-[18px] font-semibold tabular mt-0.5">2.0°C</div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-[11px] uppercase tracking-wider" style="color: var(--text-tertiary);">PM2.5</div>
+                            <div class="text-[18px] font-semibold tabular mt-0.5" style="color: var(--accent-pine);">6 µg</div>
+                        </div>
+                    </div>
+
+                    <!-- Dual-Zone Temperature Steppers -->
+                    <div class="px-6 grid grid-cols-2 gap-3 mb-6">
+                        <div class="p-4 rounded-2xl border text-center" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+                            <div class="text-[11px] font-medium uppercase tracking-wider mb-2" style="color: var(--text-tertiary);">Driver</div>
+                            <div id="temp-driver" class="text-[32px] font-light tracking-tight tabular mb-3">21.5°</div>
+                            <div class="flex items-center justify-center gap-3">
+                                <button onclick="adjustTemp('driver', -0.5)" class="w-9 h-9 rounded-full flex items-center justify-center text-[18px]" style="background: var(--bg-surface);">−</button>
+                                <button onclick="adjustTemp('driver', 0.5)" class="w-9 h-9 rounded-full flex items-center justify-center text-[18px]" style="background: var(--bg-surface);">+</button>
+                            </div>
+                        </div>
+                        <div class="p-4 rounded-2xl border text-center" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+                            <div class="text-[11px] font-medium uppercase tracking-wider mb-2" style="color: var(--text-tertiary);">Passenger</div>
+                            <div id="temp-pass" class="text-[32px] font-light tracking-tight tabular mb-3">21.5°</div>
+                            <div class="flex items-center justify-center gap-3">
+                                <button onclick="adjustTemp('pass', -0.5)" class="w-9 h-9 rounded-full flex items-center justify-center text-[18px]" style="background: var(--bg-surface);">−</button>
+                                <button onclick="adjustTemp('pass', 0.5)" class="w-9 h-9 rounded-full flex items-center justify-center text-[18px]" style="background: var(--bg-surface);">+</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Heated & Ventilated Seats + Massage -->
+                    <div class="px-6 mb-6">
+                        <div class="text-[11px] font-medium uppercase tracking-wider mb-2.5" style="color: var(--text-tertiary);">Front Comfort Seats</div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <button id="seat-driver-btn" onclick="cycleSeat('driver')" class="p-3.5 rounded-2xl border text-left transition-all" style="background: var(--bg-surface); border-color: var(--border-hairline);">
+                                <div class="text-[13px] font-medium">Driver Seat</div>
+                                <div id="seat-driver-sub" class="text-[12px] mt-1" style="color: var(--text-secondary);">Off</div>
+                            </button>
+                            <button id="seat-pass-btn" onclick="cycleSeat('pass')" class="p-3.5 rounded-2xl border text-left transition-all" style="background: var(--bg-surface); border-color: var(--border-hairline);">
+                                <div class="text-[13px] font-medium">Passenger Seat</div>
+                                <div id="seat-pass-sub" class="text-[12px] mt-1" style="color: var(--text-secondary);">Off</div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Quick Climate Toggles -->
+                    <div class="px-6 grid grid-cols-2 gap-3">
+                        <button id="btn-wheel-heat" onclick="toggleSimpleState('wheelHeat', 'btn-wheel-heat', 'Steering Wheel Heater')" class="p-3.5 rounded-2xl border text-left transition-all" style="background: var(--bg-surface); border-color: var(--border-hairline);">
+                            <div class="text-[13px] font-medium">Steering Wheel</div>
+                            <div class="text-[11px] mt-0.5" style="color: var(--text-secondary);">Heated Rim</div>
+                        </button>
+                        <button id="btn-massage" onclick="toggleSimpleState('massage', 'btn-massage', 'Seat Massage')" class="p-3.5 rounded-2xl border text-left transition-all" style="background: var(--bg-surface); border-color: var(--border-hairline);">
+                            <div class="text-[13px] font-medium">Massage</div>
+                            <div class="text-[11px] mt-0.5" style="color: var(--text-secondary);">Nordic Wave</div>
+                        </button>
+                        <button id="btn-defrost" onclick="toggleSimpleState('defrost', 'btn-defrost', 'Max Defrost')" class="p-3.5 rounded-2xl border text-left transition-all" style="background: var(--bg-surface); border-color: var(--border-hairline);">
+                            <div class="text-[13px] font-medium">Defrost</div>
+                            <div class="text-[11px] mt-0.5" style="color: var(--text-secondary);">Front &amp; Mirrors</div>
+                        </button>
+                        <button id="btn-camp" onclick="toggleSimpleState('campMode', 'btn-camp', 'Camp / Pet Mode')" class="p-3.5 rounded-2xl border text-left transition-all" style="background: var(--bg-surface); border-color: var(--border-hairline);">
+                            <div class="text-[13px] font-medium">Camp / Pet</div>
+                            <div class="text-[11px] mt-0.5" style="color: var(--text-secondary);">Keep Cabin Active</div>
+                        </button>
+                    </div>
+                </section>
+
+                <!-- ============================================================
+                     SCREEN 4: CHARGING (EU 22 kW AC / 480 kW 800V DC)
+                     ============================================================ -->
+                <section id="screen-charging" class="app-screen sub-screen">
+                    <div class="px-6 pt-3 pb-4 flex items-center justify-between">
+                        <button onclick="navigateTo('home')" class="flex items-center gap-1 text-[15px] font-medium" style="color: var(--accent-pine);">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+                            Home
+                        </button>
+                        <span class="text-[16px] font-semibold">Charging</span>
+                        <button id="charge-sim-btn" onclick="toggleCharging()" class="text-[13px] font-semibold" style="color: var(--accent-pine);">Start</button>
+                    </div>
+
+                    <!-- SOC & Limit Visual Bar -->
+                    <div class="px-6 mb-6">
+                        <div class="flex items-baseline justify-between mb-2">
+                            <div>
+                                <span id="chg-soc-big" class="text-[36px] font-semibold tracking-tight tabular">78%</span>
+                                <span class="text-[14px] ml-1.5 tabular" style="color: var(--text-secondary);">424 km</span>
+                            </div>
+                            <span id="chg-limit-label" class="text-[13px] font-medium tabular" style="color: var(--accent-pine);">Limit 80%</span>
+                        </div>
+
+                        <div class="w-full h-9 rounded-xl overflow-hidden relative mb-4" style="background: var(--bg-surface);">
+                            <div class="h-full transition-all duration-500" style="width: 78%; background: linear-gradient(90deg, #166534, #34D399);"></div>
+                            <div id="chg-limit-marker" class="absolute top-0 bottom-0 w-[2px] bg-white shadow" style="left: 80%;"></div>
+                        </div>
+
+                        <div class="flex items-center justify-between text-[11px] mb-1.5" style="color: var(--text-tertiary);">
+                            <span>50%</span>
+                            <span>Daily 80%</span>
+                            <span>Trip 100%</span>
+                        </div>
+                        <input id="chg-limit-slider" type="range" min="50" max="100" step="5" value="80" class="nordic-slider" oninput="updateChargeLimit(this.value)">
+                    </div>
+
+                    <!-- EU AC / 800V DC Mode Simulator -->
+                    <div class="px-6 mb-5">
+                        <div class="text-[11px] font-medium uppercase tracking-wider mb-2.5" style="color: var(--text-tertiary);">EU Charging Architecture</div>
+                        <div class="grid grid-cols-2 gap-2 p-1 rounded-2xl" style="background: var(--bg-surface);">
+                            <button id="mode-ac-btn" onclick="setChargeMode('ac')" class="py-2.5 rounded-xl text-[12px] font-medium transition-all" style="background: var(--bg-elevated); color: var(--text-primary);">22 kW 3-Phase AC</button>
+                            <button id="mode-dc-btn" onclick="setChargeMode('dc')" class="py-2.5 rounded-xl text-[12px] font-medium transition-all" style="color: var(--text-secondary);">480 kW 800V DC</button>
+                        </div>
+                    </div>
+
+                    <!-- Live Telemetry Grid -->
+                    <div class="px-6 grid grid-cols-3 gap-2.5 mb-6">
+                        <div class="p-3 rounded-2xl border" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+                            <div class="text-[10px] uppercase tracking-wider" style="color: var(--text-tertiary);">Power</div>
+                            <div id="chg-kw" class="text-[17px] font-semibold tabular mt-1">0.0 kW</div>
+                        </div>
+                        <div class="p-3 rounded-2xl border" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+                            <div class="text-[10px] uppercase tracking-wider" style="color: var(--text-tertiary);">Voltage</div>
+                            <div id="chg-volt" class="text-[17px] font-semibold tabular mt-1">400 V</div>
+                        </div>
+                        <div class="p-3 rounded-2xl border" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+                            <div class="text-[10px] uppercase tracking-wider" style="color: var(--text-tertiary);">To Limit</div>
+                            <div id="chg-time" class="text-[17px] font-semibold tabular mt-1">--</div>
+                        </div>
+                    </div>
+
+                    <!-- V2L & Scheduled Departure -->
+                    <div class="px-6 space-y-2.5">
+                        <div class="p-4 rounded-2xl border flex items-center justify-between" style="background: var(--bg-surface); border-color: var(--border-hairline);">
+                            <div>
+                                <div class="text-[14px] font-medium">3.3 kW V2L Discharge</div>
+                                <div class="text-[11px] mt-0.5" style="color: var(--text-secondary);">Power external devices via Type 2</div>
+                            </div>
+                            <button id="btn-v2l" onclick="toggleSimpleState('v2l', 'btn-v2l', '3.3 kW V2L')" class="px-3.5 py-1.5 rounded-full text-[12px] font-medium border" style="border-color: var(--border-subtle);">Off</button>
+                        </div>
+                        <div class="p-4 rounded-2xl border flex items-center justify-between" style="background: var(--bg-surface); border-color: var(--border-hairline);">
+                            <div>
+                                <div class="text-[14px] font-medium">Scheduled Departure</div>
+                                <div class="text-[11px] mt-0.5 tabular" style="color: var(--text-secondary);">Weekdays · 07:30 · Precondition</div>
+                            </div>
+                            <span class="text-[12px] font-medium" style="color: var(--accent-pine);">Active</span>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ============================================================
+                     SCREEN 5: LOCATION & SENTRY
+                     ============================================================ -->
+                <section id="screen-location" class="app-screen sub-screen">
+                    <div class="px-6 pt-3 pb-4 flex items-center justify-between">
+                        <button onclick="navigateTo('home')" class="flex items-center gap-1 text-[15px] font-medium" style="color: var(--accent-pine);">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+                            Home
+                        </button>
+                        <span class="text-[16px] font-semibold">Location &amp; Sentry</span>
+                        <span class="w-10"></span>
+                    </div>
+
+                    <!-- Minimalist Monochrome Stockholm Vector Map -->
+                    <div class="px-6 mb-5">
+                        <div class="w-full h-[210px] rounded-3xl overflow-hidden relative border" style="background: var(--map-bg); border-color: var(--border-hairline);">
+                            <svg viewBox="0 0 340 210" class="w-full h-full">
+                                <!-- Lake Mälaren hint -->
+                                <path d="M 0 155 Q 80 135 145 170 T 340 160 L 340 210 L 0 210 Z" fill="var(--map-water)"/>
+                                <!-- Clean Nordic road network -->
+                                <path d="M -10 40 L 350 95" stroke="var(--map-road)" stroke-width="5" fill="none"/>
+                                <path d="M 65 -10 L 125 220" stroke="var(--map-road)" stroke-width="4" fill="none"/>
+                                <path d="M 210 -10 L 175 220" stroke="var(--map-road)" stroke-width="3" fill="none"/>
+                                <path d="M 20 115 Q 150 90 320 130" stroke="var(--map-road)" stroke-width="2.5" fill="none"/>
+                                <!-- Car Pin in Stockholm -->
+                                <circle cx="152" cy="86" r="22" fill="rgba(52, 211, 153, 0.16)"/>
+                                <circle cx="152" cy="86" r="7" fill="#34D399" stroke="#0B0D0C" stroke-width="2.5"/>
+                            </svg>
+                            <div class="absolute bottom-3 left-3 right-3 px-3.5 py-2.5 rounded-2xl flex items-center justify-between" style="background: var(--toolbar-bg); backdrop-filter: blur(12px);">
+                                <div>
+                                    <div class="text-[13px] font-semibold">Stockholm, Sweden</div>
+                                    <div class="text-[11px]" style="color: var(--text-secondary);">59.3293° N · 18.0686° E</div>
+                                </div>
+                                <span class="text-[11px] font-medium px-2.5 py-1 rounded-full" style="background: var(--accent-pine-soft); color: var(--accent-pine);">Parked</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sentry Mode Card -->
+                    <div class="px-6 mb-5">
+                        <div class="p-4 rounded-2xl border flex items-center justify-between" style="background: var(--bg-surface); border-color: var(--border-hairline);">
+                            <div>
+                                <div class="text-[14px] font-medium">Sentry Mode</div>
+                                <div id="loc-sentry-sub" class="text-[11px] mt-0.5" style="color: var(--text-secondary);">Standby · 360° Cameras Ready</div>
+                            </div>
+                            <button id="loc-sentry-btn" onclick="toggleSentry()" class="px-3.5 py-1.5 rounded-full text-[12px] font-medium border" style="border-color: var(--border-subtle);">Arm</button>
+                        </div>
+                    </div>
+
+                    <!-- Tire Pressure Readout (2.7 bar all corners) -->
+                    <div class="px-6">
+                        <div class="text-[11px] font-medium uppercase tracking-wider mb-2.5" style="color: var(--text-tertiary);">Tire Pressure (21" Michelin Pilot Sport EV)</div>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div class="p-3.5 rounded-2xl border flex items-center justify-between" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+                                <span class="text-[12px]" style="color: var(--text-secondary);">Front Left</span>
+                                <span class="text-[14px] font-semibold tabular">2.7 bar</span>
+                            </div>
+                            <div class="p-3.5 rounded-2xl border flex items-center justify-between" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+                                <span class="text-[12px]" style="color: var(--text-secondary);">Front Right</span>
+                                <span class="text-[14px] font-semibold tabular">2.7 bar</span>
+                            </div>
+                            <div class="p-3.5 rounded-2xl border flex items-center justify-between" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+                                <span class="text-[12px]" style="color: var(--text-secondary);">Rear Left</span>
+                                <span class="text-[14px] font-semibold tabular">2.7 bar</span>
+                            </div>
+                            <div class="p-3.5 rounded-2xl border flex items-center justify-between" style="background: var(--bg-elevated); border-color: var(--border-hairline);">
+                                <span class="text-[12px]" style="color: var(--text-secondary);">Rear Right</span>
+                                <span class="text-[14px] font-semibold tabular">2.7 bar</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+            </div>
+
+            <!-- iOS Home Indicator -->
+            <div class="ios-home-indicator"></div>
+        </div>
+    </div>
+
+    <script>
+        /* ==========================================================================
+           VEHICLE STATE STORE (EU ZEEKR 7X PRIVILEGE AWD)
+           ========================================================================== */
+        const state = {
+            screen: 'home',
+            locked: true,
+            climate: false,
+            driverTemp: 21.5,
+            passTemp: 21.5,
+            chargePort: false,
+            charging: false,
+            chargeMode: 'ac', // 'ac' (22 kW 3-phase) or 'dc' (480 kW 800V)
+            chargeLimit: 80,
+            soc: 78,
+            frunk: false,
+            trunk: false,
+            sentry: false,
+            windowsVented: false,
+            suspension: 'standard', // entry (-20mm), standard (0mm), high (+25mm), offroad (+45mm)
+            doors: { fl: false, fr: false, rl: false, rr: false },
+            seats: { driver: 0, pass: 0 }, // 0: Off, 1-3: Heat, 4-6: Vent
+            wheelHeat: false,
+            massage: false,
+            defrost: false,
+            campMode: false,
+            v2l: false
+        };
+
+        const SUSPENSION_MAP = {
+            entry:    { label: 'Entry',    mm: '-20 mm', y: '6px',   shadowScale: 'scale(1.03)' },
+            standard: { label: 'Standard', mm: '0 mm',   y: '0px',   shadowScale: 'scale(1)' },
+            high:     { label: 'High',     mm: '+25 mm', y: '-6px',  shadowScale: 'scale(0.96)' },
+            offroad:  { label: 'Off-Road', mm: '+45 mm', y: '-11px', shadowScale: 'scale(0.92)' }
+        };
+
+        /* ==========================================================================
+           THEME & NAVIGATION
+           ========================================================================== */
+        function setTheme(theme) {
+            document.documentElement.setAttribute('data-theme', theme);
+            document.getElementById('theme-dark-btn').classList.toggle('active', theme === 'dark');
+            document.getElementById('theme-light-btn').classList.toggle('active', theme === 'light');
+        }
+
+        function navigateTo(screenId) {
+            state.screen = screenId;
+            const home = document.getElementById('screen-home');
+            const subs = document.querySelectorAll('.sub-screen');
+
+            if (screenId === 'home') {
+                home.classList.remove('pushed');
+                subs.forEach(s => s.classList.remove('active'));
+            } else {
+                home.classList.add('pushed');
+                subs.forEach(s => s.classList.toggle('active', s.id === `screen-${screenId}`));
+            }
+
+            document.querySelectorAll('[data-nav]').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.nav === screenId);
+            });
+        }
+
+        let toastTimer;
+        function showToast(msg) {
+            const el = document.getElementById('ios-toast');
+            el.textContent = msg;
+            el.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.remove('show'), 2100);
+        }
+
+        /* ==========================================================================
+           OFFICIAL PNG FALLBACK & CUSTOM UPLOAD HANDLERS
+           ========================================================================== */
+        function handleHeroImageError(img) {
+            img.onerror = null;
+            img.src = 'https://placehold.co/640x360/162920/34D399?text=Zeekr+7X+Forest+Green';
+        }
+
+        function handleCustomUpload(event, target) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const url = URL.createObjectURL(file);
+            if (target === 'hero') {
+                document.getElementById('hero-car-img').src = url;
+                showToast('Custom Hero PNG Loaded');
+            } else {
+                const img = document.getElementById('custom-topdown-img');
+                img.src = url;
+                img.classList.remove('hidden');
+                document.getElementById('topdown-svg').classList.add('hidden');
+                showToast('Custom Top-Down PNG Loaded');
+            }
+        }
+
+        /* ==========================================================================
+           HOME HERO VISUAL OVERLAYS & QUICK ACTIONS
+           ========================================================================== */
+        function flashDRLs() {
+            const drl = document.getElementById('overlay-drl-flash');
+            drl.classList.remove('flashing');
+            void drl.offsetWidth;
+            drl.classList.add('flashing');
+        }
+
+        function triggerWelcomeLights() {
+            flashDRLs();
+            showToast('EU Matrix LED Welcome Sequence');
+        }
+
+        function toggleLock() {
+            state.locked = !state.locked;
+            flashDRLs();
+            const btn = document.getElementById('qa-lock');
+            btn.classList.toggle('active', state.locked);
+            document.getElementById('qa-lock-label').textContent = state.locked ? 'Locked' : 'Unlocked';
+            document.getElementById('qa-lock-icon').innerHTML = state.locked
+                ? '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
+                : '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>';
+            updateHomeStatus();
+            showToast(state.locked ? 'Vehicle Locked' : 'Vehicle Unlocked');
+        }
+
+        function toggleClimate() {
+            state.climate = !state.climate;
+            document.getElementById('qa-climate').classList.toggle('active', state.climate);
+            const pwr = document.getElementById('climate-power-btn');
+            pwr.textContent = state.climate ? 'On' : 'Off';
+            pwr.style.color = state.climate ? 'var(--accent-pine)' : 'var(--text-secondary)';
+            updateClimateOverlay();
+            showToast(state.climate ? `Preconditioning to ${state.driverTemp.toFixed(1)}°C` : 'Climate Off');
+        }
+
+        function updateClimateOverlay() {
+            const mist = document.getElementById('overlay-climate-mist');
+            mist.classList.remove('heating', 'cooling');
+            if (state.climate) {
+                mist.classList.add(state.driverTemp >= 19 ? 'heating' : 'cooling');
+            }
+            document.getElementById('nav-climate-sub').textContent = state.climate
+                ? `Active · ${state.driverTemp.toFixed(1)}°C`
+                : `${state.driverTemp.toFixed(1)}°C · Cabin 14°C`;
+        }
+
+        function toggleChargePort() {
+            state.chargePort = !state.chargePort;
+            document.getElementById('qa-port').classList.toggle('active', state.chargePort);
+            document.getElementById('overlay-charge-port').classList.toggle('active', state.chargePort || state.charging);
+            showToast(state.chargePort ? 'Charge Port Opened' : 'Charge Port Closed');
+        }
+
+        function toggleFrunk() {
+            state.frunk = !state.frunk;
+            document.getElementById('qa-frunk').classList.toggle('active', state.frunk);
+            const bg = document.getElementById('bp-frunk-bg');
+            bg.setAttribute('stroke', state.frunk ? '#34D399' : 'rgba(255,255,255,0.22)');
+            document.getElementById('bp-frunk-txt').textContent = state.frunk ? 'Frunk Open' : 'Frunk';
+            showToast(state.frunk ? '42 L Frunk Unlatched' : 'Frunk Closed');
+        }
+
+        function toggleTrunk() {
+            state.trunk = !state.trunk;
+            const bg = document.getElementById('bp-trunk-bg');
+            bg.setAttribute('stroke', state.trunk ? '#34D399' : 'rgba(255,255,255,0.22)');
+            document.getElementById('bp-trunk-txt').textContent = state.trunk ? 'Open' : 'Tailgate';
+            showToast(state.trunk ? '539 L Power Tailgate Opening' : 'Tailgate Closing');
+        }
+
+        function toggleSentry() {
+            state.sentry = !state.sentry;
+            document.getElementById('qa-sentry').classList.toggle('active', state.sentry);
+            document.getElementById('overlay-sentry-eye').classList.toggle('active', state.sentry);
+            document.getElementById('loc-sentry-sub').textContent = state.sentry
+                ? 'Armed · Monitoring 360° Perimeter'
+                : 'Standby · 360° Cameras Ready';
+            document.getElementById('loc-sentry-btn').textContent = state.sentry ? 'Disarm' : 'Arm';
+            showToast(state.sentry ? 'Sentry Mode Armed' : 'Sentry Mode Disarmed');
+        }
+
+        function updateHomeStatus() {
+            const sub = document.getElementById('home-status-sub');
+            if (state.charging) {
+                sub.textContent = state.chargeMode === 'ac' ? 'Charging · 22 kW AC' : 'Fast Charging · 360 kW DC';
+                sub.style.color = 'var(--accent-pine)';
+            } else {
+                sub.textContent = state.locked ? 'Parked · Locked' : 'Parked · Unlocked';
+                sub.style.color = 'var(--text-secondary)';
+            }
+        }
+
+        /* ==========================================================================
+           CONTROLS: OUTWARD POWER DOORS & AIR SUSPENSION
+           ========================================================================== */
+        function toggleDoor(id) {
+            state.doors[id] = !state.doors[id];
+            document.getElementById(`door-${id}`).classList.toggle('open', state.doors[id]);
+            document.getElementById(`radar-${id}`).classList.toggle('visible', state.doors[id]);
+
+            const btn = document.getElementById(`btn-door-${id}`);
+            btn.style.background = state.doors[id] ? 'var(--accent-pine-soft)' : 'var(--bg-surface)';
+            btn.style.borderColor = state.doors[id] ? 'var(--accent-pine-border)' : 'var(--border-hairline)';
+            btn.style.color = state.doors[id] ? 'var(--accent-pine)' : 'var(--text-primary)';
+
+            const anyOpen = Object.values(state.doors).some(Boolean);
+            document.getElementById('obstacle-badge').style.opacity = anyOpen ? '1' : '0';
+            showToast(`Power Door ${id.toUpperCase()} ${state.doors[id] ? 'Opening Outward' : 'Closing'}`);
+        }
+
+        function closeAllDoors() {
+            ['fl', 'fr', 'rl', 'rr'].forEach(id => {
+                if (state.doors[id]) toggleDoor(id);
+            });
+            showToast('All Power Doors Closed');
+        }
+
+        function setSuspension(mode) {
+            state.suspension = mode;
+            const cfg = SUSPENSION_MAP[mode];
+            document.getElementById('car-suspension-rig').style.transform = `translateY(${cfg.y})`;
+            document.getElementById('hero-floor-shadow').style.transform = `translateX(-50%) ${cfg.shadowScale}`;
+            document.getElementById('home-susp-label').textContent = cfg.label;
+            document.getElementById('susp-mm-readout').textContent = cfg.mm;
+
+            document.querySelectorAll('.susp-btn').forEach(btn => {
+                const active = btn.dataset.susp === mode;
+                btn.style.background = active ? 'var(--bg-elevated)' : 'transparent';
+                btn.style.color = active ? 'var(--text-primary)' : 'var(--text-secondary)';
+            });
+            showToast(`Air Suspension: ${cfg.label} (${cfg.mm})`);
+        }
+
+        function cycleSuspension() {
+            const order = ['entry', 'standard', 'high', 'offroad'];
+            const next = order[(order.indexOf(state.suspension) + 1) % order.length];
+            setSuspension(next);
+        }
+
+        function toggleWindows() {
+            state.windowsVented = !state.windowsVented;
+            document.getElementById('windows-sub').textContent = state.windowsVented ? 'Vented · Tap to Close' : 'Closed · Tap to Vent';
+            showToast(state.windowsVented ? 'Windows Vented 15%' : 'All Windows Closed');
+        }
+
+        /* ==========================================================================
+           CLIMATE CONTROLS
+           ========================================================================== */
+        function adjustTemp(zone, delta) {
+            const key = zone === 'driver' ? 'driverTemp' : 'passTemp';
+            state[key] = Math.min(28, Math.max(16, +(state[key] + delta).toFixed(1)));
+            document.getElementById(zone === 'driver' ? 'temp-driver' : 'temp-pass').textContent = `${state[key].toFixed(1)}°`;
+            updateClimateOverlay();
+        }
+
+        function cycleSeat(zone) {
+            state.seats[zone] = (state.seats[zone] + 1) % 7;
+            const v = state.seats[zone];
+            let label = 'Off';
+            if (v >= 1 && v <= 3) label = `Heating · Level ${v}`;
+            if (v >= 4 && v <= 6) label = `Ventilation · Level ${v - 3}`;
+            document.getElementById(`seat-${zone}-sub`).textContent = label;
+            const btn = document.getElementById(`seat-${zone}-btn`);
+            btn.style.borderColor = v > 0 ? 'var(--accent-pine-border)' : 'var(--border-hairline)';
+        }
+
+        function toggleSimpleState(key, btnId, label) {
+            state[key] = !state[key];
+            const btn = document.getElementById(btnId);
+            btn.style.background = state[key] ? 'var(--accent-pine-soft)' : 'var(--bg-surface)';
+            btn.style.borderColor = state[key] ? 'var(--accent-pine-border)' : 'var(--border-hairline)';
+            if (key === 'v2l') btn.textContent = state[key] ? 'Active' : 'Off';
+            showToast(`${label} ${state[key] ? 'Enabled' : 'Disabled'}`);
+        }
+
+        /* ==========================================================================
+           CHARGING (22 kW AC / 480 kW 800V DC SIMULATOR)
+           ========================================================================== */
+        function updateChargeLimit(val) {
+            state.chargeLimit = Number(val);
+            document.getElementById('chg-limit-label').textContent = `Limit ${val}%`;
+            document.getElementById('chg-limit-marker').style.left = `${val}%`;
+            document.getElementById('nav-charging-sub').textContent = `Limit ${val}% · ${state.chargeMode === 'ac' ? '22 kW AC' : '480 kW DC'}`;
+            renderChargeTelemetry();
+        }
+
+        function setChargeMode(mode) {
+            state.chargeMode = mode;
+            const ac = document.getElementById('mode-ac-btn');
+            const dc = document.getElementById('mode-dc-btn');
+            ac.style.background = mode === 'ac' ? 'var(--bg-elevated)' : 'transparent';
+            ac.style.color = mode === 'ac' ? 'var(--text-primary)' : 'var(--text-secondary)';
+            dc.style.background = mode === 'dc' ? 'var(--bg-elevated)' : 'transparent';
+            dc.style.color = mode === 'dc' ? 'var(--text-primary)' : 'var(--text-secondary)';
+            renderChargeTelemetry();
+            updateHomeStatus();
+        }
+
+        function toggleCharging() {
+            state.charging = !state.charging;
+            document.getElementById('charge-sim-btn').textContent = state.charging ? 'Stop' : 'Start';
+            document.getElementById('overlay-charge-port').classList.toggle('active', state.charging || state.chargePort);
+            document.getElementById('overlay-charge-floor').classList.toggle('active', state.charging);
+            renderChargeTelemetry();
+            updateHomeStatus();
+            showToast(state.charging ? 'Charging Started' : 'Charging Stopped');
+        }
+
+        function renderChargeTelemetry() {
+            const kwEl = document.getElementById('chg-kw');
+            const vEl = document.getElementById('chg-volt');
+            const tEl = document.getElementById('chg-time');
+            if (!state.charging) {
+                kwEl.textContent = '0.0 kW';
+                vEl.textContent = state.chargeMode === 'ac' ? '400 V' : '800 V';
+                tEl.textContent = '--';
+                return;
+            }
+            const kwhNeeded = Math.max(0, (state.chargeLimit - state.soc) / 100 * 94);
+            if (state.chargeMode === 'ac') {
+                kwEl.textContent = '22.0 kW';
+                vEl.textContent = '400 V 3P';
+                const mins = Math.max(5, Math.round((kwhNeeded / 22) * 60));
+                tEl.textContent = `${mins} min`;
+            } else {
+                kwEl.textContent = '362 kW';
+                vEl.textContent = '812 V DC';
+                const mins = Math.max(2, Math.round((kwhNeeded / 280) * 60));
+                tEl.textContent = `${mins} min`;
+            }
+        }
+
+        // Initialize default active button states
+        setSuspension('standard');
+        renderChargeTelemetry();
+    </script>
+</body>
+</html>

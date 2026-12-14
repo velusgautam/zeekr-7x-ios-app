@@ -1,0 +1,72 @@
+# macOS & Finder
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Xcode User State & Workspace Settings
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.moved-aside
+*.pbxuser
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+*.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings
+
+# Build Artifacts & SwiftPM
+DerivedData/
+build/
+.build/
+.swiftpm/
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.xcarchive
+timeline.xctimeline
+
+# Dependency Managers & Fastlane
+Pods/
+Carthage/Build/
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output/
+
+# Signing Keys, Certificates & Provisioning Profiles
+*.p12
+*.cer
+*.crt
+*.pem
+*.key
+*.mobileprovision
+*.provisionprofile
+
+# Local Configuration & Zeekr HMAC Secrets (NEVER COMMIT)
+Zeekr7X/Config/Local.xcconfig
+Zeekr7X/Config/Secrets.xcconfig
+*.local.xcconfig
+Zeekr7X/Config/zeekr_secrets.json
+*zeekr_secrets*.json
+*secrets*.json
+*credentials*.json
+!Zeekr7X/Config/*.template
+.env
+.env.*
+*.env
+!.env.example
+!.env.template
+
+# Editor & Temporary Files
+*.swp
+*.swo
+*~
+.idea/
+
+# Local AI Notes
+GEMINI.md
+GEMENI.md

@@ -1,0 +1,879 @@
+import SwiftUI
+
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
+// MARK: - EU Cloud & API Diagnostics Screen
+
+public struct ConnectionSettingsView: View {
+    @Environment(VehicleStore.self) private var store
+    @Environment(\.nordicPalette) private var palette
+
+    @State private var draftProfile = ZeekrConnectionProfile(mode: .liveEU)
+    @State private var hasLoadedProfile = false
+    @State private var expandedDiagnosticIDs: Set<UUID> = []
+
+    public init() {}
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            NordicNavHeader(title: "EU Cloud", backTitle: "Settings")
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: NordicSpacing.lg) {
+                    euCloudStatusCard
+
+                    secondaryAccountSection
+
+                    signingKeysSection
+
+                    diagnosticsSection
+                }
+                .padding(.horizontal, NordicSpacing.horizontalMargin)
+                .padding(.top, NordicSpacing.xs)
+                .padding(.bottom, NordicSpacing.bottomSafeScroll)
+            }
+        }
+        .background(palette.bgPrimary.ignoresSafeArea())
+        .nordicHideNavigationBar()
+        .onAppear {
+            if !hasLoadedProfile {
+                var loaded = store.connectionProfile
+                loaded.mode = .liveEU
+                draftProfile = loaded
+                hasLoadedProfile = true
+            }
+        }
+        .onChange(of: store.connectionProfile) { _, updated in
+            var normalized = updated
+            normalized.mode = .liveEU
+            draftProfile = normalized
+        }
+    }
+
+    // MARK: - 1. EU Cloud Status Card
+
+    private var euCloudStatusCard: some View {
+        VStack(alignment: .leading, spacing: NordicSpacing.md) {
+            // Status & Host Row
+            VStack(alignment: .leading, spacing: NordicSpacing.sm) {
+                HStack(spacing: NordicSpacing.sm) {
+                    Circle()
+                        .fill(statusIndicatorColor)
+                        .frame(width: 8, height: 8)
+
+                    Text(store.connectionStatusLabel)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.textPrimary)
+
+                    Spacer(minLength: NordicSpacing.sm)
+
+                    if let session = store.activeSession {
+                        Text(session.isExpired ? "Expired" : "Bearer Active")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(session.isExpired ? palette.sentryRed : palette.accentPine)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(session.isExpired ? palette.sentryRed.opacity(0.14) : palette.accentPineSoft)
+                            )
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "person.badge.key.fill")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(palette.textTertiary)
+                            .frame(width: 14, alignment: .center)
+
+                        Text("Auth Host")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(palette.textTertiary)
+
+                        Spacer(minLength: 4)
+
+                        Text(activeAuthDisplayHost)
+                            .font(.system(size: 11, weight: .regular, design: .monospaced))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+
+                    HStack(spacing: 6) {
+                        Image(systemName: "globe.europe.africa.fill")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(palette.textTertiary)
+                            .frame(width: 14, alignment: .center)
+
+                        Text("Vehicle Gateway")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(palette.textTertiary)
+
+                        Spacer(minLength: 4)
+
+                        Text(activeGatewayDisplayHost)
+                            .font(.system(size: 11, weight: .regular, design: .monospaced))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+
+                if let errorText = store.lastConnectionError, !errorText.isEmpty {
+                    HStack(alignment: .top, spacing: NordicSpacing.sm) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(palette.sentryRed)
+                            .padding(.top, 1)
+
+                        Text(errorText)
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(palette.sentryRed)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                            .fill(palette.sentryRed.opacity(0.10))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                            .strokeBorder(palette.sentryRed.opacity(0.28), lineWidth: 1)
+                    )
+                }
+            }
+
+            // Action Row
+            VStack(spacing: NordicSpacing.sm) {
+                Button {
+                    var updated = draftProfile
+                    updated.mode = .liveEU
+                    draftProfile = updated
+                    store.connectionProfile = updated
+                    store.signInAndDiscoverVehicles()
+                } label: {
+                    HStack(spacing: NordicSpacing.sm) {
+                        if store.isAuthenticating {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(palette.accentPine)
+                        } else {
+                            Image(systemName: "bolt.horizontal.circle.fill")
+                                .font(.system(size: 14, weight: .semibold))
+                        }
+
+                        Text(store.isAuthenticating ? "Authenticating EU Cloud…" : "Test Login & Fetch Vehicles")
+                            .font(.system(size: 14, weight: .semibold))
+                    }
+                    .foregroundStyle(palette.accentPine)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(palette.accentPineSoft)
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(palette.accentPineBorder, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(NordicPressScaleStyle())
+                .disabled(store.isAuthenticating)
+
+                HStack(spacing: NordicSpacing.sm) {
+                    Button {
+                        store.refreshStatus()
+                    } label: {
+                        HStack(spacing: 6) {
+                            if store.isSyncing {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(palette.textPrimary)
+                            } else {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            Text("Refresh")
+                                .font(.system(size: 13, weight: .medium))
+                        }
+                        .foregroundStyle(palette.textPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(palette.bgSurface)
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(palette.borderHairline, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(NordicPressScaleStyle())
+                    .disabled(store.isSyncing)
+
+                    if store.activeSession != nil {
+                        Button {
+                            store.signOut()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "rectangle.portrait.and.arrow.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text("Sign Out")
+                                    .font(.system(size: 13, weight: .medium))
+                            }
+                            .foregroundStyle(palette.sentryRed)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(palette.sentryRed.opacity(0.10))
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(palette.sentryRed.opacity(0.28), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(NordicPressScaleStyle())
+                    }
+                }
+            }
+        }
+        .padding(NordicSpacing.md)
+        .background(nordicCardBackground)
+    }
+
+    private var statusIndicatorColor: Color {
+        if store.isLiveCloudConnected {
+            return palette.accentPine
+        }
+        if store.activeSession?.isExpired == true || store.lastConnectionError != nil {
+            return palette.sentryRed
+        }
+        return Color(hex: 0xF59E0B)
+    }
+
+    private var activeAuthDisplayHost: String {
+        store.connectionProfile.authGatewayURL.host ?? "gateway-pub-azure.zeekr.eu"
+    }
+
+    private var activeGatewayDisplayHost: String {
+        store.connectionProfile.gatewayURL.host ?? "eu-snc-tsp-api-gw.zeekrlife.com"
+    }
+
+    // MARK: - 2. Secondary Zeekr Account Card
+
+    private var secondaryAccountSection: some View {
+        VStack(alignment: .leading, spacing: NordicSpacing.sm) {
+            NordicSectionHeader(
+                title: "SECONDARY ZEEKR ACCOUNT",
+                trailing: draftProfile.hasCredentials ? "Ready" : "Required"
+            )
+
+            VStack(alignment: .leading, spacing: NordicSpacing.md) {
+                Text("Use a secondary shared account to avoid official Zeekr app session kickouts. Stored only in iOS Keychain.")
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                NordicTextFieldRow(
+                    label: "Email",
+                    placeholder: "shared-account@example.com",
+                    text: $draftProfile.email,
+                    isEmail: true
+                )
+
+                NordicSecureFieldRow(
+                    label: "Password",
+                    placeholder: "Secondary account password",
+                    text: $draftProfile.password
+                )
+
+                HStack(spacing: NordicSpacing.sm) {
+                    NordicTextFieldRow(
+                        label: "Country",
+                        placeholder: "SE",
+                        text: $draftProfile.countryCode,
+                        isMonospaced: true,
+                        isUppercase: true
+                    )
+                    .frame(width: 88)
+
+                    NordicTextFieldRow(
+                        label: "Auth Host",
+                        placeholder: "gateway-pub-azure.zeekr.eu",
+                        text: $draftProfile.authGatewayHost,
+                        isURL: true,
+                        isMonospaced: true
+                    )
+                }
+
+                NordicTextFieldRow(
+                    label: "Vehicle Gateway",
+                    placeholder: "eu-snc-tsp-api-gw.zeekrlife.com",
+                    text: $draftProfile.gatewayHost,
+                    isURL: true,
+                    isMonospaced: true
+                )
+
+                NordicTextFieldRow(
+                    label: "Vehicle VIN",
+                    placeholder: "LVYZEEKR7X26EU001",
+                    text: $draftProfile.vin,
+                    isMonospaced: true,
+                    isUppercase: true
+                )
+
+                if !store.discoveredVehicles.isEmpty {
+                    VStack(alignment: .leading, spacing: NordicSpacing.sm) {
+                        Text("DISCOVERED VEHICLES")
+                            .font(.system(size: 10, weight: .semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(palette.textTertiary)
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: NordicSpacing.sm) {
+                                ForEach(store.discoveredVehicles) { vehicle in
+                                    discoveredVehiclePill(vehicle)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(NordicSpacing.md)
+            .background(nordicCardBackground)
+        }
+    }
+
+    private func discoveredVehiclePill(_ vehicle: DiscoveredVehicle) -> some View {
+        let isSelected = draftProfile.vin.trimmingCharacters(in: .whitespacesAndNewlines)
+            .caseInsensitiveCompare(vehicle.vin) == .orderedSame
+
+        return Button {
+            draftProfile.vin = vehicle.vin
+            store.saveConnectionProfile(draftProfile)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(isSelected ? palette.accentPine : palette.textTertiary.opacity(0.5))
+                        .frame(width: 6, height: 6)
+
+                    Text(vehicle.modelName)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(palette.textPrimary)
+
+                    if let plate = vehicle.plateNumber, !plate.isEmpty {
+                        Text(plate)
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(palette.textSecondary)
+                    }
+                }
+
+                Text(vehicle.vin)
+                    .font(.system(size: 11, weight: .regular, design: .monospaced))
+                    .foregroundStyle(isSelected ? palette.accentPine : palette.textSecondary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                    .fill(isSelected ? palette.accentPineSoft : palette.bgSurface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                    .strokeBorder(isSelected ? palette.accentPineBorder : palette.borderHairline, lineWidth: 1)
+            )
+        }
+        .buttonStyle(NordicPressScaleStyle())
+    }
+
+    // MARK: - 3. Local Signing Keys Card
+
+    private var signingKeysSection: some View {
+        VStack(alignment: .leading, spacing: NordicSpacing.sm) {
+            NordicSectionHeader(
+                title: "LOCAL HMAC & CRYPTO KEYS",
+                trailing: draftProfile.hasSigningKeys ? "Configured" : "Missing"
+            )
+
+            VStack(alignment: .leading, spacing: NordicSpacing.md) {
+                Text("Extracted locally from the EU Zeekr APK — never committed to git.")
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                NordicSecureFieldRow(
+                    label: "App ID",
+                    placeholder: "ZEEKR_APP_ID",
+                    text: $draftProfile.appId,
+                    isMonospaced: true
+                )
+
+                NordicSecureFieldRow(
+                    label: "HMAC Access Key",
+                    placeholder: "ZEEKR_HMAC_ACCESS_KEY",
+                    text: $draftProfile.hmacAccessKey,
+                    isMonospaced: true
+                )
+
+                NordicSecureFieldRow(
+                    label: "HMAC Secret Key",
+                    placeholder: "ZEEKR_HMAC_SECRET_KEY",
+                    text: $draftProfile.hmacSecretKey,
+                    isMonospaced: true
+                )
+
+                NordicSecureFieldRow(
+                    label: "Prod Secret (X-SIGNATURE)",
+                    placeholder: "Optional X-SIGNATURE prod secret",
+                    text: $draftProfile.prodSecret,
+                    isMonospaced: true
+                )
+
+                NordicSecureFieldRow(
+                    label: "Password RSA Public Key",
+                    placeholder: "Optional PEM / Base64 public key",
+                    text: $draftProfile.passwordPublicKey,
+                    isMonospaced: true
+                )
+
+                HStack(spacing: NordicSpacing.sm) {
+                    NordicSecureFieldRow(
+                        label: "VIN AES Key",
+                        placeholder: "16/32-byte key",
+                        text: $draftProfile.vinKey,
+                        isMonospaced: true
+                    )
+
+                    NordicSecureFieldRow(
+                        label: "VIN AES IV",
+                        placeholder: "16-byte IV",
+                        text: $draftProfile.vinIV,
+                        isMonospaced: true
+                    )
+                }
+
+                HStack(spacing: NordicSpacing.sm) {
+                    Button {
+                        store.saveConnectionProfile(draftProfile)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "key.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("Save to Keychain")
+                                .font(.system(size: 13, weight: .semibold))
+                        }
+                        .foregroundStyle(palette.accentPine)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(palette.accentPineSoft)
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(palette.accentPineBorder, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(NordicPressScaleStyle())
+
+                    Button {
+                        if store.importSecretsFromBundle() {
+                            draftProfile = store.connectionProfile
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "doc.badge.gearshape")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("Load xcconfig")
+                                .font(.system(size: 13, weight: .medium))
+                        }
+                        .foregroundStyle(palette.textPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(palette.bgSurface)
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(palette.borderHairline, lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(NordicPressScaleStyle())
+                }
+                .padding(.top, NordicSpacing.xs)
+            }
+            .padding(NordicSpacing.md)
+            .background(nordicCardBackground)
+        }
+    }
+
+    // MARK: - 4. Live API Diagnostics Console
+
+    private var diagnosticsSection: some View {
+        VStack(alignment: .leading, spacing: NordicSpacing.sm) {
+            HStack(alignment: .center, spacing: NordicSpacing.sm) {
+                NordicSectionHeader(
+                    title: "LIVE API DIAGNOSTICS",
+                    trailing: "\(store.diagnostics.count)"
+                )
+
+                if !store.diagnostics.isEmpty {
+                    Button {
+                        withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
+                            expandedDiagnosticIDs.removeAll()
+                            store.clearDiagnostics()
+                        }
+                    } label: {
+                        Text("Clear")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(palette.textSecondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(palette.bgSurface)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(palette.borderHairline, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(NordicPressScaleStyle())
+                    .accessibilityLabel("Clear API diagnostics")
+                }
+            }
+
+            if store.diagnostics.isEmpty {
+                VStack(alignment: .leading, spacing: NordicSpacing.sm) {
+                    HStack(spacing: NordicSpacing.sm) {
+                        Image(systemName: "terminal.fill")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(palette.textTertiary)
+
+                        Text(draftProfile.mode == .homeAssistant ? "Awaiting Home Assistant Traffic" : "Awaiting Live EU Traffic")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(palette.textPrimary)
+                    }
+
+                    Text(
+                        draftProfile.mode == .homeAssistant
+                            ? "Tap Test Connection & Sync Entities or trigger a vehicle control to inspect Home Assistant REST API requests and responses."
+                            : "Tap Test Login or send a command in Live EU mode to inspect HTTP requests, status codes, and raw TSP responses."
+                    )
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(NordicSpacing.md)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(nordicCardBackground)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(store.diagnostics.enumerated()), id: \.element.id) { index, entry in
+                        diagnosticRow(entry)
+
+                        if index < store.diagnostics.count - 1 {
+                            Rectangle()
+                                .fill(palette.borderHairline)
+                                .frame(height: 1)
+                        }
+                    }
+                }
+                .background(nordicCardBackground)
+                .clipShape(RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous))
+            }
+        }
+    }
+
+    private func diagnosticRow(_ entry: APIDiagnosticEntry) -> some View {
+        let isExpanded = expandedDiagnosticIDs.contains(entry.id)
+        let statusText = entry.statusCode.map(String.init) ?? "ERR"
+        let pillColor = entry.isSuccess ? palette.accentPine : palette.sentryRed
+        let pillBg = entry.isSuccess ? palette.accentPineSoft : palette.sentryRed.opacity(0.14)
+        let pillBorder = entry.isSuccess ? palette.accentPineBorder : palette.sentryRed.opacity(0.32)
+
+        return VStack(alignment: .leading, spacing: NordicSpacing.sm) {
+            Button {
+                withAnimation(NordicAnimation.nordicEase(duration: 0.24)) {
+                    if isExpanded {
+                        expandedDiagnosticIDs.remove(entry.id)
+                    } else {
+                        expandedDiagnosticIDs.insert(entry.id)
+                    }
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: NordicSpacing.sm) {
+                        Text(statusText)
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(pillColor)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(pillBg)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(pillBorder, lineWidth: 1)
+                            )
+
+                        Text(entry.method.uppercased())
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .foregroundStyle(palette.textPrimary)
+
+                        Text(entry.path)
+                            .font(.system(size: 11, weight: .regular, design: .monospaced))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(isExpanded ? nil : 1)
+                            .truncationMode(.middle)
+
+                        Spacer(minLength: 4)
+
+                        Text("\(entry.durationMs) ms")
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(palette.textTertiary)
+                            .nordicTabular()
+                    }
+
+                    HStack(spacing: NordicSpacing.sm) {
+                        Text(entry.summary)
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(isExpanded ? nil : 2)
+                            .multilineTextAlignment(.leading)
+
+                        Spacer(minLength: 4)
+
+                        Text(Self.timestampFormatter.string(from: entry.timestamp))
+                            .font(.system(size: 10, weight: .regular, design: .monospaced))
+                            .foregroundStyle(palette.textTertiary)
+                            .nordicTabular()
+
+                        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(palette.textTertiary)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: NordicSpacing.sm) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        Text(entry.responsePreview.isEmpty ? "(empty response body)" : entry.responsePreview)
+                            .font(.system(size: 11, weight: .regular, design: .monospaced))
+                            .foregroundStyle(palette.textPrimary)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(10)
+                    .background(
+                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                            .fill(palette.bgSurface)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                            .strokeBorder(palette.borderHairline, lineWidth: 1)
+                    )
+
+                    HStack {
+                        Spacer()
+
+                        Button {
+                            copyDiagnostic(entry)
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "doc.on.doc")
+                                    .font(.system(size: 11, weight: .medium))
+                                Text("Copy")
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                            .foregroundStyle(palette.accentPine)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(palette.accentPineSoft)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(palette.accentPineBorder, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(NordicPressScaleStyle())
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(NordicSpacing.md)
+    }
+
+    // MARK: - Helpers
+
+    private var nordicCardBackground: some View {
+        RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
+            .fill(palette.bgElevated)
+            .overlay(
+                RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
+                    .strokeBorder(palette.borderHairline, lineWidth: 1)
+            )
+    }
+
+    private func copyDiagnostic(_ entry: APIDiagnosticEntry) {
+        let status = entry.statusCode.map(String.init) ?? "ERR"
+        let payload = """
+        [\(Self.timestampFormatter.string(from: entry.timestamp))] \(entry.method.uppercased()) \(entry.path)
+        Status: \(status) · Duration: \(entry.durationMs) ms
+        Summary: \(entry.summary)
+
+        \(entry.responsePreview)
+        """
+        #if canImport(UIKit)
+        UIPasteboard.general.string = payload
+        #elseif canImport(AppKit)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(payload, forType: .string)
+        #endif
+        store.showToast("Diagnostic Copied")
+    }
+
+    private static let timestampFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        return formatter
+    }()
+}
+
+// MARK: - Nordic Form Input Components
+
+private struct NordicTextFieldRow: View {
+    @Environment(\.nordicPalette) private var palette
+
+    let label: String
+    let placeholder: String
+    @Binding var text: String
+    var isEmail: Bool = false
+    var isURL: Bool = false
+    var isMonospaced: Bool = false
+    var isUppercase: Bool = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+
+            styledField
+                .font(
+                    isMonospaced
+                        ? .system(size: 13, weight: .regular, design: .monospaced)
+                        : .system(size: 14, weight: .regular)
+                )
+                .foregroundStyle(palette.textPrimary)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled(true)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                        .fill(palette.bgSurface)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                        .strokeBorder(palette.borderHairline, lineWidth: 1)
+                )
+        }
+    }
+
+    @ViewBuilder
+    private var styledField: some View {
+        #if os(iOS)
+        TextField(placeholder, text: $text)
+            .keyboardType(isURL ? .URL : (isEmail ? .emailAddress : .asciiCapable))
+            .textInputAutocapitalization(isUppercase ? .characters : .never)
+        #else
+        TextField(placeholder, text: $text)
+        #endif
+    }
+}
+
+private struct NordicSecureFieldRow: View {
+    @Environment(\.nordicPalette) private var palette
+
+    let label: String
+    let placeholder: String
+    @Binding var text: String
+    var isMonospaced: Bool = false
+
+    @State private var isRevealed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+
+            HStack(spacing: NordicSpacing.sm) {
+                Group {
+                    if isRevealed {
+                        plainInput
+                    } else {
+                        SecureField(placeholder, text: $text)
+                    }
+                }
+                .font(
+                    isMonospaced
+                        ? .system(size: 13, weight: .regular, design: .monospaced)
+                        : .system(size: 14, weight: .regular)
+                )
+                .foregroundStyle(palette.textPrimary)
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled(true)
+
+                Button {
+                    isRevealed.toggle()
+                } label: {
+                    Image(systemName: isRevealed ? "eye.slash.fill" : "eye.fill")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.textTertiary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isRevealed ? "Hide \(label)" : "Show \(label)")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                    .fill(palette.bgSurface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                    .strokeBorder(palette.borderHairline, lineWidth: 1)
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var plainInput: some View {
+        #if os(iOS)
+        TextField(placeholder, text: $text)
+            .textInputAutocapitalization(.never)
+        #else
+        TextField(placeholder, text: $text)
+        #endif
+    }
+}

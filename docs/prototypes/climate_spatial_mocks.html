@@ -1,0 +1,3138 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2026 Zeekr 7X Privilege AWD · Unified Spatial Climate UX</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* =========================================================================
+       1. DESIGN TOKENS — NORDIC NIGHT (DARK) & NORDIC FROST (LIGHT)
+       ========================================================================= */
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+      --ease-nordic: cubic-bezier(0.22, 1, 0.36, 1);
+      --transition-theme: background-color 0.34s var(--ease-nordic),
+                          color 0.34s var(--ease-nordic),
+                          border-color 0.34s var(--ease-nordic),
+                          box-shadow 0.34s var(--ease-nordic);
+      --gallery-scale: 1;
+    }
+
+    [data-theme="dark"] {
+      --gallery-bg: #050706;
+      --gallery-glow: radial-gradient(ellipse 80% 42% at 50% 0%, rgba(52, 211, 153, 0.08), transparent 70%);
+      --chrome-bg: rgba(14, 17, 16, 0.86);
+      --chrome-border: rgba(255, 255, 255, 0.08);
+
+      --bg-primary: #0B0D0C;
+      --bg-elevated: #141715;
+      --bg-surface: #1A1E1C;
+      --bg-surface-hover: #222724;
+      --border-hairline: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+
+      --text-primary: #F4F5F3;
+      --text-secondary: #9BA39F;
+      --text-tertiary: #68706C;
+
+      --accent-pine: #34D399;
+      --accent-pine-soft: rgba(52, 211, 153, 0.14);
+      --accent-pine-border: rgba(52, 211, 153, 0.42);
+
+      --heat-amber: #F97316;
+      --heat-soft: rgba(249, 115, 22, 0.18);
+      --heat-border: rgba(249, 115, 22, 0.50);
+
+      --vent-sky: #38BDF8;
+      --vent-soft: rgba(56, 189, 248, 0.18);
+      --vent-border: rgba(56, 189, 248, 0.50);
+
+      --bezel-outer: #1E2220;
+      --bezel-ring: rgba(255, 255, 255, 0.12);
+      --shadow-card: 0 12px 30px rgba(0, 0, 0, 0.36);
+
+      /* Spatial Cabin Stage Tokens */
+      --stage-bg: radial-gradient(ellipse 85% 75% at 50% 46%, #161B19 0%, #0E1110 72%, #0B0D0C 100%);
+      --stage-border: rgba(255, 255, 255, 0.08);
+      --car-sill-fill: #1A1F1D;
+      --car-sill-stroke: rgba(255, 255, 255, 0.14);
+      --car-glass-tint: rgba(14, 18, 17, 0.65);
+
+      /* Spatial On-Cabin Glass Control Tokens */
+      --node-bg: rgba(18, 22, 20, 0.78);
+      --node-border: rgba(255, 255, 255, 0.18);
+      --node-ink: #E8ECEA;
+      --node-muted: rgba(255, 255, 255, 0.46);
+      --node-bar-off: rgba(255, 255, 255, 0.16);
+      --node-shadow: 0 8px 20px rgba(0, 0, 0, 0.46);
+
+      --node-heat-bg: rgba(28, 17, 11, 0.88);
+      --node-heat-ink: #FDBA74;
+      --node-vent-bg: rgba(11, 21, 27, 0.88);
+      --node-vent-ink: #7DD3FC;
+
+      --popover-bg: rgba(20, 24, 22, 0.94);
+      --popover-border: rgba(255, 255, 255, 0.16);
+      --dock-glass-bg: rgba(20, 23, 21, 0.90);
+    }
+
+    [data-theme="light"] {
+      --gallery-bg: #E3E6E1;
+      --gallery-glow: radial-gradient(ellipse 80% 42% at 50% 0%, rgba(27, 94, 66, 0.06), transparent 70%);
+      --chrome-bg: rgba(255, 255, 255, 0.88);
+      --chrome-border: rgba(0, 0, 0, 0.08);
+
+      --bg-primary: #F5F6F4;
+      --bg-elevated: #FFFFFF;
+      --bg-surface: #ECEFEA;
+      --bg-surface-hover: #E3E6E0;
+      --border-hairline: rgba(0, 0, 0, 0.07);
+      --border-strong: rgba(0, 0, 0, 0.13);
+
+      --text-primary: #111513;
+      --text-secondary: #5A635E;
+      --text-tertiary: #868F8A;
+
+      --accent-pine: #1B5E42;
+      --accent-pine-soft: rgba(27, 94, 66, 0.11);
+      --accent-pine-border: rgba(27, 94, 66, 0.36);
+
+      --heat-amber: #EA580C;
+      --heat-soft: rgba(234, 88, 12, 0.12);
+      --heat-border: rgba(234, 88, 12, 0.42);
+
+      --vent-sky: #0284C7;
+      --vent-soft: rgba(2, 132, 199, 0.12);
+      --vent-border: rgba(2, 132, 199, 0.42);
+
+      --bezel-outer: #2A2E2C;
+      --bezel-ring: rgba(0, 0, 0, 0.18);
+      --shadow-card: 0 8px 24px rgba(17, 21, 19, 0.07);
+
+      /* Alabaster Studio Framing the Charcoal Black Nappa Interior */
+      --stage-bg: radial-gradient(ellipse 85% 75% at 50% 48%, #FAFBF9 0%, #ECEFEA 75%, #E4E8E2 100%);
+      --stage-border: rgba(0, 0, 0, 0.07);
+      --car-sill-fill: #D5DAD4;
+      --car-sill-stroke: rgba(17, 21, 19, 0.16);
+      --car-glass-tint: rgba(220, 226, 222, 0.42);
+
+      /* Frosted Porcelain Controls over Charcoal Nappa Leather */
+      --node-bg: rgba(255, 255, 255, 0.90);
+      --node-border: rgba(17, 21, 19, 0.12);
+      --node-ink: #111513;
+      --node-muted: rgba(17, 21, 19, 0.48);
+      --node-bar-off: rgba(17, 21, 19, 0.16);
+      --node-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+
+      --node-heat-bg: rgba(255, 248, 243, 0.95);
+      --node-heat-ink: #C2410C;
+      --node-vent-bg: rgba(242, 249, 255, 0.95);
+      --node-vent-ink: #0369A1;
+
+      --popover-bg: rgba(255, 255, 255, 0.96);
+      --popover-border: rgba(17, 21, 19, 0.11);
+      --dock-glass-bg: rgba(255, 255, 255, 0.92);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      background-color: var(--gallery-bg);
+      background-image: var(--gallery-glow);
+      color: var(--text-primary);
+      transition: var(--transition-theme);
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      background: none;
+      padding: 0;
+      color: inherit;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .nowrap {
+      white-space: nowrap;
+    }
+
+    /* =========================================================================
+       2. STICKY GALLERY REVIEW TOOLBAR
+       ========================================================================= */
+    .review-header {
+      position: sticky;
+      top: 0;
+      z-index: 120;
+      background: var(--chrome-bg);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border-bottom: 1px solid var(--chrome-border);
+      padding: 11px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 18px;
+      transition: var(--transition-theme);
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: var(--accent-pine-soft);
+      border: 1px solid var(--accent-pine-border);
+      display: grid;
+      place-items: center;
+      color: var(--accent-pine);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .spec-dot {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: var(--text-tertiary);
+    }
+
+    .toolbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .segmented-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 999px;
+      transition: var(--transition-theme);
+    }
+
+    .seg-btn {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: all 0.22s var(--ease-nordic);
+    }
+
+    .seg-btn:hover { color: var(--text-primary); }
+
+    .seg-btn.active {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16), inset 0 0 0 1px var(--border-hairline);
+    }
+
+    .seg-btn.preset-winter.active { color: var(--heat-amber); }
+    .seg-btn.preset-cool.active { color: var(--vent-sky); }
+    .seg-btn.preset-standby.active { color: var(--text-primary); }
+
+    /* =========================================================================
+       3. SIDE-BY-SIDE IPHONE 16 PRO FRAMES (393 × 852 INNER VIEWPORT)
+       ========================================================================= */
+    .gallery-viewport {
+      width: 100%;
+      overflow-x: auto;
+      padding: 26px 28px 56px;
+      scrollbar-width: thin;
+    }
+
+    .gallery-track {
+      display: flex;
+      align-items: flex-start;
+      justify-content: safe center;
+      gap: 34px;
+      min-width: max-content;
+      margin: 0 auto;
+    }
+
+    .variant-column {
+      width: calc(413px * var(--gallery-scale));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: width 0.3s var(--ease-nordic);
+    }
+
+    .iphone-scaler {
+      width: 413px;
+      height: calc(872px * var(--gallery-scale));
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      transition: height 0.3s var(--ease-nordic);
+    }
+
+    .iphone-shell {
+      position: relative;
+      width: 413px;
+      height: 872px;
+      padding: 10px;
+      border-radius: 56px;
+      background: linear-gradient(145deg, #2C312F 0%, #141716 48%, #202422 100%);
+      box-shadow:
+        0 32px 68px rgba(0, 0, 0, 0.42),
+        inset 0 0 0 1.5px var(--bezel-ring),
+        inset 0 0 0 3px #0A0B0A;
+      transform: scale(var(--gallery-scale));
+      transform-origin: top center;
+      transition: transform 0.3s var(--ease-nordic);
+      flex-shrink: 0;
+    }
+
+    .iphone-shell::before {
+      content: "";
+      position: absolute;
+      left: -3px;
+      top: 184px;
+      width: 3px;
+      height: 48px;
+      border-radius: 3px 0 0 3px;
+      background: #333836;
+      box-shadow: 0 64px 0 #333836;
+    }
+
+    .iphone-shell::after {
+      content: "";
+      position: absolute;
+      right: -3px;
+      top: 214px;
+      width: 3px;
+      height: 76px;
+      border-radius: 0 3px 3px 0;
+      background: #333836;
+    }
+
+    .iphone-screen {
+      position: relative;
+      width: 393px;
+      height: 852px;
+      border-radius: 46px;
+      background: var(--bg-primary);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: var(--transition-theme);
+    }
+
+    /* Status Bar & Dynamic Island */
+    .ios-statusbar {
+      position: relative;
+      height: 54px;
+      padding: 14px 26px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 25;
+      flex-shrink: 0;
+      color: var(--text-primary);
+    }
+
+    .ios-time {
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      width: 54px;
+      white-space: nowrap;
+    }
+
+    .dynamic-island {
+      position: absolute;
+      left: 50%;
+      top: 11px;
+      transform: translateX(-50%);
+      width: 120px;
+      height: 34px;
+      border-radius: 999px;
+      background: #000000;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 11px;
+    }
+
+    .dynamic-island::after {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #1F3242 0%, #090D12 65%);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+
+    .ios-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 68px;
+      justify-content: flex-end;
+    }
+
+    .ios-home-indicator {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 134px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--text-primary);
+      opacity: 0.24;
+      pointer-events: none;
+      z-index: 40;
+    }
+
+    /* App Navigation Bar */
+    .app-navbar {
+      height: 42px;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      z-index: 15;
+    }
+
+    .nav-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .nav-back {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      display: grid;
+      place-items: center;
+      color: var(--text-primary);
+      transition: transform 0.18s var(--ease-nordic), background-color 0.25s;
+    }
+
+    .nav-back:active { transform: scale(0.92); }
+
+    .nav-title {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .status-pill {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      transition: all 0.28s var(--ease-nordic);
+    }
+
+    .status-pill.active {
+      background: var(--accent-pine-soft);
+      border-color: var(--accent-pine-border);
+      color: var(--accent-pine);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-tertiary);
+      transition: all 0.28s var(--ease-nordic);
+      flex-shrink: 0;
+    }
+
+    .status-pill.active .status-dot {
+      background: var(--accent-pine);
+      box-shadow: 0 0 8px var(--accent-pine);
+    }
+
+    /* Per-Phone Cloud Command Toast */
+    .phone-toast {
+      position: absolute;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px) scale(0.97);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 80;
+      background: var(--bg-elevated);
+      border: 1px solid var(--accent-pine-border);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
+      color: var(--text-primary);
+      border-radius: 9999px;
+      padding: 6px 13px;
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+      max-width: 356px;
+      transition: opacity 0.24s var(--ease-nordic), transform 0.24s var(--ease-nordic);
+    }
+
+    .phone-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    .phone-toast-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-pine);
+      flex-shrink: 0;
+    }
+
+    .phone-toast.tone-heat { border-color: var(--heat-border); }
+    .phone-toast.tone-heat .phone-toast-dot { background: var(--heat-amber); }
+    .phone-toast.tone-vent { border-color: var(--vent-border); }
+    .phone-toast.tone-vent .phone-toast-dot { background: var(--vent-sky); }
+
+    /* =========================================================================
+       4. SHARED CONTROLS & CABIN STAGE PRIMITIVES
+       ========================================================================= */
+    .heat-vent-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .hv-btn {
+      height: 26px;
+      padding: 0 12px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: all 0.24s var(--ease-nordic);
+    }
+
+    .hv-btn.active-heat {
+      background: var(--bg-elevated);
+      color: var(--heat-amber);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16), inset 0 0 0 1px var(--heat-border);
+    }
+
+    .hv-btn.active-vent {
+      background: var(--bg-elevated);
+      color: var(--vent-sky);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16), inset 0 0 0 1px var(--vent-border);
+    }
+
+    .bars-3 {
+      display: inline-flex;
+      align-items: center;
+      gap: 2.5px;
+    }
+
+    .bars-3 span {
+      display: block;
+      width: 6.5px;
+      height: 2.5px;
+      border-radius: 99px;
+      background: var(--node-bar-off);
+      transition: background-color 0.22s var(--ease-nordic), transform 0.22s var(--ease-nordic);
+    }
+
+    .bars-3.heat span.on { background: var(--heat-amber); }
+    .bars-3.vent span.on { background: var(--vent-sky); }
+
+    /* Shared Cabin SVG Animations */
+    @keyframes defrostWave {
+      0%, 100% { opacity: 0.55; transform: translateY(0px); }
+      50% { opacity: 0.96; transform: translateY(-2.5px); }
+    }
+
+    .svg-defrost-group {
+      opacity: 0;
+      transition: opacity 0.36s var(--ease-nordic);
+    }
+
+    .svg-defrost-group.on {
+      opacity: 1;
+    }
+
+    .svg-defrost-group.on .defrost-wave {
+      animation: defrostWave 2.2s ease-in-out infinite;
+    }
+
+    .svg-thermal-el {
+      transition: opacity 0.34s var(--ease-nordic), stroke-opacity 0.34s var(--ease-nordic);
+    }
+
+    /* =========================================================================
+       5. VARIATION 1 — DIRECT-CYCLE STUDIO PILLS (PURE 1-TAP 0→1→2→3→0)
+       ========================================================================= */
+    .var1-body {
+      flex: 1;
+      padding: 4px 18px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .var1-stage {
+      position: relative;
+      height: 492px;
+      border-radius: 26px;
+      background: var(--stage-bg);
+      border: 1px solid var(--stage-border);
+      padding: 11px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      transition: var(--transition-theme);
+    }
+
+    .var1-stage-head {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2px 6px;
+      z-index: 4;
+      flex-shrink: 0;
+    }
+
+    .stage-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-tertiary);
+      white-space: nowrap;
+    }
+
+    .var1-cabin-wrap {
+      position: relative;
+      width: 333px;
+      height: 406px;
+      flex: 0 0 auto;
+      margin: auto 0;
+    }
+
+    .cabin-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Unified Direct-Cycle Frosted Capsule Pills */
+    @keyframes pillRipple {
+      0% { transform: translate(-50%, -50%) scale(0.92); opacity: 0.72; }
+      100% { transform: translate(-50%, -50%) scale(1.42); opacity: 0; }
+    }
+
+    .v1-pill {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      min-width: 60px;
+      height: 42px;
+      padding: 0 9px;
+      border-radius: 14px;
+      background: var(--node-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--node-border);
+      color: var(--node-ink);
+      box-shadow: var(--node-shadow);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3.5px;
+      z-index: 5;
+      transition: all 0.24s var(--ease-nordic);
+      user-select: none;
+    }
+
+    .v1-pill.wheel-pill {
+      height: 36px;
+      min-width: 58px;
+      border-radius: 999px;
+      padding: 0 10px;
+      gap: 2.5px;
+    }
+
+    .v1-pill:hover {
+      transform: translate(-50%, -50%) translateY(-1px);
+    }
+
+    .v1-pill:active {
+      transform: translate(-50%, -50%) scale(0.93);
+    }
+
+    .v1-pill.pop-anim {
+      transform: translate(-50%, -50%) scale(1.09);
+    }
+
+    .v1-pill.is-heat {
+      background: var(--node-heat-bg);
+      border-color: var(--heat-border);
+      color: var(--node-heat-ink);
+      box-shadow: 0 6px 18px rgba(249, 115, 22, 0.22);
+    }
+
+    .v1-pill.is-vent {
+      background: var(--node-vent-bg);
+      border-color: var(--vent-border);
+      color: var(--node-vent-ink);
+      box-shadow: 0 6px 18px rgba(56, 189, 248, 0.22);
+    }
+
+    .v1-pill.heat-only-dim {
+      opacity: 0.68;
+    }
+
+    .v1-pill-top {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      line-height: 1;
+    }
+
+    .v1-pill-sub {
+      font-size: 8.5px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--node-muted);
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .v1-ripple {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 100%;
+      height: 100%;
+      border-radius: inherit;
+      border: 1.5px solid var(--accent-pine);
+      pointer-events: none;
+      animation: pillRipple 0.52s var(--ease-nordic) forwards;
+    }
+
+    .v1-ripple.heat { border-color: var(--heat-amber); }
+    .v1-ripple.vent { border-color: var(--vent-sky); }
+
+    .var1-whisper {
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--text-tertiary);
+      white-space: nowrap;
+      letter-spacing: 0.01em;
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+
+    /* V1 Single-line Temperature Bar */
+    .var1-temp-bar {
+      height: 76px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      border-radius: 20px;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: var(--shadow-card);
+      transition: var(--transition-theme);
+    }
+
+    .step-circle {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      display: grid;
+      place-items: center;
+      font-size: 21px;
+      font-weight: 400;
+      color: var(--text-primary);
+      flex-shrink: 0;
+      transition: all 0.2s var(--ease-nordic);
+    }
+
+    .step-circle:hover { border-color: var(--border-strong); }
+    .step-circle:active { transform: scale(0.91); }
+
+    .temp-readout-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .temp-target-lg {
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.04;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .temp-interior-sm {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* V1 Minimalist 3-Button Bottom Dock */
+    .var1-dock {
+      height: 76px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      padding: 0 6px;
+    }
+
+    .dock-side-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dock-side-circle {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      display: grid;
+      place-items: center;
+      color: var(--text-secondary);
+      box-shadow: var(--shadow-card);
+      transition: all 0.24s var(--ease-nordic);
+    }
+
+    .dock-side-btn:active .dock-side-circle { transform: scale(0.92); }
+
+    .dock-side-btn.active-amber .dock-side-circle {
+      background: var(--heat-soft);
+      border-color: var(--heat-border);
+      color: var(--heat-amber);
+    }
+
+    .dock-side-btn.active-pine .dock-side-circle {
+      background: var(--accent-pine-soft);
+      border-color: var(--accent-pine-border);
+      color: var(--accent-pine);
+    }
+
+    .dock-side-btn.active-sky .dock-side-circle {
+      background: var(--vent-soft);
+      border-color: var(--vent-border);
+      color: var(--vent-sky);
+    }
+
+    .dock-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .dock-side-btn.active-amber .dock-label { color: var(--heat-amber); font-weight: 600; }
+    .dock-side-btn.active-pine .dock-label { color: var(--accent-pine); font-weight: 600; }
+    .dock-side-btn.active-sky .dock-label { color: var(--vent-sky); font-weight: 600; }
+
+    .dock-power-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dock-power-circle {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: var(--bg-elevated);
+      border: 1.5px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      color: var(--text-primary);
+      box-shadow: var(--shadow-card);
+      transition: all 0.26s var(--ease-nordic);
+    }
+
+    .dock-power-btn:active .dock-power-circle { transform: scale(0.92); }
+
+    .dock-power-btn.on .dock-power-circle {
+      background: var(--accent-pine-soft);
+      border-color: var(--accent-pine-border);
+      color: var(--accent-pine);
+      box-shadow: 0 0 24px var(--accent-pine-soft);
+    }
+
+    .dock-power-btn.on .dock-label {
+      color: var(--accent-pine);
+      font-weight: 600;
+    }
+
+    /* =========================================================================
+       6. VARIATION 2 — MINIMAL GLASS NODES + CONTEXTUAL MICRO-POPOVER
+       ========================================================================= */
+    .var2-body {
+      flex: 1;
+      padding: 4px 18px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    .var2-stage {
+      position: relative;
+      height: 530px;
+      border-radius: 28px;
+      background: var(--stage-bg);
+      border: 1px solid var(--stage-border);
+      padding: 12px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      transition: var(--transition-theme);
+    }
+
+    .var2-stage-top {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px 2px;
+      z-index: 4;
+      flex-shrink: 0;
+    }
+
+    .var2-hint-pill {
+      height: 22px;
+      padding: 0 9px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: all 0.24s var(--ease-nordic);
+    }
+
+    .var2-hint-pill.defrost-on {
+      background: var(--heat-soft);
+      border-color: var(--heat-border);
+      color: var(--heat-amber);
+    }
+
+    .var2-cabin-wrap {
+      position: relative;
+      width: 333px;
+      height: 468px;
+      flex: 0 0 auto;
+      margin: auto 0;
+    }
+
+    /* Minimal 38px Circular Frosted Glass Node */
+    .v2-node {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      z-index: 6;
+      transition: transform 0.24s var(--ease-nordic);
+      user-select: none;
+    }
+
+    .v2-node:hover { transform: translate(-50%, -50%) scale(1.06); }
+    .v2-node:active { transform: translate(-50%, -50%) scale(0.92); }
+    .v2-node.open { z-index: 18; transform: translate(-50%, -50%) scale(1.08); }
+
+    .v2-orb {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--node-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--node-border);
+      box-shadow: var(--node-shadow);
+      display: grid;
+      place-items: center;
+      color: var(--node-ink);
+      position: relative;
+      transition: all 0.24s var(--ease-nordic);
+    }
+
+    .v2-node.is-heat .v2-orb {
+      background: var(--node-heat-bg);
+      border-color: transparent;
+      color: var(--node-heat-ink);
+    }
+
+    .v2-node.is-vent .v2-orb {
+      background: var(--node-vent-bg);
+      border-color: transparent;
+      color: var(--node-vent-ink);
+    }
+
+    /* 3-Segment SVG Progress Ring around 38px Orb */
+    .v2-ring-svg {
+      position: absolute;
+      inset: -3px;
+      width: 44px;
+      height: 44px;
+      pointer-events: none;
+      transform: rotate(-90deg);
+    }
+
+    .v2-ring-seg {
+      fill: none;
+      stroke-width: 2.6;
+      stroke-linecap: round;
+      transition: stroke 0.26s var(--ease-nordic), opacity 0.26s var(--ease-nordic);
+    }
+
+    .v2-lvl-badge {
+      position: absolute;
+      right: -3px;
+      bottom: -3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      font-size: 9.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      display: grid;
+      place-items: center;
+      color: #FFFFFF;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      transform: scale(0.7);
+      transition: all 0.24s var(--ease-nordic);
+    }
+
+    .v2-node.is-heat .v2-lvl-badge {
+      background: var(--heat-amber);
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .v2-node.is-vent .v2-lvl-badge {
+      background: var(--vent-sky);
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* Contextual Floating Micro-Popover */
+    .v2-popover {
+      position: absolute;
+      width: 186px;
+      padding: 9px 10px;
+      border-radius: 16px;
+      background: var(--popover-bg);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--popover-border);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42);
+      z-index: 24;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(6px) scale(0.94);
+      transition: opacity 0.22s var(--ease-nordic), transform 0.22s var(--ease-nordic);
+    }
+
+    .v2-popover.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+
+    .v2-pop-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 7px;
+    }
+
+    .v2-pop-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .v2-pop-mode {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+    }
+
+    .v2-pm-btn {
+      width: 24px;
+      height: 20px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      color: var(--text-tertiary);
+      transition: all 0.2s var(--ease-nordic);
+    }
+
+    .v2-pm-btn.act-heat {
+      background: var(--heat-soft);
+      color: var(--heat-amber);
+    }
+
+    .v2-pm-btn.act-vent {
+      background: var(--vent-soft);
+      color: var(--vent-sky);
+    }
+
+    .v2-pop-tag {
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--text-tertiary);
+      white-space: nowrap;
+    }
+
+    .v2-pop-levels {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+
+    .v2-pl-btn {
+      height: 28px;
+      border-radius: 9px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      display: grid;
+      place-items: center;
+      transition: all 0.18s var(--ease-nordic);
+    }
+
+    .v2-pl-btn:active { transform: scale(0.92); }
+    .v2-pl-btn.act-off { background: var(--bg-elevated); color: var(--text-primary); border-color: var(--border-strong); }
+    .v2-pl-btn.act-heat { background: var(--heat-soft); color: var(--heat-amber); border-color: var(--heat-border); }
+    .v2-pl-btn.act-vent { background: var(--vent-soft); color: var(--vent-sky); border-color: var(--vent-border); }
+
+    /* V2 Unified Glass Cockpit Dock */
+    .var2-dock {
+      height: 136px;
+      border-radius: 26px;
+      background: var(--dock-glass-bg);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--border-hairline);
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: var(--shadow-card);
+      transition: var(--transition-theme);
+    }
+
+    .var2-dock-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .var2-dock-divider {
+      height: 1px;
+      width: 100%;
+      background: var(--border-hairline);
+    }
+
+    .var2-dock-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .v2-dock-btn {
+      height: 38px;
+      border-radius: 13px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      transition: all 0.24s var(--ease-nordic);
+    }
+
+    .v2-dock-btn:active { transform: scale(0.96); }
+
+    .v2-dock-btn.defrost-on {
+      background: var(--heat-soft);
+      border-color: var(--heat-border);
+      color: var(--heat-amber);
+    }
+
+    .v2-dock-btn.power-on {
+      background: var(--accent-pine-soft);
+      border-color: var(--accent-pine-border);
+      color: var(--accent-pine);
+    }
+
+    /* =========================================================================
+       7. VARIATION 3 — INTEGRATED SEAT-BOLSTER TACTILE BARS (DIETER RAMS / LUCID)
+       ========================================================================= */
+    .var3-body {
+      flex: 1;
+      padding: 4px 18px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .var3-stage {
+      position: relative;
+      height: 484px;
+      border-radius: 26px;
+      background: var(--stage-bg);
+      border: 1px solid var(--stage-border);
+      padding: 11px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      transition: var(--transition-theme);
+    }
+
+    .var3-stage-head {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2px 6px;
+      z-index: 4;
+      flex-shrink: 0;
+    }
+
+    .var3-cabin-wrap {
+      position: relative;
+      width: 333px;
+      height: 418px;
+      flex: 0 0 auto;
+      margin: auto 0;
+    }
+
+    /* Integrated Vertical Seat-Bolster Instrument */
+    .v3-bolster-bar {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 34px;
+      padding: 4px;
+      border-radius: 14px;
+      background: var(--node-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--node-border);
+      box-shadow: var(--node-shadow);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      z-index: 8;
+      transition: border-color 0.24s var(--ease-nordic), background-color 0.24s var(--ease-nordic);
+    }
+
+    .v3-bolster-bar.is-heat {
+      background: var(--node-heat-bg);
+      border-color: var(--heat-border);
+    }
+
+    .v3-bolster-bar.is-vent {
+      background: var(--node-vent-bg);
+      border-color: var(--vent-border);
+    }
+
+    .v3-seg-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      width: 100%;
+    }
+
+    .v3-seg-led {
+      width: 100%;
+      height: 15px;
+      border-radius: 5px;
+      background: var(--node-bar-off);
+      font-size: 8.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--node-muted);
+      display: grid;
+      place-items: center;
+      transition: all 0.2s var(--ease-nordic);
+    }
+
+    .v3-seg-led:hover { filter: brightness(1.15); }
+    .v3-seg-led:active { transform: scale(0.92); }
+
+    .v3-seg-led.on-heat {
+      background: var(--heat-amber);
+      color: #FFFFFF;
+      box-shadow: 0 0 8px rgba(249, 115, 22, 0.45);
+    }
+
+    .v3-seg-led.on-vent {
+      background: var(--vent-sky);
+      color: #FFFFFF;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+    }
+
+    .v3-icon-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 9px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-secondary);
+      display: grid;
+      place-items: center;
+      position: relative;
+      margin-top: 1px;
+      transition: all 0.2s var(--ease-nordic);
+    }
+
+    .v3-icon-btn:active { transform: scale(0.9); }
+
+    .v3-bolster-bar.is-heat .v3-icon-btn {
+      background: var(--heat-soft);
+      border-color: var(--heat-border);
+      color: var(--heat-amber);
+    }
+
+    .v3-bolster-bar.is-vent .v3-icon-btn {
+      background: var(--vent-soft);
+      border-color: var(--vent-border);
+      color: var(--vent-sky);
+    }
+
+    .v3-heat-hint-dot {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--heat-amber);
+      opacity: 0.75;
+    }
+
+    /* Steering Wheel Horizontal Rim Pill */
+    .v3-wheel-bar {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      height: 30px;
+      padding: 3px 4px;
+      border-radius: 999px;
+      background: var(--node-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--node-border);
+      box-shadow: var(--node-shadow);
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      z-index: 8;
+      transition: border-color 0.24s var(--ease-nordic), background-color 0.24s var(--ease-nordic);
+    }
+
+    .v3-wheel-bar.is-heat {
+      background: var(--node-heat-bg);
+      border-color: var(--heat-border);
+    }
+
+    .v3-wheel-icon-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-secondary);
+      display: grid;
+      place-items: center;
+      position: relative;
+      flex-shrink: 0;
+      transition: all 0.2s var(--ease-nordic);
+    }
+
+    .v3-wheel-icon-btn:active { transform: scale(0.9); }
+
+    .v3-wheel-bar.is-heat .v3-wheel-icon-btn {
+      background: var(--heat-soft);
+      border-color: var(--heat-border);
+      color: var(--heat-amber);
+    }
+
+    .v3-wheel-seg {
+      width: 22px;
+      height: 20px;
+      border-radius: 999px;
+      background: var(--node-bar-off);
+      font-size: 9.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--node-muted);
+      display: grid;
+      place-items: center;
+      transition: all 0.2s var(--ease-nordic);
+    }
+
+    .v3-wheel-seg:active { transform: scale(0.92); }
+
+    .v3-wheel-seg.on-heat {
+      background: var(--heat-amber);
+      color: #FFFFFF;
+      box-shadow: 0 0 8px rgba(249, 115, 22, 0.4);
+    }
+
+    /* V3 Precision Thermal Track Temp Card */
+    .var3-temp-card {
+      height: 100px;
+      border-radius: 20px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      padding: 10px 14px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: var(--shadow-card);
+      transition: var(--transition-theme);
+    }
+
+    .var3-temp-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .v3-step-sm {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      color: var(--text-primary);
+      flex-shrink: 0;
+      transition: all 0.2s var(--ease-nordic);
+    }
+
+    .v3-step-sm:active { transform: scale(0.91); }
+
+    .var3-temp-mid {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    .var3-temp-val {
+      font-size: 25px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      line-height: 1;
+    }
+
+    .var3-temp-int {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .v3-track-wrap {
+      position: relative;
+      height: 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      user-select: none;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    .v3-track-rail {
+      position: relative;
+      height: 6px;
+      width: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38BDF8 0%, #34D399 48%, #F97316 100%);
+      opacity: 0.85;
+    }
+
+    .v3-track-thumb {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2.5px solid var(--accent-pine);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+      transition: left 0.08s linear, border-color 0.24s var(--ease-nordic);
+    }
+
+    .v3-track-scale {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--text-tertiary);
+      font-variant-numeric: tabular-nums;
+      margin-top: 3px;
+    }
+
+    /* V3 Minimalist Bottom Dock */
+    .var3-dock {
+      height: 58px;
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 9px;
+    }
+
+    .v3-dock-pill {
+      height: 100%;
+      border-radius: 18px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      padding: 0 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      box-shadow: var(--shadow-card);
+      transition: all 0.24s var(--ease-nordic);
+    }
+
+    .v3-dock-pill:active { transform: scale(0.97); }
+
+    .v3-led-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-tertiary);
+      opacity: 0.5;
+      transition: all 0.24s var(--ease-nordic);
+      flex-shrink: 0;
+    }
+
+    .v3-dock-pill.defrost-on {
+      background: var(--heat-soft);
+      border-color: var(--heat-border);
+      color: var(--heat-amber);
+    }
+
+    .v3-dock-pill.defrost-on .v3-led-dot {
+      background: var(--heat-amber);
+      opacity: 1;
+      box-shadow: 0 0 8px var(--heat-amber);
+    }
+
+    .v3-dock-pill.power-on {
+      background: var(--accent-pine-soft);
+      border-color: var(--accent-pine-border);
+      color: var(--accent-pine);
+    }
+
+    .v3-dock-pill.power-on .v3-led-dot {
+      background: var(--accent-pine);
+      opacity: 1;
+      box-shadow: 0 0 8px var(--accent-pine);
+    }
+
+    /* =========================================================================
+       8. ARCHITECTURAL RATIONALE CARDS BELOW EACH IPHONE
+       ========================================================================= */
+    .rationale-card {
+      width: 100%;
+      margin-top: 18px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      border-radius: 20px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow-card);
+      transition: var(--transition-theme);
+    }
+
+    .rationale-badge-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .rationale-tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent-pine);
+      white-space: nowrap;
+    }
+
+    .rationale-lineage {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-tertiary);
+      white-space: nowrap;
+    }
+
+    .rationale-title {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+      margin: 0 0 11px;
+    }
+
+    .rationale-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .rationale-list li {
+      font-size: 12.5px;
+      line-height: 1.46;
+      color: var(--text-secondary);
+      padding-left: 12px;
+      position: relative;
+    }
+
+    .rationale-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 7px;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--accent-pine);
+    }
+
+    .rationale-list strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .rationale-list code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =======================================================================
+       STICKY REVIEW GALLERY HEADER
+       ======================================================================= -->
+  <header class="review-header">
+    <div class="brand-group">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">2026 Zeekr 7X Privilege AWD · Unified Spatial Climate UX</div>
+        <div class="brand-sub">
+          <span>393 × 852 iPhone 16 Pro</span>
+          <span class="spec-dot"></span>
+          <span>Charcoal Black Nappa · Warm-Gold Stitching</span>
+          <span class="spec-dot"></span>
+          <span>EU TSP: ZAF AC · DF · SW · SH/SV.11 · SH/SV.19 · SH.21 · SH.29 (16.0–30.0°C)</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar-controls">
+      <!-- Theme Switcher -->
+      <div class="segmented-group" role="group" aria-label="Theme Mode">
+        <button class="seg-btn active" id="themeNightBtn" onclick="setTheme('dark')">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          Nordic Night
+        </button>
+        <button class="seg-btn" id="themeFrostBtn" onclick="setTheme('light')">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          Nordic Frost
+        </button>
+      </div>
+
+      <!-- State Presets -->
+      <div class="segmented-group" role="group" aria-label="Vehicle Presets">
+        <button class="seg-btn preset-winter active" id="presetWinterBtn" onclick="applyPreset('winter')">Winter Warmup</button>
+        <button class="seg-btn preset-standby" id="presetStandbyBtn" onclick="applyPreset('standby')">All Standby</button>
+        <button class="seg-btn preset-cool" id="presetCoolBtn" onclick="applyPreset('cool')">Summer Cool</button>
+      </div>
+
+      <!-- Gallery Scale -->
+      <div class="segmented-group" role="group" aria-label="Viewport Scale">
+        <button class="seg-btn active" id="scale100Btn" onclick="setScale(1)">1:1</button>
+        <button class="seg-btn" id="scaleFitBtn" onclick="setScale(0.84)">Fit 3</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =======================================================================
+       SIDE-BY-SIDE 393 × 852 IPHONE 16 PRO GALLERY
+       ======================================================================= -->
+  <main class="gallery-viewport">
+    <div class="gallery-track">
+
+      <!-- ===================================================================
+           VARIATION 1 — DIRECT-CYCLE STUDIO PILLS
+           =================================================================== -->
+      <section class="variant-column" aria-label="Variation 1: Direct-Cycle Studio Pills">
+        <div class="iphone-scaler">
+          <div class="iphone-shell">
+            <div class="iphone-screen" id="screen1">
+              <div class="phone-toast" id="toast-1"><span class="phone-toast-dot"></span><span class="toast-msg"></span></div>
+
+              <!-- Status Bar -->
+              <div class="ios-statusbar">
+                <span class="ios-time">9:41</span>
+                <div class="dynamic-island"></div>
+                <div class="ios-icons">
+                  <svg width="15" height="10" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+                  <svg width="14" height="10" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zm-3.6-2a5.2 5.2 0 0 1 7.2 0l1.1-1.1a6.8 6.8 0 0 0-9.4 0L4.4 7.6zm-2.5-2.5a8.8 8.8 0 0 1 12.2 0l1.1-1.1a10.4 10.4 0 0 0-14.4 0l1.1 1.1z"/></svg>
+                  <svg width="22" height="11" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="currentColor" stroke-opacity="0.4"/><rect x="2" y="2" width="16" height="8" rx="1.6" fill="currentColor"/><path d="M23 4v4a1.5 1.5 0 0 0 0-4z" fill="currentColor" fill-opacity="0.45"/></svg>
+                </div>
+              </div>
+
+              <!-- App Navigation Bar -->
+              <div class="app-navbar">
+                <div class="nav-left">
+                  <button class="nav-back" aria-label="Back">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                  </button>
+                  <span class="nav-title">Climate</span>
+                </div>
+                <div class="status-pill" id="v1-status-pill">
+                  <span class="status-dot"></span>
+                  <span id="v1-status-text">Active · 21.5°C</span>
+                </div>
+              </div>
+
+              <!-- Variation 1 Content -->
+              <div class="var1-body">
+                <!-- 1. Tall Sculpted Nappa Cabin Stage (~492px) -->
+                <div class="var1-stage">
+                  <div class="var1-stage-head">
+                    <span class="stage-label">Privilege Nappa</span>
+                    <div class="heat-vent-pill" role="tablist" aria-label="Variation 1 Comfort Mode">
+                      <button class="hv-btn active-heat" id="v1-mode-heat" onclick="v1_setMode('heat')">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2s5 4.6 5 9.5a5 5 0 1 1-10 0c0-2 .9-3.9 2.3-5.6 0 1.8 1.2 2.9 1.2 2.9s-.5-3.4 1.5-6.8z"/></svg>
+                        Heat
+                      </button>
+                      <button class="hv-btn" id="v1-mode-vent" onclick="v1_setMode('vent')">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15.5a2.5 2.5 0 1 1-2.5 2.5M5 16h8a2 2 0 1 1-2 2"/></svg>
+                        Vent
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Nano Banana Overhead Cabin Render Slot (Dark / Light) -->
+                  <div class="var1-cabin-wrap">
+                    <div id="v1-cabin-svg-host" style="width:100%;height:100%;"></div>
+
+                    <button class="v1-pill wheel-pill" id="v1-pill-steering" style="left: 29.4%; top: 21.4%;" onclick="v1_cycleZone('steering')" aria-label="Steering Wheel Heating"></button>
+                    <button class="v1-pill" id="v1-pill-driver" style="left: 29.4%; top: 45.2%;" onclick="v1_cycleZone('driver')" aria-label="Driver Seat Comfort"></button>
+                    <button class="v1-pill" id="v1-pill-passenger" style="left: 70.6%; top: 45.2%;" onclick="v1_cycleZone('passenger')" aria-label="Passenger Seat Comfort"></button>
+                    <button class="v1-pill" id="v1-pill-rearLeft" style="left: 30.2%; top: 77.4%;" onclick="v1_cycleZone('rearLeft')" aria-label="Rear Left Seat Heating"></button>
+                    <button class="v1-pill" id="v1-pill-rearRight" style="left: 69.8%; top: 77.4%;" onclick="v1_cycleZone('rearRight')" aria-label="Rear Right Seat Heating"></button>
+                  </div>
+
+                  <div class="var1-whisper">Tap seat to cycle 0 → 3</div>
+                </div>
+
+                <!-- 2. Single-Line Cabin Target Temp Bar -->
+                <div class="var1-temp-bar">
+                  <button class="step-circle" onclick="v1_stepTemp(-0.5)" aria-label="Decrease temperature">−</button>
+                  <div class="temp-readout-stack">
+                    <div class="temp-target-lg tabular" id="v1-temp-target">21.5°C</div>
+                    <div class="temp-interior-sm tabular" id="v1-temp-interior">Interior -0.1°C</div>
+                  </div>
+                  <button class="step-circle" onclick="v1_stepTemp(0.5)" aria-label="Increase temperature">+</button>
+                </div>
+
+                <!-- 3. Minimalist 3-Button Bottom Dock -->
+                <div class="var1-dock">
+                  <button class="dock-side-btn" id="v1-defrost-btn" onclick="v1_toggleDefrost()">
+                    <span class="dock-side-circle">
+                      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17h16l-2.5-9.5a2 2 0 0 0-1.9-1.5H8.4a2 2 0 0 0-1.9 1.5L4 17z"/><path d="M9 13c0-1.5 1-2.5 0-4M12 13c0-1.5 1-2.5 0-4M15 13c0-1.5 1-2.5 0-4"/></svg>
+                    </span>
+                    <span class="dock-label" id="v1-defrost-label">Defrost</span>
+                  </button>
+
+                  <button class="dock-power-btn" id="v1-power-btn" onclick="v1_toggleClimate()">
+                    <span class="dock-power-circle">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 3v9"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/></svg>
+                    </span>
+                    <span class="dock-label" id="v1-power-label">Climate On</span>
+                  </button>
+
+                  <button class="dock-side-btn" id="v1-macro-btn" onclick="v1_macroAction()">
+                    <span class="dock-side-circle">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3v3M5.6 5.6l2.1 2.1M18.4 5.6l-2.1 2.1M4 14h16M7 18h10"/></svg>
+                    </span>
+                    <span class="dock-label" id="v1-macro-label">All Off</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="ios-home-indicator"></div>
+            </div>
+          </div>
+        </div>
+
+        <article class="rationale-card">
+          <div class="rationale-badge-row">
+            <span class="rationale-tag">Variation A · Direct-Cycle Studio Pills</span>
+            <span class="rationale-lineage">Tesla / Polestar Calm</span>
+          </div>
+          <h3 class="rationale-title">Pure 1-Tap 0 → 1 → 2 → 3 → 0</h3>
+          <ul class="rationale-list">
+            <li><strong>Zero-Indirection Cycling:</strong> Eliminating the lower precision card frees <code>136px</code> of vertical stage height. Every tap on a seat or wheel directly advances <code>0 → 1 → 2 → 3 → 0</code> with micro-bars, scale pop, and expanding ring ripple.</li>
+            <li><strong>Honest Hardware Guardrails:</strong> Switching the top bay to <code>Vent</code> keeps front seats ready for <code>SV.11 / SV.19</code> while Wheel and Rear seats whisper <code>Heat only</code> yet remain tappable for instant amber heating.</li>
+            <li><strong>Nano Banana Render Readiness:</strong> The uninterrupted <code>492px</code> Charcoal Nappa stage provides generous framing around the translucent capsules so overhead leather photography shines beneath active glows.</li>
+          </ul>
+        </article>
+      </section>
+
+      <!-- ===================================================================
+           VARIATION 2 — MINIMAL GLASS NODES + CONTEXTUAL MICRO-POPOVER
+           =================================================================== -->
+      <section class="variant-column" aria-label="Variation 2: Minimal Glass Nodes + Contextual Micro-Popover">
+        <div class="iphone-scaler">
+          <div class="iphone-shell">
+            <div class="iphone-screen" id="screen2">
+              <div class="phone-toast" id="toast-2"><span class="phone-toast-dot"></span><span class="toast-msg"></span></div>
+
+              <!-- Status Bar -->
+              <div class="ios-statusbar">
+                <span class="ios-time">9:41</span>
+                <div class="dynamic-island"></div>
+                <div class="ios-icons">
+                  <svg width="15" height="10" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+                  <svg width="14" height="10" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zm-3.6-2a5.2 5.2 0 0 1 7.2 0l1.1-1.1a6.8 6.8 0 0 0-9.4 0L4.4 7.6zm-2.5-2.5a8.8 8.8 0 0 1 12.2 0l1.1-1.1a10.4 10.4 0 0 0-14.4 0l1.1 1.1z"/></svg>
+                  <svg width="22" height="11" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="currentColor" stroke-opacity="0.4"/><rect x="2" y="2" width="16" height="8" rx="1.6" fill="currentColor"/><path d="M23 4v4a1.5 1.5 0 0 0 0-4z" fill="currentColor" fill-opacity="0.45"/></svg>
+                </div>
+              </div>
+
+              <!-- App Navigation Bar -->
+              <div class="app-navbar">
+                <div class="nav-left">
+                  <button class="nav-back" aria-label="Back">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                  </button>
+                  <span class="nav-title">Climate</span>
+                </div>
+                <div class="status-pill" id="v2-status-pill">
+                  <span class="status-dot"></span>
+                  <span id="v2-status-text">Active · 21.5°C</span>
+                </div>
+              </div>
+
+              <!-- Variation 2 Content -->
+              <div class="var2-body" id="v2-body-root">
+                <!-- 1. Breathtaking Overhead Cabin Hero (~530px) -->
+                <div class="var2-stage" id="v2-stage">
+                  <div class="var2-stage-top">
+                    <span class="stage-label">Spatial Glass</span>
+                    <span class="var2-hint-pill" id="v2-defrost-chip">Tap orb · Cycle or adjust</span>
+                  </div>
+
+                  <!-- Nano Banana Overhead Cabin Render Slot (Dark / Light) -->
+                  <div class="var2-cabin-wrap" id="v2-cabin-wrap">
+                    <div id="v2-cabin-svg-host" style="width:100%;height:100%;"></div>
+
+                    <button class="v2-node" id="v2-node-steering" style="left: 29.4%; top: 21.8%;" onclick="event.stopPropagation(); v2_tapNode('steering')" aria-label="Steering Wheel Orb"></button>
+                    <button class="v2-node" id="v2-node-driver" style="left: 29.4%; top: 45.6%;" onclick="event.stopPropagation(); v2_tapNode('driver')" aria-label="Driver Seat Orb"></button>
+                    <button class="v2-node" id="v2-node-passenger" style="left: 70.6%; top: 45.6%;" onclick="event.stopPropagation(); v2_tapNode('passenger')" aria-label="Passenger Seat Orb"></button>
+                    <button class="v2-node" id="v2-node-rearLeft" style="left: 30.2%; top: 77.2%;" onclick="event.stopPropagation(); v2_tapNode('rearLeft')" aria-label="Rear Left Seat Orb"></button>
+                    <button class="v2-node" id="v2-node-rearRight" style="left: 69.8%; top: 77.2%;" onclick="event.stopPropagation(); v2_tapNode('rearRight')" aria-label="Rear Right Seat Orb"></button>
+
+                    <!-- Contextual Micro-Popover -->
+                    <div class="v2-popover" id="v2-popover" onclick="event.stopPropagation()"></div>
+                  </div>
+                </div>
+
+                <!-- 2. Unified Frosted Glass Cockpit Dock -->
+                <div class="var2-dock" onclick="event.stopPropagation()">
+                  <div class="var2-dock-top">
+                    <button class="step-circle" onclick="v2_stepTemp(-0.5)" aria-label="Decrease temperature">−</button>
+                    <div class="temp-readout-stack">
+                      <div class="temp-target-lg tabular" id="v2-temp-target">21.5°C</div>
+                      <div class="temp-interior-sm tabular" id="v2-temp-interior">Interior -0.1°C</div>
+                    </div>
+                    <button class="step-circle" onclick="v2_stepTemp(0.5)" aria-label="Increase temperature">+</button>
+                  </div>
+
+                  <div class="var2-dock-divider"></div>
+
+                  <div class="var2-dock-actions">
+                    <button class="v2-dock-btn" id="v2-defrost-btn" onclick="v2_toggleDefrost()">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17h16l-2.5-9.5a2 2 0 0 0-1.9-1.5H8.4a2 2 0 0 0-1.9 1.5L4 17z"/><path d="M9 13c0-1.5 1-2.5 0-4M12 13c0-1.5 1-2.5 0-4M15 13c0-1.5 1-2.5 0-4"/></svg>
+                      <span id="v2-defrost-text">Defrost</span>
+                    </button>
+                    <button class="v2-dock-btn" id="v2-power-btn" onclick="v2_toggleClimate()">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 3v9"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/></svg>
+                      <span id="v2-power-text">Climate On</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ios-home-indicator"></div>
+            </div>
+          </div>
+        </div>
+
+        <article class="rationale-card">
+          <div class="rationale-badge-row">
+            <span class="rationale-tag">Variation B · Minimal Glass Orbs + Popover</span>
+            <span class="rationale-lineage">Rivian / iOS 26 Spatial Glass</span>
+          </div>
+          <h3 class="rationale-title">38px Orbs + Instant Contextual Override</h3>
+          <ul class="rationale-list">
+            <li><strong>Maximum Unobstructed Leather:</strong> Resting zones shrink to whisper-quiet <code>38px</code> glass orbs with segmented <code>L1–L3</code> arc rings—leaving <code>530px</code> of perforated Nappa leather and warm-gold stitching wide open.</li>
+            <li><strong>Per-Seat Heat/Vent Independence:</strong> Tapping any orb cycles <code>0 → 3</code> and unfolds a floating micro-capsule with direct <code>Off·1·2·3</code> override plus an inline <code>🔥/❄️</code> front-seat toggle—no top switcher required.</li>
+            <li><strong>Nano Banana Render Readiness:</strong> Auto-folding after <code>4s</code> keeps the photorealistic studio render clean during passive glance checks while offering fast one-handed precision inside the dock.</li>
+          </ul>
+        </article>
+      </section>
+
+      <!-- ===================================================================
+           VARIATION 3 — INTEGRATED SEAT-BOLSTER TACTILE BARS
+           =================================================================== -->
+      <section class="variant-column" aria-label="Variation 3: Integrated Seat-Bolster Tactile Bars">
+        <div class="iphone-scaler">
+          <div class="iphone-shell">
+            <div class="iphone-screen" id="screen3">
+              <div class="phone-toast" id="toast-3"><span class="phone-toast-dot"></span><span class="toast-msg"></span></div>
+
+              <!-- Status Bar -->
+              <div class="ios-statusbar">
+                <span class="ios-time">9:41</span>
+                <div class="dynamic-island"></div>
+                <div class="ios-icons">
+                  <svg width="15" height="10" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+                  <svg width="14" height="10" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zm-3.6-2a5.2 5.2 0 0 1 7.2 0l1.1-1.1a6.8 6.8 0 0 0-9.4 0L4.4 7.6zm-2.5-2.5a8.8 8.8 0 0 1 12.2 0l1.1-1.1a10.4 10.4 0 0 0-14.4 0l1.1 1.1z"/></svg>
+                  <svg width="22" height="11" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="currentColor" stroke-opacity="0.4"/><rect x="2" y="2" width="16" height="8" rx="1.6" fill="currentColor"/><path d="M23 4v4a1.5 1.5 0 0 0 0-4z" fill="currentColor" fill-opacity="0.45"/></svg>
+                </div>
+              </div>
+
+              <!-- App Navigation Bar -->
+              <div class="app-navbar">
+                <div class="nav-left">
+                  <button class="nav-back" aria-label="Back">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                  </button>
+                  <span class="nav-title">Climate</span>
+                </div>
+                <div class="status-pill" id="v3-status-pill">
+                  <span class="status-dot"></span>
+                  <span id="v3-status-text">Active · 21.5°C</span>
+                </div>
+              </div>
+
+              <!-- Variation 3 Content -->
+              <div class="var3-body">
+                <!-- 1. Precision Cabin Stage (~484px) -->
+                <div class="var3-stage">
+                  <div class="var3-stage-head">
+                    <span class="stage-label">Bolster Tactile</span>
+                    <div class="heat-vent-pill" role="tablist" aria-label="Variation 3 Comfort Mode">
+                      <button class="hv-btn active-heat" id="v3-mode-heat" onclick="v3_setMode('heat')">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2s5 4.6 5 9.5a5 5 0 1 1-10 0c0-2 .9-3.9 2.3-5.6 0 1.8 1.2 2.9 1.2 2.9s-.5-3.4 1.5-6.8z"/></svg>
+                        Heat
+                      </button>
+                      <button class="hv-btn" id="v3-mode-vent" onclick="v3_setMode('vent')">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15.5a2.5 2.5 0 1 1-2.5 2.5M5 16h8a2 2 0 1 1-2 2"/></svg>
+                        Vent
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Nano Banana Overhead Cabin Render Slot (Dark / Light) -->
+                  <div class="var3-cabin-wrap">
+                    <div id="v3-cabin-svg-host" style="width:100%;height:100%;"></div>
+
+                    <!-- Steering Wheel Horizontal Rim Pill -->
+                    <div class="v3-wheel-bar" id="v3-bar-steering" style="left: 29.4%; top: 24.4%;"></div>
+
+                    <!-- 4 Integrated Outer Seat-Bolster Tactile Bars -->
+                    <div class="v3-bolster-bar" id="v3-bar-driver" style="left: 12.6%; top: 45.8%;"></div>
+                    <div class="v3-bolster-bar" id="v3-bar-passenger" style="left: 87.4%; top: 45.8%;"></div>
+                    <div class="v3-bolster-bar" id="v3-bar-rearLeft" style="left: 12.6%; top: 77.2%;"></div>
+                    <div class="v3-bolster-bar" id="v3-bar-rearRight" style="left: 87.4%; top: 77.2%;"></div>
+                  </div>
+                </div>
+
+                <!-- 2. Precision Temperature Card + Thermal Track (16.0°C – 30.0°C) -->
+                <div class="var3-temp-card">
+                  <div class="var3-temp-top">
+                    <button class="v3-step-sm" onclick="v3_stepTemp(-0.5)" aria-label="Decrease temperature">−</button>
+                    <div class="var3-temp-mid">
+                      <span class="var3-temp-val tabular" id="v3-temp-target">21.5°C</span>
+                      <span class="var3-temp-int tabular" id="v3-temp-interior">· Interior -0.1°C</span>
+                    </div>
+                    <button class="v3-step-sm" onclick="v3_stepTemp(0.5)" aria-label="Increase temperature">+</button>
+                  </div>
+
+                  <div class="v3-track-wrap" id="v3-temp-track" aria-label="Temperature Slider 16 to 30 degrees">
+                    <div class="v3-track-rail">
+                      <div class="v3-track-thumb" id="v3-track-thumb" style="left: 39.3%;"></div>
+                    </div>
+                    <div class="v3-track-scale">
+                      <span>16.0°C</span>
+                      <span>23.0°C</span>
+                      <span>30.0°C</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 3. Minimalist Defrost & Power Dock -->
+                <div class="var3-dock">
+                  <button class="v3-dock-pill" id="v3-defrost-btn" onclick="v3_toggleDefrost()">
+                    <span class="v3-led-dot"></span>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17h16l-2.5-9.5a2 2 0 0 0-1.9-1.5H8.4a2 2 0 0 0-1.9 1.5L4 17z"/><path d="M9 13c0-1.5 1-2.5 0-4M12 13c0-1.5 1-2.5 0-4M15 13c0-1.5 1-2.5 0-4"/></svg>
+                    <span id="v3-defrost-text">Defrost</span>
+                  </button>
+                  <button class="v3-dock-pill" id="v3-power-btn" onclick="v3_toggleClimate()">
+                    <span class="v3-led-dot"></span>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 3v9"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/></svg>
+                    <span id="v3-power-text">Climate On</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="ios-home-indicator"></div>
+            </div>
+          </div>
+        </div>
+
+        <article class="rationale-card">
+          <div class="rationale-badge-row">
+            <span class="rationale-tag">Variation C · Integrated Seat-Bolster Tactile Bars</span>
+            <span class="rationale-lineage">Dieter Rams / Lucid / Porsche</span>
+          </div>
+          <h3 class="rationale-title">Icon Rotates 0 → 3 · Segments Jump Directly</h3>
+          <ul class="rationale-list">
+            <li><strong>Zero Popovers, Dual Precision:</strong> Tapping any zone icon rotates <code>0 → 1 → 2 → 3 → 0</code>, while tapping LED segment <code>1 / 2 / 3</code> jumps straight to that intensity (tapping the active peak toggles back to <code>Off</code>).</li>
+            <li><strong>Bolster-Edge Ergonomics:</strong> Placing the <code>34px</code> tactile bars along outer seat bolsters leaves the perforated Nappa cushions unobstructed so radial thermal glows breathe cleanly across the upholstery.</li>
+            <li><strong>Nano Banana Render Readiness:</strong> Pairs naturally with an overhead studio leather cutout, anchored below by a draggable <code>16.0–30.0°C</code> thermal spectrum track and physical-feel LED dock switches.</li>
+          </ul>
+        </article>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    /* =========================================================================
+       1. REAL EU TSP SPEC & PRESET MODELS
+       ========================================================================= */
+    const ZONES_META = {
+      steering:  { label: 'Steering Wheel',   short: 'Wheel',  supportsVent: false, heatCode: 'SW',    ventCode: null },
+      driver:    { label: 'Driver Seat',      short: 'Driver', supportsVent: true,  heatCode: 'SH.11', ventCode: 'SV.11' },
+      passenger: { label: 'Passenger Seat',   short: 'Pass',   supportsVent: true,  heatCode: 'SH.19', ventCode: 'SV.19' },
+      rearLeft:  { label: 'Rear Left Seat',   short: 'Rear L', supportsVent: false, heatCode: 'SH.21', ventCode: null },
+      rearRight: { label: 'Rear Right Seat',  short: 'Rear R', supportsVent: false, heatCode: 'SH.29', ventCode: null }
+    };
+
+    const PRESETS = {
+      winter: {
+        climateOn: true,
+        targetTemp: 21.5,
+        interiorTemp: -0.1,
+        defrost: false,
+        uiMode: 'heat',
+        steering: 2,
+        driver: { mode: 'heat', level: 3 },
+        passenger: { mode: 'heat', level: 1 },
+        rearLeft: 0,
+        rearRight: 0
+      },
+      standby: {
+        climateOn: false,
+        targetTemp: 21.0,
+        interiorTemp: 12.0,
+        defrost: false,
+        uiMode: 'heat',
+        steering: 0,
+        driver: { mode: 'off', level: 0 },
+        passenger: { mode: 'off', level: 0 },
+        rearLeft: 0,
+        rearRight: 0
+      },
+      cool: {
+        climateOn: true,
+        targetTemp: 19.5,
+        interiorTemp: 29.5,
+        defrost: false,
+        uiMode: 'vent',
+        steering: 0,
+        driver: { mode: 'vent', level: 3 },
+        passenger: { mode: 'vent', level: 2 },
+        rearLeft: 0,
+        rearRight: 0
+      }
+    };
+
+    function clonePreset(name) {
+      const src = PRESETS[name] || PRESETS.winter;
+      return {
+        climateOn: src.climateOn,
+        targetTemp: src.targetTemp,
+        interiorTemp: src.interiorTemp,
+        defrost: src.defrost,
+        uiMode: src.uiMode,
+        steering: src.steering,
+        driver: { ...src.driver },
+        passenger: { ...src.passenger },
+        rearLeft: src.rearLeft,
+        rearRight: src.rearRight
+      };
+    }
+
+    const state1 = clonePreset('winter');
+    const state2 = {
+      ...clonePreset('winter'),
+      openZone: null,
+      seatPref: { driver: 'heat', passenger: 'heat' }
+    };
+    const state3 = clonePreset('winter');
+
+    function clampTemp(val) {
+      const clamped = Math.min(30.0, Math.max(16.0, val));
+      return Math.round(clamped * 2) / 2;
+    }
+
+    function fmtTemp(val) {
+      return `${val.toFixed(1)}°C`;
+    }
+
+    function getZoneStatus(state, zone) {
+      if (zone === 'steering') {
+        const lvl = state.steering;
+        return { mode: lvl > 0 ? 'heat' : 'off', level: lvl };
+      }
+      if (zone === 'rearLeft' || zone === 'rearRight') {
+        const lvl = state[zone];
+        return { mode: lvl > 0 ? 'heat' : 'off', level: lvl };
+      }
+      return state[zone];
+    }
+
+    function applyZoneLevel(state, zone, level, desiredMode) {
+      const clamped = Math.min(3, Math.max(0, level));
+      if (zone === 'steering') {
+        state.steering = clamped;
+        return;
+      }
+      if (zone === 'rearLeft' || zone === 'rearRight') {
+        state[zone] = clamped;
+        return;
+      }
+      if (clamped === 0) {
+        state[zone] = { mode: 'off', level: 0 };
+      } else {
+        const finalMode = ZONES_META[zone].supportsVent && desiredMode === 'vent' ? 'vent' : 'heat';
+        state[zone] = { mode: finalMode, level: clamped };
+      }
+    }
+
+    function nextCycledLevel(currentStatus, targetMode) {
+      // Mutual exclusivity: if switching between heat <-> vent while active, jump cleanly to Level 1 in the new mode
+      if (currentStatus.level > 0 && currentStatus.mode !== targetMode) {
+        return 1;
+      }
+      return (currentStatus.level + 1) % 4;
+    }
+
+    /* =========================================================================
+       2. SHARED PER-PHONE CLOUD TOAST ENGINE
+       ========================================================================= */
+    const toastTimers = {};
+
+    function showToast(phoneNum, message, tone = 'pine') {
+      const el = document.getElementById(`toast-${phoneNum}`);
+      if (!el) return;
+      el.classList.remove('tone-heat', 'tone-vent');
+      if (tone === 'heat') el.classList.add('tone-heat');
+      if (tone === 'vent') el.classList.add('tone-vent');
+      el.querySelector('.toast-msg').textContent = message;
+      el.classList.add('visible');
+      clearTimeout(toastTimers[phoneNum]);
+      toastTimers[phoneNum] = setTimeout(() => {
+        el.classList.remove('visible');
+      }, 2200);
+    }
+
+    function fireZoneToast(phoneNum, zone, prevMode, newStatus) {
+      const meta = ZONES_META[zone];
+      if (newStatus.level === 0) {
+        const offCode = prevMode === 'vent' && meta.ventCode ? meta.ventCode : meta.heatCode;
+        showToast(phoneNum, `${meta.label} · Off (${offCode})`, 'pine');
+        return;
+      }
+      const modeName = newStatus.mode === 'vent' ? 'Vent' : 'Heat';
+      const code = newStatus.mode === 'vent' ? meta.ventCode : meta.heatCode;
+      showToast(phoneNum, `${meta.label} ${modeName} · Level ${newStatus.level} (${code})`, newStatus.mode);
+    }
+
+    /* =========================================================================
+       3. SHARED SCULPTED 2026 ZEEKR 7X PRIVILEGE NAPPA CABIN SVG FACTORY
+       ========================================================================= */
+    function buildCabinSVG(prefix) {
+      return `
+        <svg class="cabin-svg" viewBox="0 0 340 416" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <defs>
+            <!-- Charcoal Black Perforated Nappa Leather Micro-Matrix -->
+            <pattern id="${prefix}-nappaDots" width="5.5" height="5.5" patternUnits="userSpaceOnUse">
+              <circle cx="2.75" cy="2.75" r="0.62" fill="rgba(255,255,255,0.068)"/>
+            </pattern>
+
+            <linearGradient id="${prefix}-cabinShell" x1="0.5" y1="0" x2="0.5" y2="1">
+              <stop offset="0%" stop-color="#222725"/>
+              <stop offset="50%" stop-color="#151918"/>
+              <stop offset="100%" stop-color="#101312"/>
+            </linearGradient>
+
+            <linearGradient id="${prefix}-seatBolster" x1="0.5" y1="0" x2="0.5" y2="1">
+              <stop offset="0%" stop-color="#292F2D"/>
+              <stop offset="55%" stop-color="#1E2321"/>
+              <stop offset="100%" stop-color="#151918"/>
+            </linearGradient>
+
+            <linearGradient id="${prefix}-seatCushion" x1="0.5" y1="0" x2="0.5" y2="1">
+              <stop offset="0%" stop-color="#1E2321"/>
+              <stop offset="100%" stop-color="#141817"/>
+            </linearGradient>
+
+            <linearGradient id="${prefix}-windshieldGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+              <stop offset="0%" stop-color="rgba(190,210,205,0.16)"/>
+              <stop offset="100%" stop-color="rgba(18,22,20,0.04)"/>
+            </linearGradient>
+
+            <linearGradient id="${prefix}-defrostShimmer" x1="0.5" y1="1" x2="0.5" y2="0">
+              <stop offset="0%" stop-color="#F97316" stop-opacity="0.72"/>
+              <stop offset="55%" stop-color="#F97316" stop-opacity="0.28"/>
+              <stop offset="100%" stop-color="#F97316" stop-opacity="0"/>
+            </linearGradient>
+
+            <radialGradient id="${prefix}-glowHeat" cx="50%" cy="48%" r="58%">
+              <stop offset="0%" stop-color="#F97316" stop-opacity="0.82"/>
+              <stop offset="52%" stop-color="#F97316" stop-opacity="0.34"/>
+              <stop offset="100%" stop-color="#F97316" stop-opacity="0"/>
+            </radialGradient>
+
+            <radialGradient id="${prefix}-glowVent" cx="50%" cy="48%" r="58%">
+              <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.80"/>
+              <stop offset="52%" stop-color="#38BDF8" stop-opacity="0.32"/>
+              <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+
+          <!-- Outer Body & Door Sill Contour (Theme-Adaptive Studio Framing) -->
+          <path d="M50 38 C52 14, 94 6, 170 6 C246 6, 288 14, 290 38 L305 148 C309 216, 307 302, 292 368 C286 394, 256 406, 170 406 C84 406, 54 394, 48 368 C33 302, 31 216, 35 148 Z"
+                fill="var(--car-sill-fill)" stroke="var(--car-sill-stroke)" stroke-width="1.4"/>
+
+          <!-- Charcoal Cabin Inner Tub -->
+          <path d="M58 46 C60 24, 98 16, 170 16 C242 16, 280 24, 282 46 L295 150 C298 214, 296 294, 283 358 C278 382, 248 394, 170 394 C92 394, 62 382, 57 358 C44 294, 42 214, 45 150 Z"
+                fill="url(#${prefix}-cabinShell)" stroke="rgba(255,255,255,0.12)" stroke-width="1.1"/>
+
+          <!-- Deep Floor Carpet Recess -->
+          <path d="M68 68 L272 68 L280 154 C282 216, 280 288, 270 350 C266 370, 240 378, 170 378 C100 378, 74 370, 70 350 C60 288, 58 216, 60 154 Z"
+                fill="#0A0D0C" stroke="rgba(255,255,255,0.05)" stroke-width="0.9"/>
+
+          <!-- Front Laminated Windshield + Defrost Thermal Shimmer -->
+          <path d="M66 56 C70 28, 106 20, 170 20 C234 20, 270 28, 274 56 L264 74 C228 65, 198 63, 170 63 C142 63, 112 65, 76 74 Z"
+                fill="url(#${prefix}-windshieldGrad)" stroke="rgba(255,255,255,0.12)" stroke-width="0.9"/>
+
+          <g id="${prefix}-defrost-group" class="svg-defrost-group">
+            <path d="M68 57 C72 30, 108 22, 170 22 C232 22, 268 30, 272 57 L262 73 C228 65, 198 63, 170 63 C142 63, 112 65, 78 73 Z"
+                  fill="url(#${prefix}-defrostShimmer)"/>
+            <path class="defrost-wave" d="M114 55 C114 48, 121 44, 118 35" fill="none" stroke="#FB923C" stroke-width="1.8" stroke-linecap="round"/>
+            <path class="defrost-wave" d="M142 53 C142 46, 149 42, 146 33" fill="none" stroke="#FB923C" stroke-width="1.8" stroke-linecap="round"/>
+            <path class="defrost-wave" d="M170 52 C170 45, 177 41, 174 32" fill="none" stroke="#FB923C" stroke-width="1.8" stroke-linecap="round"/>
+            <path class="defrost-wave" d="M198 53 C198 46, 205 42, 202 33" fill="none" stroke="#FB923C" stroke-width="1.8" stroke-linecap="round"/>
+            <path class="defrost-wave" d="M226 55 C226 48, 233 44, 230 35" fill="none" stroke="#FB923C" stroke-width="1.8" stroke-linecap="round"/>
+          </g>
+
+          <!-- Side Door Armrests & Subtle Gold Piping -->
+          <rect x="46" y="108" width="7" height="108" rx="3.5" fill="#242A28" stroke="rgba(255,255,255,0.09)" stroke-width="0.7"/>
+          <rect x="287" y="108" width="7" height="108" rx="3.5" fill="#242A28" stroke="rgba(255,255,255,0.09)" stroke-width="0.7"/>
+          <rect x="48" y="256" width="6.5" height="92" rx="3" fill="#222826" stroke="rgba(255,255,255,0.08)" stroke-width="0.7"/>
+          <rect x="285.5" y="256" width="6.5" height="92" rx="3" fill="#222826" stroke="rgba(255,255,255,0.08)" stroke-width="0.7"/>
+
+          <!-- Sculpted Charcoal Nappa Dashboard Cowl & Warm-Gold Privilege French Stitch -->
+          <path d="M68 72 C104 61, 236 61, 272 72 L268 98 C234 90, 196 89, 170 89 C144 89, 106 90, 72 98 Z"
+                fill="#1D2220" stroke="rgba(255,255,255,0.10)" stroke-width="1"/>
+          <path d="M78 75 C114 66, 226 66, 262 75" fill="none" stroke="rgba(202,169,108,0.34)" stroke-width="0.95" stroke-dasharray="2.4 2"/>
+          <!-- Driver Slim Cluster Hood -->
+          <rect x="79" y="80" width="42" height="6" rx="3" fill="#121615" stroke="rgba(255,255,255,0.10)" stroke-width="0.7"/>
+          <!-- Floating 16-inch Zeekr Center Touchscreen Bezel -->
+          <rect x="139" y="83" width="62" height="9" rx="3.5" fill="#2A312F" stroke="rgba(255,255,255,0.22)" stroke-width="0.9"/>
+          <rect x="142" y="85" width="56" height="5" rx="2" fill="#101514"/>
+
+          <!-- Center Console Tunnel, Twin Wireless Charger & Stitched Armrest -->
+          <rect x="148" y="99" width="44" height="148" rx="16" fill="#181D1B" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+          <rect x="154" y="108" width="32" height="30" rx="7" fill="#111513" stroke="rgba(255,255,255,0.06)" stroke-width="0.7"/>
+          <line x1="170" y1="112" x2="170" y2="134" stroke="rgba(255,255,255,0.07)" stroke-width="0.8"/>
+          <rect x="154" y="144" width="32" height="22" rx="6" fill="#131715"/>
+          <rect x="153" y="172" width="34" height="68" rx="11" fill="#222826" stroke="rgba(202,169,108,0.28)" stroke-width="0.9"/>
+          <line x1="170" y1="177" x2="170" y2="235" stroke="rgba(202,169,108,0.20)" stroke-width="0.8" stroke-dasharray="2 2"/>
+
+          <!-- Flat-Bottom 2026 Zeekr 7X Steering Wheel (Top-Left) -->
+          <g id="${prefix}-wheel-group">
+            <rect id="${prefix}-wheel-glow" class="svg-thermal-el" x="62" y="79" width="76" height="35" rx="16"
+                  fill="none" stroke="#F97316" stroke-width="11" stroke-opacity="0"/>
+            <path d="M72 93 C72 82, 82 79, 100 79 C118 79, 128 82, 128 93 L127 103 C127 110, 118 113, 100 113 C82 113, 73 110, 73 103 Z"
+                  fill="none" stroke="#2D3432" stroke-width="8" stroke-linejoin="round"/>
+            <path id="${prefix}-wheel-rim" class="svg-thermal-el"
+                  d="M72 93 C72 82, 82 79, 100 79 C118 79, 128 82, 128 93 L127 103 C127 110, 118 113, 100 113 C82 113, 73 110, 73 103 Z"
+                  fill="none" stroke="rgba(255,255,255,0.20)" stroke-width="1.3"/>
+            <path d="M76 96 L124 96" stroke="#242A28" stroke-width="4.5" stroke-linecap="round"/>
+            <rect x="86" y="89" width="28" height="14" rx="6" fill="#181D1B" stroke="rgba(255,255,255,0.14)" stroke-width="0.9"/>
+          </g>
+
+          <!-- DRIVER SCULPTED PRIVILEGE NAPPA SEAT (Front Left) -->
+          <g id="${prefix}-driver-seat">
+            <!-- Outer Bolster Shell -->
+            <path d="M59 134 C59 119, 73 114, 100 114 C127 114, 141 119, 141 134 L139 224 C138 240, 128 247, 100 247 C72 247, 62 240, 61 224 Z"
+                  fill="url(#${prefix}-seatBolster)" stroke="rgba(255,255,255,0.13)" stroke-width="1.1"/>
+            <!-- Inner Bolster Piping -->
+            <path d="M66 136 C66 125, 77 121, 100 121 C123 121, 134 125, 134 136 L132 218 C131 228, 123 233, 100 233 C77 233, 69 228, 68 218 Z"
+                  fill="none" stroke="rgba(202,169,108,0.24)" stroke-width="0.85"/>
+            <!-- Perforated Nappa Cushion Insert -->
+            <rect x="70" y="126" width="60" height="92" rx="13" fill="url(#${prefix}-seatCushion)" stroke="rgba(255,255,255,0.08)" stroke-width="0.9"/>
+            <rect x="70" y="126" width="60" height="92" rx="13" fill="url(#${prefix}-nappaDots)"/>
+            <!-- Privilege Quilt Seams -->
+            <line x1="76" y1="154" x2="124" y2="154" stroke="rgba(202,169,108,0.22)" stroke-width="0.8"/>
+            <line x1="76" y1="184" x2="124" y2="184" stroke="rgba(202,169,108,0.22)" stroke-width="0.8"/>
+            <!-- Dynamic Thermal Cushion Glow -->
+            <rect id="${prefix}-driver-glow" class="svg-thermal-el" x="68" y="124" width="64" height="96" rx="14" fill="url(#${prefix}-glowHeat)" opacity="0"/>
+            <!-- Tailored Headrest -->
+            <rect x="80" y="224" width="40" height="19" rx="8.5" fill="#252B29" stroke="rgba(255,255,255,0.16)" stroke-width="0.95"/>
+            <line x1="87" y1="229" x2="113" y2="229" stroke="rgba(202,169,108,0.30)" stroke-width="0.8"/>
+          </g>
+
+          <!-- PASSENGER SCULPTED PRIVILEGE NAPPA SEAT (Front Right) -->
+          <g id="${prefix}-passenger-seat">
+            <path d="M199 134 C199 119, 213 114, 240 114 C267 114, 281 119, 281 134 L279 224 C278 240, 268 247, 240 247 C212 247, 202 240, 201 224 Z"
+                  fill="url(#${prefix}-seatBolster)" stroke="rgba(255,255,255,0.13)" stroke-width="1.1"/>
+            <path d="M206 136 C206 125, 217 121, 240 121 C263 121, 274 125, 274 136 L272 218 C271 228, 263 233, 240 233 C217 233, 209 228, 208 218 Z"
+                  fill="none" stroke="rgba(202,169,108,0.24)" stroke-width="0.85"/>
+            <rect x="210" y="126" width="60" height="92" rx="13" fill="url(#${prefix}-seatCushion)" stroke="rgba(255,255,255,0.08)" stroke-width="0.9"/>
+            <rect x="210" y="126" width="60" height="92" rx="13" fill="url(#${prefix}-nappaDots)"/>
+            <line x1="216" y1="154" x2="264" y2="154" stroke="rgba(202,169,108,0.22)" stroke-width="0.8"/>
+            <line x1="216" y1="184" x2="264" y2="184" stroke="rgba(202,169,108,0.22)" stroke-width="0.8"/>
+            <rect id="${prefix}-passenger-glow" class="svg-thermal-el" x="208" y="124" width="64" height="96" rx="14" fill="url(#${prefix}-glowHeat)" opacity="0"/>
+            <rect x="220" y="224" width="40" height="19" rx="8.5" fill="#252B29" stroke="rgba(255,255,255,0.16)" stroke-width="0.95"/>
+            <line x1="227" y1="229" x2="253" y2="229" stroke="rgba(202,169,108,0.30)" stroke-width="0.8"/>
+          </g>
+
+          <!-- REAR 3-SEAT SCULPTED NAPPA BENCH -->
+          <g id="${prefix}-rear-bench">
+            <path d="M56 286 C56 270, 72 265, 170 265 C268 265, 284 270, 284 286 L278 356 C274 371, 248 377, 170 377 C92 377, 66 371, 62 356 Z"
+                  fill="url(#${prefix}-seatBolster)" stroke="rgba(255,255,255,0.13)" stroke-width="1.1"/>
+
+            <!-- Rear Left Outboard Cushion (SH.21) -->
+            <rect x="65" y="276" width="74" height="72" rx="13" fill="url(#${prefix}-seatCushion)" stroke="rgba(255,255,255,0.08)" stroke-width="0.9"/>
+            <rect x="65" y="276" width="74" height="72" rx="13" fill="url(#${prefix}-nappaDots)"/>
+            <line x1="72" y1="304" x2="132" y2="304" stroke="rgba(202,169,108,0.20)" stroke-width="0.8"/>
+            <line x1="72" y1="328" x2="132" y2="328" stroke="rgba(202,169,108,0.20)" stroke-width="0.8"/>
+            <rect id="${prefix}-rl-glow" class="svg-thermal-el" x="63" y="274" width="78" height="76" rx="14" fill="url(#${prefix}-glowHeat)" opacity="0"/>
+
+            <!-- Center Cushion (Unheated) -->
+            <rect x="145" y="280" width="50" height="64" rx="10" fill="#151918" stroke="rgba(255,255,255,0.06)" stroke-width="0.8"/>
+            <line x1="152" y1="312" x2="188" y2="312" stroke="rgba(255,255,255,0.05)" stroke-width="0.8"/>
+
+            <!-- Rear Right Outboard Cushion (SH.29) -->
+            <rect x="201" y="276" width="74" height="72" rx="13" fill="url(#${prefix}-seatCushion)" stroke="rgba(255,255,255,0.08)" stroke-width="0.9"/>
+            <rect x="201" y="276" width="74" height="72" rx="13" fill="url(#${prefix}-nappaDots)"/>
+            <line x1="208" y1="304" x2="268" y2="304" stroke="rgba(202,169,108,0.20)" stroke-width="0.8"/>
+            <line x1="208" y1="328" x2="268" y2="328" stroke="rgba(202,169,108,0.20)" stroke-width="0.8"/>
+            <rect id="${prefix}-rr-glow" class="svg-thermal-el" x="199" y="274" width="78" height="76" rx="14" fill="url(#${prefix}-glowHeat)" opacity="0"/>
+
+            <!-- 3 Rear Tailored Headrests -->
+            <rect x="82" y="352" width="40" height="17" rx="8" fill="#252B29" stroke="rgba(255,255,255,0.15)" stroke-width="0.9"/>
+            <rect x="152" y="354" width="36" height="14" rx="6.5" fill="#202523" stroke="rgba(255,255,255,0.11)" stroke-width="0.85"/>
+            <rect x="218" y="352" width="40" height="17" rx="8" fill="#252B29" stroke="rgba(255,255,255,0.15)" stroke-width="0.9"/>
+          </g>
+
+          <!-- Smoked Panoramic Glass Roof Perimeter Accent -->
+          <path d="M64 114 C64 106, 86 102, 170 102 C254 102, 276 106, 276 114 L274 338 C272 346, 246 350, 170 350 C94 350, 68 346, 66 338 Z"
+                fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="0.9" stroke-dasharray="4 3"/>
+        </svg>
+      `;
+    }
+
+    function updateCabinSVG(prefix, state) {
+      // Defrost windshield shimmer
+      const defGroup = document.getElementById(`${prefix}-defrost-group`);
+      if (defGroup) defGroup.classList.toggle('on', state.defrost);
+
+      // Heated steering wheel rim glow
+      const wheelGlow = document.getElementById(`${prefix}-wheel-glow`);
+      const wheelRim = document.getElementById(`${prefix}-wheel-rim`);
+      if (wheelGlow && wheelRim) {
+        wheelGlow.setAttribute('stroke-opacity', state.steering > 0 ? (0.14 + state.steering * 0.17).toFixed(2) : '0');
+        wheelRim.setAttribute('stroke', state.steering > 0 ? 'rgba(249,115,22,0.92)' : 'rgba(255,255,255,0.20)');
+      }
+
+      // 4 Seat thermal cushion glows
+      const applySeatGlow = (id, status) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (status.level === 0) {
+          el.setAttribute('opacity', '0');
+        } else {
+          el.setAttribute('fill', `url(#${prefix}-${status.mode === 'vent' ? 'glowVent' : 'glowHeat'})`);
+          el.setAttribute('opacity', (0.32 + status.level * 0.22).toFixed(2));
+        }
+      };
+
+      applySeatGlow(`${prefix}-driver-glow`, state.driver);
+      applySeatGlow(`${prefix}-passenger-glow`, state.passenger);
+      applySeatGlow(`${prefix}-rl-glow`, { mode: state.rearLeft > 0 ? 'heat' : 'off', level: state.rearLeft });
+      applySeatGlow(`${prefix}-rr-glow`, { mode: state.rearRight > 0 ? 'heat' : 'off', level: state.rearRight });
+    }
+
+    function iconSVG(type, size = 13) {
+      if (type === 'steering') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.3"/><path d="M3.5 10h17M12 14.3V21"/></svg>`;
+      }
+      if (type === 'vent') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M4 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15.5a2.5 2.5 0 1 1-2.5 2.5M5 16h8a2 2 0 1 1-2 2"/></svg>`;
+      }
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M7 18c0-2.2 1.5-3.2 1.5-5.5S7 9.2 7 7M12 18c0-2.2 1.5-3.2 1.5-5.5S12 9.2 12 7M17 18c0-2.2 1.5-3.2 1.5-5.5S17 9.2 17 7"/></svg>`;
+    }
+
+    function barsHTML(mode, level) {
+      const cls = mode === 'heat' ? 'heat' : (mode === 'vent' ? 'vent' : '');
+      return `<span class="bars-3 ${cls}">${[1, 2, 3].map((i) => `<span class="${i <= level ? 'on' : ''}"></span>`).join('')}</span>`;
+    }
+
+    /* =========================================================================
+       4. TOP GALLERY TOOLBAR HANDLERS
+       ========================================================================= */
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      document.getElementById('themeNightBtn').classList.toggle('active', theme === 'dark');
+      document.getElementById('themeFrostBtn').classList.toggle('active', theme === 'light');
+      renderAll();
+    }
+
+    function setScale(val) {
+      document.documentElement.style.setProperty('--gallery-scale', val);
+      document.getElementById('scale100Btn').classList.toggle('active', val === 1);
+      document.getElementById('scaleFitBtn').classList.toggle('active', val !== 1);
+    }
+
+    function applyPreset(name) {
+      Object.assign(state1, clonePreset(name));
+
+      clearTimeout(v2AutoCloseTimer);
+      Object.assign(state2, clonePreset(name), {
+        openZone: null,
+        seatPref: {
+          driver: name === 'cool' ? 'vent' : 'heat',
+          passenger: name === 'cool' ? 'vent' : 'heat'
+        }
+      });
+
+      Object.assign(state3, clonePreset(name));
+
+      document.getElementById('presetWinterBtn').classList.toggle('active', name === 'winter');
+      document.getElementById('presetStandbyBtn').classList.toggle('active', name === 'standby');
+      document.getElementById('presetCoolBtn').classList.toggle('active', name === 'cool');
+
+      renderAll();
+    }
+
+    /* =========================================================================
+       5. VARIATION 1 — DIRECT-CYCLE STUDIO PILLS (PURE 1-TAP 0→1→2→3→0)
+       ========================================================================= */
+    function v1_setMode(mode) {
+      state1.uiMode = mode;
+      renderV1();
+      showToast(1, `Front Comfort Mode · ${mode === 'vent' ? 'Ventilation' : 'Heating'}`, mode);
+    }
+
+    function v1_cycleZone(zone) {
+      const meta = ZONES_META[zone];
+      const prev = getZoneStatus(state1, zone);
+      const targetMode = meta.supportsVent ? state1.uiMode : 'heat';
+      const nextLvl = nextCycledLevel(prev, targetMode);
+      applyZoneLevel(state1, zone, nextLvl, targetMode);
+      const next = getZoneStatus(state1, zone);
+
+      renderV1();
+      triggerV1Ripple(zone, next.mode);
+      fireZoneToast(1, zone, prev.mode, next);
+    }
+
+    function triggerV1Ripple(zone, mode) {
+      const pill = document.getElementById(`v1-pill-${zone}`);
+      if (!pill) return;
+      pill.classList.add('pop-anim');
+      setTimeout(() => pill.classList.remove('pop-anim'), 180);
+      const ripple = document.createElement('span');
+      ripple.className = `v1-ripple ${mode === 'vent' ? 'vent' : (mode === 'heat' ? 'heat' : '')}`;
+      pill.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 540);
+    }
+
+    function v1_stepTemp(delta) {
+      state1.targetTemp = clampTemp(state1.targetTemp + delta);
+      renderV1();
+      showToast(1, `Target Temp · ${fmtTemp(state1.targetTemp)} (ZAF AC.temp)`, state1.targetTemp <= 19.5 ? 'vent' : 'pine');
+    }
+
+    function v1_toggleDefrost() {
+      state1.defrost = !state1.defrost;
+      if (state1.defrost && !state1.climateOn) state1.climateOn = true;
+      renderV1();
+      showToast(1, `Windshield Defrost · ${state1.defrost ? 'Active' : 'Off'} (ZAF DF)`, state1.defrost ? 'heat' : 'pine');
+    }
+
+    function v1_toggleClimate() {
+      state1.climateOn = !state1.climateOn;
+      renderV1();
+      showToast(1, state1.climateOn ? `Climate · Active ${fmtTemp(state1.targetTemp)} (ZAF AC)` : 'Climate · Stopped (ZAF AC)', 'pine');
+    }
+
+    function v1_macroAction() {
+      const anyActive = state1.steering > 0 || state1.driver.level > 0 || state1.passenger.level > 0 || state1.rearLeft > 0 || state1.rearRight > 0;
+      if (anyActive) {
+        state1.steering = 0;
+        state1.driver = { mode: 'off', level: 0 };
+        state1.passenger = { mode: 'off', level: 0 };
+        state1.rearLeft = 0;
+        state1.rearRight = 0;
+        renderV1();
+        showToast(1, 'All Seat & Wheel Zones · Off (ZAF)', 'pine');
+      } else if (state1.uiMode === 'vent') {
+        state1.climateOn = true;
+        state1.driver = { mode: 'vent', level: 2 };
+        state1.passenger = { mode: 'vent', level: 2 };
+        renderV1();
+        showToast(1, 'Front Seats Vent · Level 2 (SV.11 / SV.19)', 'vent');
+      } else {
+        state1.climateOn = true;
+        state1.steering = 2;
+        state1.driver = { mode: 'heat', level: 2 };
+        state1.passenger = { mode: 'heat', level: 2 };
+        state1.rearLeft = 1;
+        state1.rearRight = 1;
+        renderV1();
+        showToast(1, 'Warm All Zones · Active (ZAF)', 'heat');
+      }
+    }
+
+    function renderV1() {
+      const statusPill = document.getElementById('v1-status-pill');
+      statusPill.classList.toggle('active', state1.climateOn);
+      document.getElementById('v1-status-text').textContent = state1.climateOn ? `Active · ${fmtTemp(state1.targetTemp)}` : 'Standby';
+
+      document.getElementById('v1-mode-heat').className = `hv-btn ${state1.uiMode === 'heat' ? 'active-heat' : ''}`;
+      document.getElementById('v1-mode-vent').className = `hv-btn ${state1.uiMode === 'vent' ? 'active-vent' : ''}`;
+
+      updateCabinSVG('c1', state1);
+
+      ['steering', 'driver', 'passenger', 'rearLeft', 'rearRight'].forEach((zone) => {
+        const el = document.getElementById(`v1-pill-${zone}`);
+        const meta = ZONES_META[zone];
+        const status = getZoneStatus(state1, zone);
+        const isHeatOnlyDim = state1.uiMode === 'vent' && !meta.supportsVent && status.level === 0;
+
+        el.className = `v1-pill ${zone === 'steering' ? 'wheel-pill' : ''}`;
+        if (status.mode === 'heat') el.classList.add('is-heat');
+        if (status.mode === 'vent') el.classList.add('is-vent');
+        if (isHeatOnlyDim) el.classList.add('heat-only-dim');
+
+        const badgeText = status.level > 0
+          ? `${status.mode === 'vent' ? 'V' : 'H'}${status.level}`
+          : meta.short;
+        const iconType = zone === 'steering' ? 'steering' : (status.mode === 'vent' ? 'vent' : 'heat');
+
+        const subLine = isHeatOnlyDim
+          ? `<span class="v1-pill-sub">Heat only</span>`
+          : barsHTML(status.mode, status.level);
+
+        el.innerHTML = `
+          <div class="v1-pill-top">
+            ${iconSVG(iconType, 11)}
+            <span>${badgeText}</span>
+          </div>
+          ${subLine}
+        `;
+      });
+
+      document.getElementById('v1-temp-target').textContent = fmtTemp(state1.targetTemp);
+      document.getElementById('v1-temp-interior').textContent = `Interior ${fmtTemp(state1.interiorTemp)}`;
+
+      const defBtn = document.getElementById('v1-defrost-btn');
+      defBtn.classList.toggle('active-amber', state1.defrost);
+      document.getElementById('v1-defrost-label').textContent = state1.defrost ? 'Defrost On' : 'Defrost';
+
+      const pwrBtn = document.getElementById('v1-power-btn');
+      pwrBtn.classList.toggle('on', state1.climateOn);
+      document.getElementById('v1-power-label').textContent = state1.climateOn ? 'Climate On' : 'Standby';
+
+      const anyActive = state1.steering > 0 || state1.driver.level > 0 || state1.passenger.level > 0 || state1.rearLeft > 0 || state1.rearRight > 0;
+      const macroBtn = document.getElementById('v1-macro-btn');
+      macroBtn.className = 'dock-side-btn';
+      if (!anyActive) {
+        macroBtn.classList.add(state1.uiMode === 'vent' ? 'active-sky' : 'active-pine');
+        document.getElementById('v1-macro-label').textContent = state1.uiMode === 'vent' ? 'Cool Front' : 'Warm All';
+      } else {
+        document.getElementById('v1-macro-label').textContent = 'All Off';
+      }
+    }
+
+    /* =========================================================================
+       6. VARIATION 2 — MINIMAL GLASS NODES + CONTEXTUAL MICRO-POPOVER
+       ========================================================================= */
+    let v2AutoCloseTimer = null;
+
+    function resetV2AutoClose() {
+      clearTimeout(v2AutoCloseTimer);
+      if (state2.openZone) {
+        v2AutoCloseTimer = setTimeout(() => {
+          state2.openZone = null;
+          renderV2();
+        }, 4000);
+      }
+    }
+
+    function v2_tapNode(zone) {
+      const meta = ZONES_META[zone];
+      const prev = getZoneStatus(state2, zone);
+      const targetMode = meta.supportsVent ? (prev.level > 0 ? prev.mode : state2.seatPref[zone]) : 'heat';
+      const nextLvl = (prev.level + 1) % 4;
+      applyZoneLevel(state2, zone, nextLvl, targetMode);
+      const next = getZoneStatus(state2, zone);
+
+      state2.openZone = zone;
+      renderV2();
+      resetV2AutoClose();
+      fireZoneToast(2, zone, prev.mode, next);
+    }
+
+    function v2_setPopoverLevel(zone, level) {
+      const meta = ZONES_META[zone];
+      const prev = getZoneStatus(state2, zone);
+      const targetMode = meta.supportsVent ? (prev.level > 0 ? prev.mode : state2.seatPref[zone]) : 'heat';
+      applyZoneLevel(state2, zone, level, targetMode);
+      const next = getZoneStatus(state2, zone);
+
+      renderV2();
+      resetV2AutoClose();
+      fireZoneToast(2, zone, prev.mode, next);
+    }
+
+    function v2_setPopoverMode(zone, mode) {
+      if (!ZONES_META[zone].supportsVent) return;
+      const prev = getZoneStatus(state2, zone);
+      state2.seatPref[zone] = mode;
+      const newLvl = prev.level > 0 ? prev.level : 1;
+      applyZoneLevel(state2, zone, newLvl, mode);
+      const next = getZoneStatus(state2, zone);
+
+      renderV2();
+      resetV2AutoClose();
+      fireZoneToast(2, zone, prev.mode, next);
+    }
+
+    function v2_closePopover() {
+      if (!state2.openZone) return;
+      clearTimeout(v2AutoCloseTimer);
+      state2.openZone = null;
+      renderV2();
+    }
+
+    function v2_stepTemp(delta) {
+      state2.targetTemp = clampTemp(state2.targetTemp + delta);
+      renderV2();
+      showToast(2, `Target Temp · ${fmtTemp(state2.targetTemp)} (ZAF AC.temp)`, state2.targetTemp <= 19.5 ? 'vent' : 'pine');
+    }
+
+    function v2_toggleDefrost() {
+      state2.defrost = !state2.defrost;
+      if (state2.defrost && !state2.climateOn) state2.climateOn = true;
+      renderV2();
+      showToast(2, `Windshield Defrost · ${state2.defrost ? 'Active' : 'Off'} (ZAF DF)`, state2.defrost ? 'heat' : 'pine');
+    }
+
+    function v2_toggleClimate() {
+      state2.climateOn = !state2.climateOn;
+      renderV2();
+      showToast(2, state2.climateOn ? `Climate · Active ${fmtTemp(state2.targetTemp)} (ZAF AC)` : 'Climate · Stopped (ZAF AC)', 'pine');
+    }
+
+    function v2RingSVG(status) {
+      // 3 clean circular segments (circumference for r=19.5 is ~122.52 -> each segment ~31 with 9.8 gap)
+      const activeStroke = status.mode === 'vent' ? 'var(--vent-sky)' : 'var(--heat-amber)';
+      const offStroke = 'var(--node-bar-off)';
+      const dashSeg = 31.0;
+      const circ = 122.52;
+      const segs = [0, 1, 2].map((idx) => {
+        const isLit = idx < status.level;
+        const rot = idx * 120;
+        const stroke = isLit ? activeStroke : offStroke;
+        const op = status.level === 0 ? 0.32 : (isLit ? 1 : 0.35);
+        return `<circle class="v2-ring-seg" cx="22" cy="22" r="19.5" stroke="${stroke}" stroke-dasharray="${dashSeg} ${circ - dashSeg}" transform="rotate(${rot} 22 22)" opacity="${op}"/>`;
+      }).join('');
+      return `<svg class="v2-ring-svg" viewBox="0 0 44 44" aria-hidden="true">${segs}</svg>`;
+    }
+
+    function renderV2() {
+      const statusPill = document.getElementById('v2-status-pill');
+      statusPill.classList.toggle('active', state2.climateOn);
+      document.getElementById('v2-status-text').textContent = state2.climateOn ? `Active · ${fmtTemp(state2.targetTemp)}` : 'Standby';
+
+      const hintChip = document.getElementById('v2-defrost-chip');
+      hintChip.classList.toggle('defrost-on', state2.defrost);
+      hintChip.textContent = state2.defrost ? 'Defrost Active' : 'Tap orb · Cycle or adjust';
+
+      updateCabinSVG('c2', state2);
+
+      ['steering', 'driver', 'passenger', 'rearLeft', 'rearRight'].forEach((zone) => {
+        const el = document.getElementById(`v2-node-${zone}`);
+        const status = getZoneStatus(state2, zone);
+        const iconType = zone === 'steering' ? 'steering' : (status.mode === 'vent' ? 'vent' : 'heat');
+
+        el.className = 'v2-node';
+        if (status.mode === 'heat') el.classList.add('is-heat');
+        if (status.mode === 'vent') el.classList.add('is-vent');
+        if (state2.openZone === zone) el.classList.add('open');
+
+        el.innerHTML = `
+          ${v2RingSVG(status)}
+          <span class="v2-orb">${iconSVG(iconType, 15)}</span>
+          <span class="v2-lvl-badge">${status.level > 0 ? status.level : ''}</span>
+        `;
+      });
+
+      // Contextual Popover Positioning & Content
+      const pop = document.getElementById('v2-popover');
+      if (!state2.openZone) {
+        pop.classList.remove('open');
+      } else {
+        const z = state2.openZone;
+        const meta = ZONES_META[z];
+        const status = getZoneStatus(state2, z);
+        const pref = meta.supportsVent ? (status.level > 0 ? status.mode : state2.seatPref[z]) : 'heat';
+
+        // Smart non-clipping anchor coordinates inside 333×468 cabin-wrap
+        const anchors = {
+          steering:  { left: '12px',  right: 'auto', top: '128px' },
+          driver:    { left: '12px',  right: 'auto', top: '96px' },
+          passenger: { left: 'auto',  right: '12px', top: '96px' },
+          rearLeft:  { left: '12px',  right: 'auto', top: '246px' },
+          rearRight: { left: 'auto',  right: '12px', top: '246px' }
+        };
+        const pos = anchors[z];
+        pop.style.left = pos.left;
+        pop.style.right = pos.right;
+        pop.style.top = pos.top;
+
+        const rightControl = meta.supportsVent
+          ? `<div class="v2-pop-mode">
+               <button class="v2-pm-btn ${pref === 'heat' ? 'act-heat' : ''}" onclick="v2_setPopoverMode('${z}','heat')" title="Seat Heat">
+                 <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2s5 4.6 5 9.5a5 5 0 1 1-10 0c0-2 .9-3.9 2.3-5.6 0 1.8 1.2 2.9 1.2 2.9s-.5-3.4 1.5-6.8z"/></svg>
+               </button>
+               <button class="v2-pm-btn ${pref === 'vent' ? 'act-vent' : ''}" onclick="v2_setPopoverMode('${z}','vent')" title="Seat Ventilation">
+                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15.5a2.5 2.5 0 1 1-2.5 2.5M5 16h8a2 2 0 1 1-2 2"/></svg>
+               </button>
+             </div>`
+          : `<span class="v2-pop-tag">Heat only</span>`;
+
+        const lvlBtns = [0, 1, 2, 3].map((lvl) => {
+          const isAct = status.level === lvl;
+          let cls = 'v2-pl-btn';
+          if (isAct) cls += lvl === 0 ? ' act-off' : (status.mode === 'vent' ? ' act-vent' : ' act-heat');
+          return `<button class="${cls}" onclick="v2_setPopoverLevel('${z}',${lvl})">${lvl === 0 ? 'Off' : lvl}</button>`;
+        }).join('');
+
+        pop.innerHTML = `
+          <div class="v2-pop-head">
+            <span class="v2-pop-title">${meta.label}</span>
+            ${rightControl}
+          </div>
+          <div class="v2-pop-levels">${lvlBtns}</div>
+        `;
+        pop.classList.add('open');
+      }
+
+      // Unified Cockpit Dock
+      document.getElementById('v2-temp-target').textContent = fmtTemp(state2.targetTemp);
+      document.getElementById('v2-temp-interior').textContent = `Interior ${fmtTemp(state2.interiorTemp)}`;
+
+      const defBtn = document.getElementById('v2-defrost-btn');
+      defBtn.classList.toggle('defrost-on', state2.defrost);
+      document.getElementById('v2-defrost-text').textContent = state2.defrost ? 'Defrost On' : 'Defrost';
+
+      const pwrBtn = document.getElementById('v2-power-btn');
+      pwrBtn.classList.toggle('power-on', state2.climateOn);
+      document.getElementById('v2-power-text').textContent = state2.climateOn ? 'Climate On' : 'Standby';
+    }
+
+    /* =========================================================================
+       7. VARIATION 3 — INTEGRATED SEAT-BOLSTER TACTILE BARS (DIETER RAMS)
+       ========================================================================= */
+    function v3_setMode(mode) {
+      state3.uiMode = mode;
+      renderV3();
+      showToast(3, `Front Comfort Mode · ${mode === 'vent' ? 'Ventilation' : 'Heating'}`, mode);
+    }
+
+    function v3_cycleZone(zone) {
+      const meta = ZONES_META[zone];
+      const prev = getZoneStatus(state3, zone);
+      const targetMode = meta.supportsVent ? state3.uiMode : 'heat';
+      const nextLvl = nextCycledLevel(prev, targetMode);
+      applyZoneLevel(state3, zone, nextLvl, targetMode);
+      const next = getZoneStatus(state3, zone);
+
+      renderV3();
+      fireZoneToast(3, zone, prev.mode, next);
+    }
+
+    function v3_tapSegment(zone, seg) {
+      const meta = ZONES_META[zone];
+      const prev = getZoneStatus(state3, zone);
+      const targetMode = meta.supportsVent ? state3.uiMode : 'heat';
+
+      // Tapping the currently highest active segment in the active mode toggles back to 0 (Off)
+      let nextLvl;
+      if (prev.level === seg && prev.mode === targetMode) {
+        nextLvl = 0;
+      } else {
+        nextLvl = seg;
+      }
+
+      applyZoneLevel(state3, zone, nextLvl, targetMode);
+      const next = getZoneStatus(state3, zone);
+      renderV3();
+      fireZoneToast(3, zone, prev.mode, next);
+    }
+
+    function v3_stepTemp(delta) {
+      state3.targetTemp = clampTemp(state3.targetTemp + delta);
+      renderV3();
+      showToast(3, `Target Temp · ${fmtTemp(state3.targetTemp)} (ZAF AC.temp)`, state3.targetTemp <= 19.5 ? 'vent' : 'pine');
+    }
+
+    function v3_toggleDefrost() {
+      state3.defrost = !state3.defrost;
+      if (state3.defrost && !state3.climateOn) state3.climateOn = true;
+      renderV3();
+      showToast(3, `Windshield Defrost · ${state3.defrost ? 'Active' : 'Off'} (ZAF DF)`, state3.defrost ? 'heat' : 'pine');
+    }
+
+    function v3_toggleClimate() {
+      state3.climateOn = !state3.climateOn;
+      renderV3();
+      showToast(3, state3.climateOn ? `Climate · Active ${fmtTemp(state3.targetTemp)} (ZAF AC)` : 'Climate · Stopped (ZAF AC)', 'pine');
+    }
+
+    function setupV3TrackDrag() {
+      const track = document.getElementById('v3-temp-track');
+      let dragging = false;
+
+      const updateFromClientX = (clientX) => {
+        const rect = track.getBoundingClientRect();
+        const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+        state3.targetTemp = clampTemp(16.0 + ratio * 14.0);
+        renderV3();
+      };
+
+      track.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        track.setPointerCapture(e.pointerId);
+        updateFromClientX(e.clientX);
+      });
+
+      track.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        updateFromClientX(e.clientX);
+      });
+
+      const finish = () => {
+        if (!dragging) return;
+        dragging = false;
+        showToast(3, `Target Temp · ${fmtTemp(state3.targetTemp)} (ZAF AC.temp)`, state3.targetTemp <= 19.5 ? 'vent' : 'pine');
+      };
+
+      track.addEventListener('pointerup', finish);
+      track.addEventListener('pointercancel', finish);
+    }
+
+    function renderV3() {
+      const statusPill = document.getElementById('v3-status-pill');
+      statusPill.classList.toggle('active', state3.climateOn);
+      document.getElementById('v3-status-text').textContent = state3.climateOn ? `Active · ${fmtTemp(state3.targetTemp)}` : 'Standby';
+
+      document.getElementById('v3-mode-heat').className = `hv-btn ${state3.uiMode === 'heat' ? 'active-heat' : ''}`;
+      document.getElementById('v3-mode-vent').className = `hv-btn ${state3.uiMode === 'vent' ? 'active-vent' : ''}`;
+
+      updateCabinSVG('c3', state3);
+
+      // Steering Wheel Horizontal Rim Bar
+      const wheelEl = document.getElementById('v3-bar-steering');
+      const wheelLvl = state3.steering;
+      wheelEl.className = `v3-wheel-bar ${wheelLvl > 0 ? 'is-heat' : ''}`;
+      const wheelHint = state3.uiMode === 'vent' && wheelLvl === 0 ? `<span class="v3-heat-hint-dot" title="Heat only"></span>` : '';
+      const wheelSegs = [1, 2, 3].map((s) => {
+        const lit = s <= wheelLvl;
+        return `<button class="v3-wheel-seg ${lit ? 'on-heat' : ''}" onclick="v3_tapSegment('steering',${s})" aria-label="Steering Wheel Level ${s}">${s}</button>`;
+      }).join('');
+      wheelEl.innerHTML = `
+        <button class="v3-wheel-icon-btn" onclick="v3_cycleZone('steering')" aria-label="Cycle Steering Wheel Heating">
+          ${iconSVG('steering', 12)}
+          ${wheelHint}
+        </button>
+        ${wheelSegs}
+      `;
+
+      // 4 Seat Vertical Outer Bolster Bars
+      ['driver', 'passenger', 'rearLeft', 'rearRight'].forEach((zone) => {
+        const el = document.getElementById(`v3-bar-${zone}`);
+        const meta = ZONES_META[zone];
+        const status = getZoneStatus(state3, zone);
+
+        el.className = 'v3-bolster-bar';
+        if (status.mode === 'heat') el.classList.add('is-heat');
+        if (status.mode === 'vent') el.classList.add('is-vent');
+
+        // Stacked 3 -> 2 -> 1 from top to bottom
+        const segsHTML = [3, 2, 1].map((s) => {
+          const isLit = s <= status.level;
+          let cls = 'v3-seg-led';
+          if (isLit) cls += status.mode === 'vent' ? ' on-vent' : ' on-heat';
+          return `<button class="${cls}" onclick="v3_tapSegment('${zone}',${s})" aria-label="${meta.label} Level ${s}">${s}</button>`;
+        }).join('');
+
+        const iconType = status.level > 0
+          ? status.mode
+          : (meta.supportsVent ? state3.uiMode : 'heat');
+        const heatHint = state3.uiMode === 'vent' && !meta.supportsVent && status.level === 0
+          ? `<span class="v3-heat-hint-dot" title="Heat only"></span>`
+          : '';
+
+        el.innerHTML = `
+          <div class="v3-seg-stack">${segsHTML}</div>
+          <button class="v3-icon-btn" onclick="v3_cycleZone('${zone}')" aria-label="Cycle ${meta.label}">
+            ${iconSVG(iconType, 12)}
+            ${heatHint}
+          </button>
+        `;
+      });
+
+      // Temperature Card & Track
+      document.getElementById('v3-temp-target').textContent = fmtTemp(state3.targetTemp);
+      document.getElementById('v3-temp-interior').textContent = `· Interior ${fmtTemp(state3.interiorTemp)}`;
+
+      const pct = ((state3.targetTemp - 16.0) / 14.0) * 100;
+      const thumb = document.getElementById('v3-track-thumb');
+      thumb.style.left = `${pct.toFixed(2)}%`;
+      thumb.style.borderColor = state3.targetTemp <= 19.5
+        ? 'var(--vent-sky)'
+        : (state3.targetTemp >= 23.5 ? 'var(--heat-amber)' : 'var(--accent-pine)');
+
+      const defBtn = document.getElementById('v3-defrost-btn');
+      defBtn.classList.toggle('defrost-on', state3.defrost);
+      document.getElementById('v3-defrost-text').textContent = state3.defrost ? 'Defrost On' : 'Defrost';
+
+      const pwrBtn = document.getElementById('v3-power-btn');
+      pwrBtn.classList.toggle('power-on', state3.climateOn);
+      document.getElementById('v3-power-text').textContent = state3.climateOn ? 'Climate On' : 'Standby';
+    }
+
+    function renderAll() {
+      renderV1();
+      renderV2();
+      renderV3();
+    }
+
+    /* =========================================================================
+       8. BOOTSTRAP & EVENT WIRING
+       ========================================================================= */
+    document.getElementById('v1-cabin-svg-host').innerHTML = buildCabinSVG('c1');
+    document.getElementById('v2-cabin-svg-host').innerHTML = buildCabinSVG('c2');
+    document.getElementById('v3-cabin-svg-host').innerHTML = buildCabinSVG('c3');
+
+    // Close Variation 2 popover when tapping outside inside screen 2 or document
+    document.getElementById('screen2').addEventListener('click', () => v2_closePopover());
+    setupV3TrackDrag();
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('theme') === 'light') {
+      setTheme('light');
+    }
+    const presetParam = params.get('preset');
+    if (presetParam && PRESETS[presetParam]) {
+      applyPreset(presetParam);
+    } else {
+      renderAll();
+    }
+  </script>
+</body>
+</html>

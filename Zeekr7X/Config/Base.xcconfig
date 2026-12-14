@@ -1,0 +1,8 @@
+// Shared default build settings for Zeekr7X (safe to commit).
+// Personal overrides live in gitignored Local.xcconfig and Secrets.xcconfig.
+
+PRODUCT_BUNDLE_IDENTIFIER = com.nordic.zeekr7x
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"
+#include? "Secrets.xcconfig"

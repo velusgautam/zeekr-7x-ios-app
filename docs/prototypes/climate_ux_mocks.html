@@ -1,0 +1,3022 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zeekr 7X Privilege AWD · Climate UX Exploration Gallery</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* =========================================================================
+       1. DESIGN TOKENS — NORDIC NIGHT (DARK) & NORDIC FROST (LIGHT)
+       ========================================================================= */
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+      --ease-nordic: cubic-bezier(0.22, 1, 0.36, 1);
+      --transition-theme: background-color 0.36s var(--ease-nordic),
+                          color 0.36s var(--ease-nordic),
+                          border-color 0.36s var(--ease-nordic),
+                          box-shadow 0.36s var(--ease-nordic);
+      --gallery-scale: 1;
+    }
+
+    [data-theme="dark"] {
+      --gallery-bg: #050706;
+      --gallery-glow: radial-gradient(ellipse 75% 45% at 50% 0%, rgba(52, 211, 153, 0.08), transparent 70%);
+      --chrome-bg: rgba(14, 17, 16, 0.86);
+      --chrome-border: rgba(255, 255, 255, 0.09);
+
+      --bg-primary: #0B0D0C;
+      --bg-elevated: #141816;
+      --bg-surface: #1A1F1D;
+      --bg-surface-hover: #222926;
+      --border-hairline: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+
+      --text-primary: #F4F5F3;
+      --text-secondary: #9BA39F;
+      --text-tertiary: #68706C;
+
+      --accent-pine: #34D399;
+      --accent-pine-soft: rgba(52, 211, 153, 0.14);
+      --accent-pine-border: rgba(52, 211, 153, 0.42);
+
+      --heat-amber: #F97316;
+      --heat-soft: rgba(249, 115, 22, 0.17);
+      --heat-border: rgba(249, 115, 22, 0.48);
+
+      --vent-sky: #38BDF8;
+      --vent-soft: rgba(56, 189, 248, 0.17);
+      --vent-border: rgba(56, 189, 248, 0.48);
+
+      --bezel-outer: #1E2220;
+      --bezel-ring: rgba(255, 255, 255, 0.12);
+      --sheet-bg: rgba(20, 24, 22, 0.90);
+      --glass-pill: rgba(16, 20, 18, 0.72);
+      --glass-pill-border: rgba(255, 255, 255, 0.14);
+      --cabin-stage-bg: #0E1110;
+      --sky-backdrop: linear-gradient(180deg, #0D1412 0%, #17231F 55%, #0B0D0C 100%);
+      --varc-scrim: linear-gradient(180deg, rgba(11, 13, 12, 0.44) 0%, rgba(11, 13, 12, 0.0) 38%, rgba(11, 13, 12, 0.58) 100%);
+      --varc-top-ink: #F4F5F3;
+      --varc-nav-btn-bg: rgba(16, 20, 18, 0.58);
+      --varc-nav-btn-border: rgba(255, 255, 255, 0.18);
+      --varc-float-pill-bg: rgba(14, 17, 16, 0.76);
+      --varc-float-pill-border: rgba(255, 255, 255, 0.18);
+      --varc-float-ink: #F4F5F3;
+      --varc-step-bg: rgba(255, 255, 255, 0.12);
+      --dial-track: rgba(255, 255, 255, 0.10);
+      --dial-tick: rgba(255, 255, 255, 0.20);
+      --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.34);
+    }
+
+    [data-theme="light"] {
+      --gallery-bg: #E5E8E4;
+      --gallery-glow: radial-gradient(ellipse 75% 45% at 50% 0%, rgba(27, 94, 66, 0.06), transparent 70%);
+      --chrome-bg: rgba(255, 255, 255, 0.88);
+      --chrome-border: rgba(0, 0, 0, 0.08);
+
+      --bg-primary: #F5F6F4;
+      --bg-elevated: #FFFFFF;
+      --bg-surface: #ECEEEB;
+      --bg-surface-hover: #E3E6E2;
+      --border-hairline: rgba(0, 0, 0, 0.07);
+      --border-strong: rgba(0, 0, 0, 0.13);
+
+      --text-primary: #111513;
+      --text-secondary: #5A635E;
+      --text-tertiary: #868F8A;
+
+      --accent-pine: #1B5E42;
+      --accent-pine-soft: rgba(27, 94, 66, 0.11);
+      --accent-pine-border: rgba(27, 94, 66, 0.36);
+
+      --heat-amber: #EA580C;
+      --heat-soft: rgba(234, 88, 12, 0.12);
+      --heat-border: rgba(234, 88, 12, 0.40);
+
+      --vent-sky: #0284C7;
+      --vent-soft: rgba(2, 132, 199, 0.12);
+      --vent-border: rgba(2, 132, 199, 0.40);
+
+      --bezel-outer: #2A2E2C;
+      --bezel-ring: rgba(0, 0, 0, 0.18);
+      --sheet-bg: rgba(248, 249, 247, 0.92);
+      --glass-pill: rgba(255, 255, 255, 0.78);
+      --glass-pill-border: rgba(0, 0, 0, 0.10);
+      --cabin-stage-bg: #ECEEEB;
+      --sky-backdrop: linear-gradient(180deg, #D0DBD7 0%, #E6ECE9 62%, #F5F6F4 100%);
+      --varc-scrim: linear-gradient(180deg, rgba(245, 246, 244, 0.20) 0%, rgba(245, 246, 244, 0.0) 38%, rgba(17, 21, 19, 0.34) 100%);
+      --varc-top-ink: #111513;
+      --varc-nav-btn-bg: rgba(255, 255, 255, 0.78);
+      --varc-nav-btn-border: rgba(0, 0, 0, 0.10);
+      --varc-float-pill-bg: rgba(255, 255, 255, 0.86);
+      --varc-float-pill-border: rgba(0, 0, 0, 0.10);
+      --varc-float-ink: #111513;
+      --varc-step-bg: rgba(0, 0, 0, 0.07);
+      --dial-track: rgba(0, 0, 0, 0.08);
+      --dial-tick: rgba(0, 0, 0, 0.16);
+      --shadow-card: 0 8px 24px rgba(17, 21, 19, 0.06);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      background-color: var(--gallery-bg);
+      background-image: var(--gallery-glow);
+      color: var(--text-primary);
+      transition: var(--transition-theme);
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      background: none;
+      padding: 0;
+      color: inherit;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .nowrap {
+      white-space: nowrap;
+    }
+
+    /* =========================================================================
+       2. STICKY REVIEW GALLERY CHROME
+       ========================================================================= */
+    .review-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--chrome-bg);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border-bottom: 1px solid var(--chrome-border);
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 20px;
+      transition: var(--transition-theme);
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--accent-pine-soft);
+      border: 1px solid var(--accent-pine-border);
+      display: grid;
+      place-items: center;
+      color: var(--accent-pine);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .brand-sub {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .spec-dot {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: var(--text-tertiary);
+    }
+
+    .toolbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .segmented-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 999px;
+      transition: var(--transition-theme);
+    }
+
+    .seg-btn {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: all 0.22s var(--ease-nordic);
+    }
+
+    .seg-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .seg-btn.active {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18), inset 0 0 0 1px var(--border-hairline);
+    }
+
+    .seg-btn.preset-winter.active {
+      color: var(--heat-amber);
+    }
+
+    .seg-btn.preset-cool.active {
+      color: var(--vent-sky);
+    }
+
+    .seg-btn.preset-off.active {
+      color: var(--text-primary);
+    }
+
+    /* =========================================================================
+       3. GALLERY STAGE & IPHONE 16 PRO HARDWARE FRAMES (393 × 852)
+       ========================================================================= */
+    .gallery-viewport {
+      width: 100%;
+      overflow-x: auto;
+      padding: 28px 28px 56px;
+      scrollbar-width: thin;
+    }
+
+    .gallery-track {
+      display: flex;
+      align-items: flex-start;
+      justify-content: safe center;
+      gap: 36px;
+      min-width: max-content;
+      margin: 0 auto;
+    }
+
+    .variant-column {
+      width: calc(413px * var(--gallery-scale));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: width 0.3s var(--ease-nordic);
+    }
+
+    .iphone-scaler {
+      width: 413px;
+      height: calc(872px * var(--gallery-scale));
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      transition: height 0.3s var(--ease-nordic);
+    }
+
+    .iphone-shell {
+      position: relative;
+      width: 413px;
+      height: 872px;
+      padding: 10px;
+      border-radius: 56px;
+      background: linear-gradient(145deg, #2B302E 0%, #151817 48%, #202422 100%);
+      box-shadow:
+        0 32px 68px rgba(0, 0, 0, 0.42),
+        inset 0 0 0 1.5px var(--bezel-ring),
+        inset 0 0 0 3px #0A0B0A;
+      transform: scale(var(--gallery-scale));
+      transform-origin: top center;
+      transition: transform 0.3s var(--ease-nordic);
+      flex-shrink: 0;
+    }
+
+    /* Hardware side buttons */
+    .iphone-shell::before {
+      content: "";
+      position: absolute;
+      left: -3px;
+      top: 184px;
+      width: 3px;
+      height: 48px;
+      border-radius: 3px 0 0 3px;
+      background: #333836;
+      box-shadow: 0 64px 0 #333836;
+    }
+
+    .iphone-shell::after {
+      content: "";
+      position: absolute;
+      right: -3px;
+      top: 214px;
+      width: 3px;
+      height: 76px;
+      border-radius: 0 3px 3px 0;
+      background: #333836;
+    }
+
+    .iphone-screen {
+      position: relative;
+      width: 393px;
+      height: 852px;
+      border-radius: 46px;
+      background: var(--bg-primary);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: var(--transition-theme);
+    }
+
+    /* Dynamic Island + Status Bar */
+    .ios-statusbar {
+      position: relative;
+      height: 54px;
+      padding: 14px 26px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 20;
+      flex-shrink: 0;
+      color: var(--text-primary);
+      transition: color 0.3s var(--ease-nordic);
+    }
+
+    .ios-statusbar.overlay-adaptive-text {
+      color: var(--varc-top-ink);
+    }
+
+    .ios-time {
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      width: 54px;
+    }
+
+    .dynamic-island {
+      position: absolute;
+      left: 50%;
+      top: 11px;
+      transform: translateX(-50%);
+      width: 120px;
+      height: 34px;
+      border-radius: 999px;
+      background: #000000;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 11px;
+    }
+
+    .dynamic-island::after {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #1F3242 0%, #090D12 65%);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+
+    .ios-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 68px;
+      justify-content: flex-end;
+    }
+
+    .ios-home-indicator {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 134px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--text-primary);
+      opacity: 0.24;
+      pointer-events: none;
+      z-index: 30;
+    }
+
+    /* Navigation Bar inside Phone */
+    .app-navbar {
+      height: 44px;
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      z-index: 15;
+    }
+
+    .nav-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .nav-back {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      display: grid;
+      place-items: center;
+      color: var(--text-primary);
+      transition: transform 0.18s var(--ease-nordic), background-color 0.25s;
+    }
+
+    .nav-back:active { transform: scale(0.92); }
+
+    .nav-title {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .status-pill {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      transition: all 0.28s var(--ease-nordic);
+    }
+
+    .status-pill.active {
+      background: var(--accent-pine-soft);
+      border-color: var(--accent-pine-border);
+      color: var(--accent-pine);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-tertiary);
+      transition: all 0.28s var(--ease-nordic);
+    }
+
+    .status-pill.active .status-dot {
+      background: var(--accent-pine);
+      box-shadow: 0 0 8px var(--accent-pine);
+    }
+
+    /* =========================================================================
+       4. SHARED COMPONENT PRIMITIVES
+       ========================================================================= */
+    .heat-vent-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .hv-btn {
+      height: 28px;
+      padding: 0 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: all 0.24s var(--ease-nordic);
+    }
+
+    .hv-btn.active-heat {
+      background: var(--bg-elevated);
+      color: var(--heat-amber);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16), inset 0 0 0 1px var(--heat-border);
+    }
+
+    .hv-btn.active-vent {
+      background: var(--bg-elevated);
+      color: var(--vent-sky);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16), inset 0 0 0 1px var(--vent-border);
+    }
+
+    /* 3-bar level glyph */
+    .bars-3 {
+      display: inline-flex;
+      align-items: center;
+      gap: 2.5px;
+    }
+
+    .bars-3 span {
+      display: block;
+      width: 7px;
+      height: 3px;
+      border-radius: 99px;
+      background: var(--border-strong);
+      transition: background-color 0.24s var(--ease-nordic), transform 0.24s var(--ease-nordic);
+    }
+
+    .bars-3.heat span.on { background: var(--heat-amber); }
+    .bars-3.vent span.on { background: var(--vent-sky); }
+
+    /* =========================================================================
+       5. VARIATION A — NORDIC SPATIAL CABIN (POLESTAR / ZEEKR REFINED)
+       ========================================================================= */
+    .varA-body {
+      flex: 1;
+      padding: 6px 20px 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .varA-stage {
+      position: relative;
+      background: var(--cabin-stage-bg);
+      border: 1px solid var(--border-hairline);
+      border-radius: 24px;
+      padding: 12px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 356px;
+      transition: var(--transition-theme);
+    }
+
+    /* Dedicated top pill bay above cabin SVG — ZERO clipping ever */
+    .varA-stage-top {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px 8px;
+      z-index: 4;
+      flex-shrink: 0;
+    }
+
+    .varA-stage-caption {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-tertiary);
+      white-space: nowrap;
+    }
+
+    .varA-cabin-wrap {
+      position: relative;
+      width: 100%;
+      height: 284px;
+      flex: 0 0 auto;
+      margin: auto;
+    }
+
+    .varA-cabin-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .hotspot {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      min-width: 52px;
+      height: 42px;
+      padding: 0 8px;
+      border-radius: 14px;
+      background: rgba(13, 16, 15, 0.80);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      color: #D4DAD7;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
+      transition: all 0.24s var(--ease-nordic);
+      z-index: 3;
+    }
+
+    .hotspot:active {
+      transform: translate(-50%, -50%) scale(0.94);
+    }
+
+    .hotspot.selected {
+      transform: translate(-50%, -50%) scale(1.06);
+      border-color: var(--accent-pine);
+      box-shadow: 0 0 0 2px var(--accent-pine-soft), 0 8px 20px rgba(0, 0, 0, 0.48);
+    }
+
+    .hotspot.is-heat {
+      border-color: rgba(249, 115, 22, 0.62);
+      background: rgba(24, 17, 13, 0.86);
+      color: #FDBA74;
+    }
+
+    .hotspot.is-heat.selected {
+      border-color: var(--heat-amber);
+      box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.28), 0 8px 20px rgba(249, 115, 22, 0.25);
+    }
+
+    .hotspot.is-vent {
+      border-color: rgba(56, 189, 248, 0.62);
+      background: rgba(12, 20, 25, 0.86);
+      color: #7DD3FC;
+    }
+
+    .hotspot.is-vent.selected {
+      border-color: var(--vent-sky);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28), 0 8px 20px rgba(56, 189, 248, 0.25);
+    }
+
+    .hotspot-top {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .hotspot .bars-3 span {
+      width: 6px;
+      height: 2.5px;
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    /* Anchored inline Precision Level Bar directly below cabin */
+    .varA-precision-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      border-radius: 18px;
+      padding: 12px 14px;
+      box-shadow: var(--shadow-card);
+      transition: var(--transition-theme);
+    }
+
+    .varA-precision-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .varA-zone-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+    }
+
+    .varA-zone-status {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .varA-zone-status.heat {
+      background: var(--heat-soft);
+      color: var(--heat-amber);
+    }
+
+    .varA-zone-status.vent {
+      background: var(--vent-soft);
+      color: var(--vent-sky);
+    }
+
+    .precision-segments {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+    }
+
+    .prec-btn {
+      height: 42px;
+      border-radius: 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      color: var(--text-secondary);
+      transition: all 0.22s var(--ease-nordic);
+    }
+
+    .prec-btn:active { transform: scale(0.96); }
+
+    .prec-btn.active-off {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .prec-btn.active-heat {
+      background: var(--heat-soft);
+      border-color: var(--heat-border);
+      color: var(--heat-amber);
+    }
+
+    .prec-btn.active-vent {
+      background: var(--vent-soft);
+      border-color: var(--vent-border);
+      color: var(--vent-sky);
+    }
+
+    /* Single-line Temperature Bar */
+    .varA-temp-bar {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 18px;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      transition: var(--transition-theme);
+    }
+
+    .step-circle {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      font-weight: 400;
+      color: var(--text-primary);
+      flex-shrink: 0;
+      transition: all 0.2s var(--ease-nordic);
+    }
+
+    .step-circle:active { transform: scale(0.92); }
+    .step-circle:hover { border-color: var(--border-strong); }
+
+    .varA-temp-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .varA-temp-value {
+      font-size: 27px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .varA-temp-interior {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* 3-Button Minimalist Bottom Dock */
+    .varA-dock {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      padding: 2px 4px;
+    }
+
+    .dock-side-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dock-side-circle {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      display: grid;
+      place-items: center;
+      color: var(--text-secondary);
+      transition: all 0.24s var(--ease-nordic);
+    }
+
+    .dock-side-btn:active .dock-side-circle { transform: scale(0.92); }
+
+    .dock-side-btn.active-amber .dock-side-circle {
+      background: var(--heat-soft);
+      border-color: var(--heat-border);
+      color: var(--heat-amber);
+    }
+
+    .dock-side-btn.active-pine .dock-side-circle {
+      background: var(--accent-pine-soft);
+      border-color: var(--accent-pine-border);
+      color: var(--accent-pine);
+    }
+
+    .dock-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .dock-side-btn.active-amber .dock-label { color: var(--heat-amber); font-weight: 600; }
+    .dock-side-btn.active-pine .dock-label { color: var(--accent-pine); font-weight: 600; }
+
+    .dock-power-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dock-power-circle {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: var(--bg-elevated);
+      border: 1.5px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      color: var(--text-primary);
+      transition: all 0.26s var(--ease-nordic);
+    }
+
+    .dock-power-btn:active .dock-power-circle { transform: scale(0.92); }
+
+    .dock-power-btn.on .dock-power-circle {
+      background: var(--accent-pine-soft);
+      border-color: var(--accent-pine-border);
+      color: var(--accent-pine);
+      box-shadow: 0 0 22px var(--accent-pine-soft);
+    }
+
+    .dock-power-btn.on .dock-label {
+      color: var(--accent-pine);
+      font-weight: 600;
+    }
+
+    /* =========================================================================
+       6. VARIATION B — TACTILE THERMAL DIAL & MATRIX (RIVIAN / TAYCAN)
+       ========================================================================= */
+    .varB-body {
+      flex: 1;
+      padding: 4px 20px 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .varB-dial-card {
+      position: relative;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      border-radius: 24px;
+      padding: 10px 14px 12px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: var(--transition-theme);
+    }
+
+    .varB-dial-stage {
+      position: relative;
+      width: 312px;
+      height: 192px;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .varB-dial-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+    }
+
+    .varB-dial-center {
+      position: absolute;
+      left: 50%;
+      top: 62%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      pointer-events: none;
+    }
+
+    .varB-target-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .varB-mini-step {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+      color: var(--text-primary);
+      transition: all 0.2s var(--ease-nordic);
+    }
+
+    .varB-mini-step:active { transform: scale(0.9); }
+
+    .varB-temp-readout {
+      font-size: 29px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      min-width: 82px;
+      text-align: center;
+    }
+
+    .varB-interior-tag {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .varB-dial-pills {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .varB-pill-btn {
+      height: 36px;
+      border-radius: 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      transition: all 0.24s var(--ease-nordic);
+    }
+
+    .varB-pill-btn:active { transform: scale(0.97); }
+
+    .varB-pill-btn.power-on {
+      background: var(--accent-pine-soft);
+      border-color: var(--accent-pine-border);
+      color: var(--accent-pine);
+    }
+
+    .varB-pill-btn.defrost-on {
+      background: var(--heat-soft);
+      border-color: var(--heat-border);
+      color: var(--heat-amber);
+    }
+
+    /* Zero-Tap-Discovery Comfort Matrix */
+    .varB-matrix-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .varB-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2px;
+    }
+
+    .varB-section-title {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-tertiary);
+    }
+
+    .varB-quick-all-off {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      white-space: nowrap;
+      transition: all 0.2s var(--ease-nordic);
+    }
+
+    .varB-quick-all-off:hover { color: var(--text-primary); }
+
+    .varB-matrix-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      justify-content: space-evenly;
+      transition: var(--transition-theme);
+    }
+
+    .matrix-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border-hairline);
+      transition: background-color 0.2s var(--ease-nordic);
+    }
+
+    .matrix-row:last-child {
+      border-bottom: none;
+    }
+
+    .matrix-zone {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .matrix-zone-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .matrix-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      background: var(--bg-surface);
+      display: grid;
+      place-items: center;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+      transition: all 0.22s var(--ease-nordic);
+    }
+
+    .matrix-icon.heat {
+      background: var(--heat-soft);
+      color: var(--heat-amber);
+    }
+
+    .matrix-icon.vent {
+      background: var(--vent-soft);
+      color: var(--vent-sky);
+    }
+
+    .matrix-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .matrix-sub-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .matrix-heat-only {
+      font-size: 10.5px;
+      color: var(--text-tertiary);
+      padding-left: 28px;
+      white-space: nowrap;
+    }
+
+    .matrix-mode-toggle {
+      margin-left: 28px;
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      gap: 2px;
+    }
+
+    .mm-btn {
+      height: 20px;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-tertiary);
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      white-space: nowrap;
+      transition: all 0.2s var(--ease-nordic);
+    }
+
+    .mm-btn.armed {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.10), inset 0 0 0 1px var(--border-hairline);
+    }
+
+    .mm-btn.on-heat {
+      background: var(--bg-elevated);
+      color: var(--heat-amber);
+      box-shadow: inset 0 0 0 1px var(--heat-border);
+    }
+
+    .mm-btn.on-vent {
+      background: var(--bg-elevated);
+      color: var(--vent-sky);
+      box-shadow: inset 0 0 0 1px var(--vent-border);
+    }
+
+    .matrix-seg {
+      display: grid;
+      grid-template-columns: repeat(4, 38px);
+      gap: 4px;
+      background: var(--bg-surface);
+      padding: 3px;
+      border-radius: 11px;
+      border: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .mseg-btn {
+      height: 32px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-tertiary);
+      display: grid;
+      place-items: center;
+      transition: all 0.2s var(--ease-nordic);
+    }
+
+    .mseg-btn:hover { color: var(--text-primary); }
+    .mseg-btn:active { transform: scale(0.92); }
+
+    .mseg-btn.active-off {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+    }
+
+    .mseg-btn.active-heat {
+      background: var(--heat-soft);
+      color: var(--heat-amber);
+      box-shadow: inset 0 0 0 1px var(--heat-border);
+    }
+
+    .mseg-btn.active-vent {
+      background: var(--vent-soft);
+      color: var(--vent-sky);
+      box-shadow: inset 0 0 0 1px var(--vent-border);
+    }
+
+    /* =========================================================================
+       7. VARIATION C — COCKPIT PHOTO & INTERACTIVE SHEET (APPLE HIG)
+       ========================================================================= */
+    .varC-hero {
+      position: relative;
+      height: 326px;
+      margin-top: -54px; /* full bleed behind status bar */
+      padding-top: 54px;
+      background: var(--sky-backdrop);
+      overflow: hidden;
+      flex-shrink: 0;
+      transition: background 0.4s var(--ease-nordic);
+    }
+
+    .varC-thermal-wash {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.45s var(--ease-nordic);
+      z-index: 1;
+    }
+
+    .varC-thermal-wash.heat {
+      opacity: 1;
+      background: radial-gradient(ellipse 85% 65% at 52% 28%, rgba(249, 115, 22, 0.26) 0%, transparent 72%);
+    }
+
+    .varC-thermal-wash.vent {
+      opacity: 1;
+      background: radial-gradient(ellipse 85% 65% at 52% 28%, rgba(56, 189, 248, 0.24) 0%, transparent 72%);
+    }
+
+    /* Subtle windshield defrost glow visible through transparent PNG windows */
+    .varC-defrost-shimmer {
+      position: absolute;
+      inset: 0 0 34% 0;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 2;
+      background:
+        radial-gradient(ellipse 64% 44% at 54% 38%, rgba(251, 146, 60, 0.42), transparent 70%),
+        repeating-linear-gradient(
+          -12deg,
+          rgba(253, 186, 116, 0.09) 0px,
+          rgba(253, 186, 116, 0.09) 2px,
+          transparent 2px,
+          transparent 13px
+        );
+      transition: opacity 0.45s var(--ease-nordic);
+    }
+
+    .varC-defrost-shimmer.on {
+      opacity: 1;
+    }
+
+    .varC-photo {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 36% 52%;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .varC-scrim {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      background: var(--varc-scrim);
+      transition: var(--transition-theme);
+    }
+
+    .varC-nav-float {
+      position: relative;
+      z-index: 6;
+      height: 44px;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .varC-nav-pill {
+      height: 34px;
+      padding: 0 12px 0 4px;
+      border-radius: 999px;
+      background: var(--varc-float-pill-bg);
+      border: 1px solid var(--varc-float-pill-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: var(--transition-theme);
+    }
+
+    .varC-nav-pill .nav-back {
+      width: 26px;
+      height: 26px;
+      background: var(--varc-step-bg);
+      border: none;
+      color: var(--varc-float-ink);
+    }
+
+    .varC-nav-pill .nav-title {
+      font-size: 16px;
+      color: var(--varc-float-ink);
+    }
+
+    .varC-hero-bottom {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 28px;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .varC-interior-badge {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--varc-float-pill-bg);
+      border: 1px solid var(--varc-float-pill-border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      color: var(--varc-float-ink);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      transition: var(--transition-theme);
+    }
+
+    .varC-temp-pill {
+      height: 40px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--varc-float-pill-bg);
+      border: 1px solid var(--varc-float-pill-border);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--varc-float-ink);
+      flex-shrink: 0;
+      transition: var(--transition-theme);
+    }
+
+    .varC-step-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--varc-step-bg);
+      color: var(--varc-float-ink);
+      font-size: 16px;
+      display: grid;
+      place-items: center;
+      transition: background-color 0.2s, transform 0.18s var(--ease-nordic);
+    }
+
+    .varC-step-btn:active { transform: scale(0.9); }
+    .varC-step-btn:hover { opacity: 0.85; }
+
+    .varC-temp-num {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      min-width: 58px;
+      text-align: center;
+    }
+
+    /* Rising Frosted iOS Sheet */
+    .varC-sheet {
+      position: relative;
+      z-index: 8;
+      margin-top: -18px;
+      flex: 1;
+      background: var(--sheet-bg);
+      backdrop-filter: blur(26px);
+      -webkit-backdrop-filter: blur(26px);
+      border-top: 1px solid var(--border-strong);
+      border-radius: 26px 26px 0 0;
+      padding: 8px 16px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      transition: var(--transition-theme);
+    }
+
+    .sheet-grabber {
+      width: 36px;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--border-strong);
+      margin: 0 auto 2px;
+      flex-shrink: 0;
+    }
+
+    .varC-sheet-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .defrost-chip {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: all 0.24s var(--ease-nordic);
+    }
+
+    .defrost-chip:active { transform: scale(0.95); }
+
+    .defrost-chip.on {
+      background: var(--heat-soft);
+      border-color: var(--heat-border);
+      color: var(--heat-amber);
+    }
+
+    /* Steering Wheel Compact Top Bar */
+    .varC-wheel-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      border-radius: 16px;
+      padding: 8px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: var(--shadow-card);
+      transition: all 0.24s var(--ease-nordic);
+    }
+
+    .varC-wheel-card.focused {
+      border-color: var(--accent-pine-border);
+    }
+
+    .varC-wheel-card.focused.heat-glow {
+      border-color: var(--heat-border);
+    }
+
+    .varC-card-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .varC-seat-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-tertiary);
+      white-space: nowrap;
+    }
+
+    .varC-seat-badge.heat { color: var(--heat-amber); }
+    .varC-seat-badge.vent { color: var(--vent-sky); }
+
+    .mini-level-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      background: var(--bg-surface);
+      padding: 3px;
+      border-radius: 10px;
+      border: 1px solid var(--border-hairline);
+    }
+
+    .varC-wheel-card .mini-level-bar {
+      width: 158px;
+      flex-shrink: 0;
+    }
+
+    .mini-lvl-btn {
+      height: 28px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-tertiary);
+      display: grid;
+      place-items: center;
+      transition: all 0.2s var(--ease-nordic);
+    }
+
+    .mini-lvl-btn:active { transform: scale(0.92); }
+    .mini-lvl-btn.active-off { background: var(--bg-elevated); color: var(--text-primary); }
+    .mini-lvl-btn.active-heat { background: var(--heat-soft); color: var(--heat-amber); box-shadow: inset 0 0 0 1px var(--heat-border); }
+    .mini-lvl-btn.active-vent { background: var(--vent-soft); color: var(--vent-sky); box-shadow: inset 0 0 0 1px var(--vent-border); }
+
+    /* 2x2 Spatial Seat Grid */
+    .varC-seat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+      align-content: space-between;
+    }
+
+    .seat-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      border-radius: 18px;
+      padding: 10px 10px 9px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 9px;
+      min-height: 108px;
+      box-shadow: var(--shadow-card);
+      transition: all 0.24s var(--ease-nordic);
+      cursor: pointer;
+    }
+
+    .seat-card-meter {
+      display: flex;
+      gap: 4px;
+      padding: 0 1px;
+    }
+
+    .seat-card-meter span {
+      flex: 1;
+      height: 3px;
+      border-radius: 99px;
+      background: var(--bg-surface);
+      transition: background-color 0.24s var(--ease-nordic);
+    }
+
+    .seat-card-meter.heat span.on { background: var(--heat-amber); }
+    .seat-card-meter.vent span.on { background: var(--vent-sky); }
+
+    .seat-card.focused {
+      border-color: var(--accent-pine-border);
+      transform: translateY(-1px);
+    }
+
+    .seat-card.is-heat {
+      border-color: var(--heat-border);
+    }
+
+    .seat-card.is-vent {
+      border-color: var(--vent-border);
+    }
+
+    .seat-card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .seat-card-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .seat-card-sub {
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+
+    .seat-card-sub.heat { color: var(--heat-amber); font-weight: 600; }
+    .seat-card-sub.vent { color: var(--vent-sky); font-weight: 600; }
+
+    .seat-card-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: var(--bg-surface);
+      display: grid;
+      place-items: center;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+
+    .seat-card.is-heat .seat-card-icon {
+      background: var(--heat-soft);
+      color: var(--heat-amber);
+    }
+
+    .seat-card.is-vent .seat-card-icon {
+      background: var(--vent-soft);
+      color: var(--vent-sky);
+    }
+
+    /* Master Floating Bottom CTA */
+    .varC-cta {
+      height: 50px;
+      border-radius: 999px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 0 18px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      transition: all 0.28s var(--ease-nordic);
+      flex-shrink: 0;
+    }
+
+    .varC-cta:active { transform: scale(0.98); }
+
+    .varC-cta.active {
+      background: var(--accent-pine);
+      border-color: transparent;
+      color: #07120D;
+      box-shadow: 0 10px 24px var(--accent-pine-soft);
+    }
+
+    [data-theme="light"] .varC-cta.active {
+      color: #FFFFFF;
+    }
+
+    /* =========================================================================
+       8. ARCHITECTURAL RATIONALE CARDS BELOW EACH IPHONE
+       ========================================================================= */
+    .rationale-card {
+      width: 100%;
+      margin-top: 18px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hairline);
+      border-radius: 20px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow-card);
+      transition: var(--transition-theme);
+    }
+
+    .rationale-badge-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .rationale-tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent-pine);
+    }
+
+    .rationale-lineage {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-tertiary);
+    }
+
+    .rationale-title {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+      margin: 0 0 12px;
+    }
+
+    .rationale-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .rationale-list li {
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--text-secondary);
+      padding-left: 12px;
+      position: relative;
+    }
+
+    .rationale-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 7px;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--accent-pine);
+    }
+
+    .rationale-list strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .rationale-list code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =======================================================================
+       STICKY REVIEW GALLERY HEADER
+       ======================================================================= -->
+  <header class="review-header">
+    <div class="brand-group">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">2026 Zeekr 7X Privilege AWD · Climate UX Lab</div>
+        <div class="brand-sub">
+          <span>393 × 852 iPhone 16 Pro</span>
+          <span class="spec-dot"></span>
+          <span>EU Cloud Spec: ZAF AC · ZAF DF · 16–28°C · 5 Zones (Off / 1 / 2 / 3)</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar-controls">
+      <!-- Theme Switcher -->
+      <div class="segmented-group" role="group" aria-label="Theme Mode">
+        <button class="seg-btn active" id="themeNightBtn" onclick="setTheme('dark')">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          Nordic Night
+        </button>
+        <button class="seg-btn" id="themeFrostBtn" onclick="setTheme('light')">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          Nordic Frost
+        </button>
+      </div>
+
+      <!-- Quick Demo Presets -->
+      <div class="segmented-group" role="group" aria-label="Vehicle Presets">
+        <button class="seg-btn preset-off" id="presetOffBtn" onclick="applyPreset('off')">All Off</button>
+        <button class="seg-btn preset-winter active" id="presetWinterBtn" onclick="applyPreset('winter')">Swedish Winter (-0.1°C, Heat)</button>
+        <button class="seg-btn preset-cool" id="presetCoolBtn" onclick="applyPreset('cool')">Summer Cool (Vent)</button>
+      </div>
+
+      <!-- Gallery Scale -->
+      <div class="segmented-group" role="group" aria-label="Viewport Scale">
+        <button class="seg-btn active" id="scale100Btn" onclick="setScale(1)">1:1</button>
+        <button class="seg-btn" id="scaleFitBtn" onclick="setScale(0.84)">Fit 3</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =======================================================================
+       SIDE-BY-SIDE 393 × 852 IPHONE 16 PRO GALLERY
+       ======================================================================= -->
+  <main class="gallery-viewport">
+    <div class="gallery-track">
+
+      <!-- ===================================================================
+           VARIATION A — NORDIC SPATIAL CABIN (POLESTAR / ZEEKR REFINED)
+           =================================================================== -->
+      <section class="variant-column" aria-label="Variation A: Nordic Spatial Cabin">
+        <div class="iphone-scaler">
+          <div class="iphone-shell">
+            <div class="iphone-screen" id="screenA">
+              <!-- Status Bar -->
+              <div class="ios-statusbar">
+                <span class="ios-time">9:41</span>
+                <div class="dynamic-island"></div>
+                <div class="ios-icons">
+                  <svg width="15" height="10" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+                  <svg width="14" height="10" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zm-3.6-2a5.2 5.2 0 0 1 7.2 0l1.1-1.1a6.8 6.8 0 0 0-9.4 0L4.4 7.6zm-2.5-2.5a8.8 8.8 0 0 1 12.2 0l1.1-1.1a10.4 10.4 0 0 0-14.4 0l1.1 1.1z"/></svg>
+                  <svg width="22" height="11" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="currentColor" stroke-opacity="0.4"/><rect x="2" y="2" width="16" height="8" rx="1.6" fill="currentColor"/><path d="M23 4v4a1.5 1.5 0 0 0 0-4z" fill="currentColor" fill-opacity="0.45"/></svg>
+                </div>
+              </div>
+
+              <!-- App Navigation Bar -->
+              <div class="app-navbar">
+                <div class="nav-left">
+                  <button class="nav-back" aria-label="Back">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                  </button>
+                  <span class="nav-title">Climate</span>
+                </div>
+                <div class="status-pill" id="a-status-pill">
+                  <span class="status-dot"></span>
+                  <span id="a-status-text">Active · 21.5°C</span>
+                </div>
+              </div>
+
+              <!-- Content -->
+              <div class="varA-body">
+                <!-- 1. Spatial Cabin Stage -->
+                <div class="varA-stage">
+                  <!-- Dedicated unclipped top switcher row -->
+                  <div class="varA-stage-top">
+                    <span class="varA-stage-caption">Nappa Cabin</span>
+                    <div class="heat-vent-pill" role="tablist" aria-label="Variation A Comfort Mode">
+                      <button class="hv-btn active-heat" id="a-mode-heat" onclick="varA_setMode('heat')">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2s5 4.6 5 9.5a5 5 0 1 1-10 0c0-2 .9-3.9 2.3-5.6 0 1.8 1.2 2.9 1.2 2.9s-.5-3.4 1.5-6.8z"/></svg>
+                        Heat
+                      </button>
+                      <button class="hv-btn" id="a-mode-vent" onclick="varA_setMode('vent')">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15.5a2.5 2.5 0 1 1-2.5 2.5M5 16h8a2 2 0 1 1-2 2"/></svg>
+                        Vent
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Sculpted Charcoal Black Nappa Leather Top-Down Cabin SVG -->
+                  <div class="varA-cabin-wrap">
+                    <svg class="varA-cabin-svg" viewBox="0 0 340 286" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+                      <defs>
+                        <!-- Perforated Nappa micro-dot texture -->
+                        <pattern id="nappaDots" width="6" height="6" patternUnits="userSpaceOnUse">
+                          <circle cx="3" cy="3" r="0.65" fill="rgba(255,255,255,0.06)"/>
+                        </pattern>
+                        <linearGradient id="cabinOuterGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+                          <stop offset="0%" stop-color="#1E2321"/>
+                          <stop offset="50%" stop-color="#141816"/>
+                          <stop offset="100%" stop-color="#101312"/>
+                        </linearGradient>
+                        <linearGradient id="seatShellGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+                          <stop offset="0%" stop-color="#282E2C"/>
+                          <stop offset="100%" stop-color="#151918"/>
+                        </linearGradient>
+                        <linearGradient id="cushionGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+                          <stop offset="0%" stop-color="#1D2220"/>
+                          <stop offset="100%" stop-color="#141817"/>
+                        </linearGradient>
+                        <radialGradient id="glowHeat" cx="50%" cy="50%" r="54%">
+                          <stop offset="0%" stop-color="#F97316" stop-opacity="0.72"/>
+                          <stop offset="55%" stop-color="#F97316" stop-opacity="0.26"/>
+                          <stop offset="100%" stop-color="#F97316" stop-opacity="0"/>
+                        </radialGradient>
+                        <radialGradient id="glowVent" cx="50%" cy="50%" r="54%">
+                          <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.70"/>
+                          <stop offset="55%" stop-color="#38BDF8" stop-opacity="0.24"/>
+                          <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+                        </radialGradient>
+                      </defs>
+
+                      <!-- Sculpted Cabin Silhouette -->
+                      <path d="M46 28 C46 10, 88 4, 170 4 C252 4, 294 10, 294 28 L306 108 C310 158, 308 214, 294 260 C288 274, 260 281, 170 281 C80 281, 52 274, 46 260 C32 214, 30 158, 34 108 Z"
+                            fill="url(#cabinOuterGrad)" stroke="rgba(255,255,255,0.11)" stroke-width="1.3"/>
+                      <!-- Dark Carpet Tub -->
+                      <path d="M58 36 C58 22, 96 16, 170 16 C244 16, 282 22, 282 36 L292 110 C295 156, 293 206, 281 249 C276 262, 250 268, 170 268 C90 268, 64 262, 59 249 C47 206, 45 156, 48 110 Z"
+                            fill="#0D100F" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+
+                      <!-- Door Bolsters & Gold Trim Hint -->
+                      <rect x="38" y="64" width="6" height="156" rx="3" fill="#232927"/>
+                      <rect x="296" y="64" width="6" height="156" rx="3" fill="#232927"/>
+
+                      <!-- Sculpted Dashboard Cowl -->
+                      <path d="M62 34 C66 20, 102 17, 170 17 C238 17, 274 20, 278 34 L274 52 C240 46, 198 45, 170 45 C142 45, 100 46, 66 52 Z"
+                            fill="#1C211F" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+                      <!-- Subtle Gold Privilege Stitch on Dash -->
+                      <path d="M74 32 C110 24, 230 24, 266 32" fill="none" stroke="rgba(202,169,108,0.28)" stroke-width="0.9" stroke-dasharray="2.5 2"/>
+                      <!-- Floating Zeekr Center Screen Bezel -->
+                      <rect x="142" y="42" width="56" height="7" rx="3.5" fill="#2D3532" stroke="rgba(255,255,255,0.16)" stroke-width="0.8"/>
+
+                      <!-- Center Console Spine & Stitched Armrest -->
+                      <rect x="150" y="54" width="40" height="106" rx="14" fill="#1A1F1D" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+                      <rect x="155" y="62" width="30" height="24" rx="6" fill="#131715"/>
+                      <rect x="155" y="96" width="30" height="54" rx="9" fill="#222825" stroke="rgba(202,169,108,0.20)" stroke-width="0.8"/>
+
+                      <!-- Flat-Bottom Steering Wheel (Top-Left) -->
+                      <g id="svgA-wheel-group">
+                        <rect id="svgA-wheel-glow" x="62" y="39" width="76" height="32" rx="15" fill="none" stroke="#F97316" stroke-width="11" stroke-opacity="0"/>
+                        <path d="M72 52 C72 42, 82 39, 100 39 C118 39, 128 42, 128 52 L127 60 C127 66, 118 68, 100 68 C82 68, 73 66, 73 60 Z"
+                              fill="none" stroke="#2D3432" stroke-width="7.5" stroke-linejoin="round"/>
+                        <path id="svgA-wheel-rim" d="M72 52 C72 42, 82 39, 100 39 C118 39, 128 42, 128 52 L127 60 C127 66, 118 68, 100 68 C82 68, 73 66, 73 60 Z"
+                              fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1.2"/>
+                        <rect x="87" y="48" width="26" height="12" rx="5" fill="#1A1E1D" stroke="rgba(255,255,255,0.12)" stroke-width="0.9"/>
+                      </g>
+
+                      <!-- DRIVER SEAT (Front Left) -->
+                      <g id="svgA-driver-seat">
+                        <!-- Sculpted Bolster Shell -->
+                        <path d="M62 84 C62 72, 74 68, 100 68 C126 68, 138 72, 138 84 L136 146 C135 158, 126 164, 100 164 C74 164, 65 158, 64 146 Z"
+                              fill="url(#seatShellGrad)" stroke="rgba(255,255,255,0.12)" stroke-width="1.1"/>
+                        <!-- Inner Nappa Cushion -->
+                        <rect x="72" y="77" width="56" height="62" rx="11" fill="url(#cushionGrad)" stroke="rgba(255,255,255,0.08)" stroke-width="0.9"/>
+                        <rect x="72" y="77" width="56" height="62" rx="11" fill="url(#nappaDots)"/>
+                        <!-- Quilt Seams -->
+                        <line x1="77" y1="98" x2="123" y2="98" stroke="rgba(202,169,108,0.16)" stroke-width="0.8"/>
+                        <line x1="77" y1="119" x2="123" y2="119" stroke="rgba(202,169,108,0.16)" stroke-width="0.8"/>
+                        <!-- Live Thermal Cushion Glow -->
+                        <rect id="svgA-driver-glow" x="72" y="77" width="56" height="62" rx="11" fill="url(#glowHeat)" opacity="0"/>
+                        <!-- Headrest -->
+                        <rect x="81" y="143" width="38" height="17" rx="7.5" fill="#252B29" stroke="rgba(255,255,255,0.14)" stroke-width="0.9"/>
+                      </g>
+
+                      <!-- PASSENGER SEAT (Front Right) -->
+                      <g id="svgA-passenger-seat">
+                        <path d="M202 84 C202 72, 214 68, 240 68 C266 68, 278 72, 278 84 L276 146 C275 158, 266 164, 240 164 C214 164, 205 158, 204 146 Z"
+                              fill="url(#seatShellGrad)" stroke="rgba(255,255,255,0.12)" stroke-width="1.1"/>
+                        <rect x="212" y="77" width="56" height="62" rx="11" fill="url(#cushionGrad)" stroke="rgba(255,255,255,0.08)" stroke-width="0.9"/>
+                        <rect x="212" y="77" width="56" height="62" rx="11" fill="url(#nappaDots)"/>
+                        <line x1="217" y1="98" x2="263" y2="98" stroke="rgba(202,169,108,0.16)" stroke-width="0.8"/>
+                        <line x1="217" y1="119" x2="263" y2="119" stroke="rgba(202,169,108,0.16)" stroke-width="0.8"/>
+                        <rect id="svgA-passenger-glow" x="212" y="77" width="56" height="62" rx="11" fill="url(#glowHeat)" opacity="0"/>
+                        <rect x="221" y="143" width="38" height="17" rx="7.5" fill="#252B29" stroke="rgba(255,255,255,0.14)" stroke-width="0.9"/>
+                      </g>
+
+                      <!-- REAR 3-SEAT SCULPTED NAPPA BENCH -->
+                      <g id="svgA-rear-bench">
+                        <path d="M60 192 C60 180, 74 176, 170 176 C266 176, 280 180, 280 192 L274 246 C270 258, 248 263, 170 263 C92 263, 70 258, 66 246 Z"
+                              fill="url(#seatShellGrad)" stroke="rgba(255,255,255,0.12)" stroke-width="1.1"/>
+                        <!-- Rear Left Cushion -->
+                        <rect x="69" y="185" width="70" height="53" rx="11" fill="url(#cushionGrad)" stroke="rgba(255,255,255,0.08)" stroke-width="0.9"/>
+                        <rect x="69" y="185" width="70" height="53" rx="11" fill="url(#nappaDots)"/>
+                        <rect id="svgA-rl-glow" x="69" y="185" width="70" height="53" rx="11" fill="url(#glowHeat)" opacity="0"/>
+                        <!-- Center Cushion (non-heated) -->
+                        <rect x="145" y="188" width="50" height="48" rx="9" fill="#151918" stroke="rgba(255,255,255,0.06)" stroke-width="0.8"/>
+                        <!-- Rear Right Cushion -->
+                        <rect x="201" y="185" width="70" height="53" rx="11" fill="url(#cushionGrad)" stroke="rgba(255,255,255,0.08)" stroke-width="0.9"/>
+                        <rect x="201" y="185" width="70" height="53" rx="11" fill="url(#nappaDots)"/>
+                        <rect id="svgA-rr-glow" x="201" y="185" width="70" height="53" rx="11" fill="url(#glowHeat)" opacity="0"/>
+                        <!-- 3 Rear Headrests -->
+                        <rect x="85" y="241" width="38" height="15" rx="7" fill="#252B29" stroke="rgba(255,255,255,0.14)" stroke-width="0.9"/>
+                        <rect x="153" y="242" width="34" height="13" rx="6" fill="#212624" stroke="rgba(255,255,255,0.11)" stroke-width="0.9"/>
+                        <rect x="217" y="241" width="38" height="15" rx="7" fill="#252B29" stroke="rgba(255,255,255,0.14)" stroke-width="0.9"/>
+                      </g>
+                    </svg>
+
+                    <!-- Interactive Hotspots (each shows exact status & 3-bar level!) -->
+                    <button class="hotspot" id="hs-steering" style="left: 29.4%; top: 18.7%; height: 36px;" onclick="varA_selectZone('steering')" aria-label="Steering Wheel"></button>
+                    <button class="hotspot" id="hs-driver" style="left: 29.4%; top: 38.0%;" onclick="varA_selectZone('driver')" aria-label="Driver Seat"></button>
+                    <button class="hotspot" id="hs-passenger" style="left: 70.6%; top: 38.0%;" onclick="varA_selectZone('passenger')" aria-label="Passenger Seat"></button>
+                    <button class="hotspot" id="hs-rearLeft" style="left: 30.6%; top: 74.0%;" onclick="varA_selectZone('rearLeft')" aria-label="Rear Left Seat"></button>
+                    <button class="hotspot" id="hs-rearRight" style="left: 69.4%; top: 74.0%;" onclick="varA_selectZone('rearRight')" aria-label="Rear Right Seat"></button>
+                  </div>
+                </div>
+
+                <!-- 2. Anchored Inline Precision Level Bar -->
+                <div class="varA-precision-card">
+                  <div class="varA-precision-head">
+                    <div class="varA-zone-name" id="a-zone-title">Driver Seat</div>
+                    <span class="varA-zone-status" id="a-zone-badge">Heating · L3</span>
+                  </div>
+                  <div class="precision-segments" id="a-prec-segments"></div>
+                </div>
+
+                <!-- 3. Single-Line Cabin Target Temp Bar -->
+                <div class="varA-temp-bar">
+                  <button class="step-circle" onclick="varA_stepTemp(-0.5)" aria-label="Decrease temperature">−</button>
+                  <div class="varA-temp-center">
+                    <div class="varA-temp-value tabular" id="a-temp-target">21.5°C</div>
+                    <div class="varA-temp-interior tabular" id="a-temp-interior">Interior -0.1°C</div>
+                  </div>
+                  <button class="step-circle" onclick="varA_stepTemp(0.5)" aria-label="Increase temperature">+</button>
+                </div>
+
+                <!-- 4. Minimalist 3-Button Bottom Dock -->
+                <div class="varA-dock">
+                  <button class="dock-side-btn" id="a-defrost-btn" onclick="varA_toggleDefrost()">
+                    <span class="dock-side-circle">
+                      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17h16l-2.5-9.5a2 2 0 0 0-1.9-1.5H8.4a2 2 0 0 0-1.9 1.5L4 17z"/><path d="M9 13c0-1.5 1-2.5 0-4M12 13c0-1.5 1-2.5 0-4M15 13c0-1.5 1-2.5 0-4"/></svg>
+                    </span>
+                    <span class="dock-label" id="a-defrost-label">Defrost</span>
+                  </button>
+
+                  <button class="dock-power-btn" id="a-power-btn" onclick="varA_toggleClimate()">
+                    <span class="dock-power-circle">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 3v9"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/></svg>
+                    </span>
+                    <span class="dock-label" id="a-power-label">Climate On</span>
+                  </button>
+
+                  <button class="dock-side-btn" id="a-macro-btn" onclick="varA_toggleAllMacro()">
+                    <span class="dock-side-circle">
+                      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.4L12 15l-1.9-4.6L5.5 9l4.6-1.4L12 3z"/><path d="M5 18h14"/></svg>
+                    </span>
+                    <span class="dock-label" id="a-macro-label">All Off</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="ios-home-indicator"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Architectural Rationale A -->
+        <article class="rationale-card">
+          <div class="rationale-badge-row">
+            <span class="rationale-tag">Variation A</span>
+            <span class="rationale-lineage">Polestar / Zeekr Refined</span>
+          </div>
+          <h2 class="rationale-title">Nordic Spatial Cabin</h2>
+          <ul class="rationale-list">
+            <li><strong>Best for:</strong> Spatial intuition and serene studio atmosphere where seat positions feel immediate without visual clutter.</li>
+            <li><strong>Precision UX:</strong> Hotspots show live 3-bar status directly on the leather seats; tapping any zone reveals an anchored <code>Off | 1 | 2 | 3</code> selector with zero redundant middle chip strip.</li>
+            <li><strong>Visual density:</strong> Calmest negative space and dedicated unclipped top <code>Heat | Vent</code> bay; takes 2 taps to adjust an unselected seat.</li>
+          </ul>
+        </article>
+      </section>
+
+      <!-- ===================================================================
+           VARIATION B — TACTILE THERMAL DIAL & MATRIX (RIVIAN / TAYCAN)
+           =================================================================== -->
+      <section class="variant-column" aria-label="Variation B: Tactile Thermal Dial & Matrix">
+        <div class="iphone-scaler">
+          <div class="iphone-shell">
+            <div class="iphone-screen" id="screenB">
+              <div class="ios-statusbar">
+                <span class="ios-time">9:41</span>
+                <div class="dynamic-island"></div>
+                <div class="ios-icons">
+                  <svg width="15" height="10" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+                  <svg width="14" height="10" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zm-3.6-2a5.2 5.2 0 0 1 7.2 0l1.1-1.1a6.8 6.8 0 0 0-9.4 0L4.4 7.6zm-2.5-2.5a8.8 8.8 0 0 1 12.2 0l1.1-1.1a10.4 10.4 0 0 0-14.4 0l1.1 1.1z"/></svg>
+                  <svg width="22" height="11" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="currentColor" stroke-opacity="0.4"/><rect x="2" y="2" width="16" height="8" rx="1.6" fill="currentColor"/><path d="M23 4v4a1.5 1.5 0 0 0 0-4z" fill="currentColor" fill-opacity="0.45"/></svg>
+                </div>
+              </div>
+
+              <div class="app-navbar">
+                <div class="nav-left">
+                  <button class="nav-back" aria-label="Back">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                  </button>
+                  <span class="nav-title">Climate</span>
+                </div>
+                <div class="status-pill" id="b-status-pill">
+                  <span class="status-dot"></span>
+                  <span id="b-status-text">Active · 21.5°C</span>
+                </div>
+              </div>
+
+              <div class="varB-body">
+                <!-- 1. Hero Thermal Arc Dial -->
+                <div class="varB-dial-card">
+                  <div class="varB-dial-stage" id="b-dial-stage">
+                    <svg class="varB-dial-svg" viewBox="0 0 312 190">
+                      <defs>
+                        <linearGradient id="bArcWarm" gradientUnits="userSpaceOnUse" x1="56" y1="122" x2="256" y2="122">
+                          <stop offset="0%" stop-color="var(--vent-sky)"/>
+                          <stop offset="48%" stop-color="var(--accent-pine)"/>
+                          <stop offset="100%" stop-color="var(--heat-amber)"/>
+                        </linearGradient>
+                      </defs>
+                      <!-- Fine 0.5°C precision radial tick marks -->
+                      <g id="b-dial-ticks"></g>
+                      <!-- Background Track Arc -->
+                      <path id="b-arc-bg" fill="none" stroke="var(--dial-track)" stroke-width="10" stroke-linecap="round"/>
+                      <!-- Active Thermal Arc -->
+                      <path id="b-arc-fill" fill="none" stroke="url(#bArcWarm)" stroke-width="10" stroke-linecap="round"/>
+                      <!-- Draggable Knob -->
+                      <circle id="b-dial-knob-halo" r="14" fill="var(--accent-pine)" fill-opacity="0.18"/>
+                      <circle id="b-dial-knob" r="8" fill="#FFFFFF" stroke="var(--accent-pine)" stroke-width="3" style="cursor: grab;"/>
+                    </svg>
+
+                    <div class="varB-dial-center">
+                      <div class="varB-target-row">
+                        <button class="varB-mini-step" onclick="varB_stepTemp(-0.5)" aria-label="Decrease temperature">−</button>
+                        <div class="varB-temp-readout tabular" id="b-temp-target">21.5°C</div>
+                        <button class="varB-mini-step" onclick="varB_stepTemp(0.5)" aria-label="Increase temperature">+</button>
+                      </div>
+                      <div class="varB-interior-tag tabular" id="b-temp-interior">Interior -0.1°C</div>
+                    </div>
+                  </div>
+
+                  <!-- Integrated Master Power & Front Defrost Pills -->
+                  <div class="varB-dial-pills">
+                    <button class="varB-pill-btn" id="b-power-btn" onclick="varB_toggleClimate()">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v9"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/></svg>
+                      <span id="b-power-text">Climate On</span>
+                    </button>
+                    <button class="varB-pill-btn" id="b-defrost-btn" onclick="varB_toggleDefrost()">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17h16l-2.5-9.5a2 2 0 0 0-1.9-1.5H8.4a2 2 0 0 0-1.9 1.5L4 17z"/><path d="M9 13c0-1.5 1-2.5 0-4M12 13c0-1.5 1-2.5 0-4M15 13c0-1.5 1-2.5 0-4"/></svg>
+                      <span id="b-defrost-text">Defrost On</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- 2. Zero-Tap-Discovery 5-Zone Comfort Matrix -->
+                <div class="varB-matrix-wrap">
+                  <div class="varB-section-head">
+                    <span class="varB-section-title">5 Comfort Zones · 1-Tap Direct</span>
+                    <button class="varB-quick-all-off" id="b-clear-btn" onclick="varB_clearZones()">Clear Zones</button>
+                  </div>
+                  <div class="varB-matrix-card" id="b-matrix-rows"></div>
+                </div>
+              </div>
+
+              <div class="ios-home-indicator"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Architectural Rationale B -->
+        <article class="rationale-card">
+          <div class="rationale-badge-row">
+            <span class="rationale-tag">Variation B</span>
+            <span class="rationale-lineage">Rivian / Porsche Taycan Precision</span>
+          </div>
+          <h2 class="rationale-title">Tactile Thermal Dial &amp; Matrix</h2>
+          <ul class="rationale-list">
+            <li><strong>Best for:</strong> Zero-discovery speed — every single zone's level and front <code>Heat / Vent</code> toggle is readable in 0.5s and editable in 1 tap.</li>
+            <li><strong>Precision UX:</strong> Draggable 240° thermal arc dial with <code>0.5°C</code> ticks and integrated Climate Power + Defrost pills eliminates wasted header height.</li>
+            <li><strong>Visual density:</strong> Unified hairline-divided instrument table avoids stacked grey blocks, trading cabin imagery for maximum direct control.</li>
+          </ul>
+        </article>
+      </section>
+
+      <!-- ===================================================================
+           VARIATION C — COCKPIT PHOTO & INTERACTIVE SHEET (APPLE HIG)
+           =================================================================== -->
+      <section class="variant-column" aria-label="Variation C: Cockpit Photo & Interactive Sheet">
+        <div class="iphone-scaler">
+          <div class="iphone-shell">
+            <div class="iphone-screen" id="screenC">
+              <!-- Status Bar over Hero Photo -->
+              <div class="ios-statusbar overlay-adaptive-text">
+                <span class="ios-time">9:41</span>
+                <div class="dynamic-island"></div>
+                <div class="ios-icons">
+                  <svg width="15" height="10" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="5" y="5" width="3" height="7" rx="1"/><rect x="10" y="2.5" width="3" height="9.5" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+                  <svg width="14" height="10" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8zm-3.6-2a5.2 5.2 0 0 1 7.2 0l1.1-1.1a6.8 6.8 0 0 0-9.4 0L4.4 7.6zm-2.5-2.5a8.8 8.8 0 0 1 12.2 0l1.1-1.1a10.4 10.4 0 0 0-14.4 0l1.1 1.1z"/></svg>
+                  <svg width="22" height="11" viewBox="0 0 25 12" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3" stroke="currentColor" stroke-opacity="0.45"/><rect x="2" y="2" width="16" height="8" rx="1.6" fill="currentColor"/><path d="M23 4v4a1.5 1.5 0 0 0 0-4z" fill="currentColor" fill-opacity="0.45"/></svg>
+                </div>
+              </div>
+
+              <!-- 1. Charcoal Black Nappa Cockpit Photo Stage -->
+              <div class="varC-hero">
+                <div class="varC-thermal-wash" id="c-thermal-wash"></div>
+                <div class="varC-defrost-shimmer" id="c-defrost-shimmer"></div>
+                <img
+                  class="varC-photo"
+                  src="assets/azure_panda_emall67cad1e8e4b0d34f55f425e4.png"
+                  onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='../Zeekr7X/Resources/Assets.xcassets/zeekr7x-interior-cockpit.imageset/zeekr7x-interior-cockpit.png';}"
+                  alt="2026 Zeekr 7X Privilege Charcoal Black Nappa Leather Cockpit"
+                />
+                <div class="varC-scrim"></div>
+
+                <!-- Floating Header Over Cockpit -->
+                <div class="varC-nav-float">
+                  <div class="varC-nav-pill">
+                    <button class="nav-back" aria-label="Back">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                    </button>
+                    <span class="nav-title">Climate</span>
+                  </div>
+                  <div class="status-pill" id="c-status-pill" style="backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);">
+                    <span class="status-dot"></span>
+                    <span id="c-status-text">Active</span>
+                  </div>
+                </div>
+
+                <!-- Floating Telemetry & Single-Line Stepper -->
+                <div class="varC-hero-bottom">
+                  <div class="varC-interior-badge tabular" id="c-temp-interior">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+                    Interior -0.1°C
+                  </div>
+
+                  <div class="varC-temp-pill">
+                    <button class="varC-step-btn" onclick="varC_stepTemp(-0.5)" aria-label="Decrease temperature">−</button>
+                    <span class="varC-temp-num tabular" id="c-temp-target">21.5°C</span>
+                    <button class="varC-step-btn" onclick="varC_stepTemp(0.5)" aria-label="Increase temperature">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 2. Rising Frosted iOS Sheet -->
+              <div class="varC-sheet">
+                <div class="sheet-grabber"></div>
+
+                <!-- Mode Pill + Defrost Chip -->
+                <div class="varC-sheet-top">
+                  <div class="heat-vent-pill" role="tablist" aria-label="Variation C Comfort Mode">
+                    <button class="hv-btn active-heat" id="c-mode-heat" onclick="varC_setMode('heat')">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2s5 4.6 5 9.5a5 5 0 1 1-10 0c0-2 .9-3.9 2.3-5.6 0 1.8 1.2 2.9 1.2 2.9s-.5-3.4 1.5-6.8z"/></svg>
+                      Heat
+                    </button>
+                    <button class="hv-btn" id="c-mode-vent" onclick="varC_setMode('vent')">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15.5a2.5 2.5 0 1 1-2.5 2.5M5 16h8a2 2 0 1 1-2 2"/></svg>
+                      Vent
+                    </button>
+                  </div>
+
+                  <button class="defrost-chip" id="c-defrost-btn" onclick="varC_toggleDefrost()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17h16l-2.5-9.5a2 2 0 0 0-1.9-1.5H8.4a2 2 0 0 0-1.9 1.5L4 17z"/><path d="M9 13c0-1.5 1-2.5 0-4M12 13c0-1.5 1-2.5 0-4M15 13c0-1.5 1-2.5 0-4"/></svg>
+                    <span id="c-defrost-text">Defrost</span>
+                  </button>
+                </div>
+
+                <!-- Steering Wheel Full-Width Compact Bar -->
+                <div class="varC-wheel-card" id="c-wheel-card" onclick="varC_focusZone('steering')">
+                  <div class="varC-card-left">
+                    <div class="matrix-icon" id="c-wheel-icon">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M3.5 10h17M12 14.5V21"/></svg>
+                    </div>
+                    <div>
+                      <div class="seat-card-title">Steering Wheel</div>
+                      <div class="varC-seat-badge" id="c-wheel-badge">Heat · L2</div>
+                    </div>
+                  </div>
+                  <div class="mini-level-bar" id="c-wheel-levels" onclick="event.stopPropagation()"></div>
+                </div>
+
+                <!-- 2×2 Spatial Seat Grid -->
+                <div class="varC-seat-grid" id="c-seat-grid"></div>
+
+                <!-- Floating Master Climate CTA -->
+                <button class="varC-cta" id="c-cta-btn" onclick="varC_toggleClimate()">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v9"/><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/></svg>
+                  <span id="c-cta-text" class="tabular">Climate Active · 21.5°C · Tap to Stop</span>
+                </button>
+              </div>
+
+              <div class="ios-home-indicator"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Architectural Rationale C -->
+        <article class="rationale-card">
+          <div class="rationale-badge-row">
+            <span class="rationale-tag">Variation C</span>
+            <span class="rationale-lineage">Apple HIG / CarPlay Ultra</span>
+          </div>
+          <h2 class="rationale-title">Cockpit Photo &amp; Interactive Sheet</h2>
+          <ul class="rationale-list">
+            <li><strong>Best for:</strong> Authentic Zeekr 7X brand presence — real Charcoal Black Nappa cockpit photo responds with windshield defrost glow through its transparent glass.</li>
+            <li><strong>Precision UX:</strong> 2×2 spatial seat grid mirrors physical car seating while putting direct 1-tap <code>Off · 1 · 2 · 3</code> bars right inside each card.</li>
+            <li><strong>Visual density:</strong> Frosted rising iOS sheet keeps all 5 zones visible simultaneously alongside a clear bottom <code>Preconditioning / Stop</code> CTA.</li>
+          </ul>
+        </article>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- =======================================================================
+       INTERACTIVE VANILLA JS STATE ENGINE
+       ======================================================================= -->
+  <script>
+    const PRESETS = {
+      off: {
+        climateOn: false,
+        targetTemp: 21.5,
+        interiorTemp: -0.1,
+        defrost: false,
+        steering: 0,
+        driver: { mode: 'off', level: 0 },
+        passenger: { mode: 'off', level: 0 },
+        rearLeft: 0,
+        rearRight: 0,
+        uiMode: 'heat'
+      },
+      winter: {
+        climateOn: true,
+        targetTemp: 21.5,
+        interiorTemp: -0.1,
+        defrost: true,
+        steering: 2,
+        driver: { mode: 'heat', level: 3 },
+        passenger: { mode: 'heat', level: 2 },
+        rearLeft: 1,
+        rearRight: 0,
+        uiMode: 'heat'
+      },
+      cool: {
+        climateOn: true,
+        targetTemp: 19.0,
+        interiorTemp: 28.4,
+        defrost: false,
+        steering: 0,
+        driver: { mode: 'vent', level: 3 },
+        passenger: { mode: 'vent', level: 2 },
+        rearLeft: 0,
+        rearRight: 0,
+        uiMode: 'vent'
+      }
+    };
+
+    const clonePreset = (name) => JSON.parse(JSON.stringify(PRESETS[name]));
+
+    // Independent per-variation state (each starts in Swedish Winter for rich preview)
+    const stateA = { ...clonePreset('winter'), selectedZone: 'driver' };
+    const stateB = { ...clonePreset('winter'), rowPref: { driver: 'heat', passenger: 'heat' } };
+    const stateC = { ...clonePreset('winter'), focusedZone: 'driver' };
+
+    const ZONES_META = {
+      steering:  { label: 'Steering Wheel', short: 'Wheel', supportsVent: false },
+      driver:    { label: 'Driver Seat',    short: 'Driver', supportsVent: true },
+      passenger: { label: 'Passenger Seat', short: 'Pass',   supportsVent: true },
+      rearLeft:  { label: 'Rear Left Seat', short: 'Rear L', supportsVent: false },
+      rearRight: { label: 'Rear Right Seat',short: 'Rear R', supportsVent: false }
+    };
+
+    /* -----------------------------------------------------------------------
+       Shared Helpers
+       ----------------------------------------------------------------------- */
+    function clampTemp(v) {
+      return Math.min(28.0, Math.max(16.0, Math.round(v * 2) / 2));
+    }
+
+    function fmtTemp(v) {
+      return `${v.toFixed(1)}°C`;
+    }
+
+    function getZoneStatus(st, zone) {
+      if (zone === 'steering') {
+        const lvl = st.steering;
+        return { mode: lvl > 0 ? 'heat' : 'off', level: lvl };
+      }
+      if (zone === 'rearLeft') {
+        const lvl = st.rearLeft;
+        return { mode: lvl > 0 ? 'heat' : 'off', level: lvl };
+      }
+      if (zone === 'rearRight') {
+        const lvl = st.rearRight;
+        return { mode: lvl > 0 ? 'heat' : 'off', level: lvl };
+      }
+      return { mode: st[zone].mode, level: st[zone].level };
+    }
+
+    function setZoneLevel(st, zone, level, desiredMode) {
+      if (zone === 'steering') {
+        st.steering = level;
+        return;
+      }
+      if (zone === 'rearLeft') {
+        st.rearLeft = level;
+        return;
+      }
+      if (zone === 'rearRight') {
+        st.rearRight = level;
+        return;
+      }
+      if (level === 0) {
+        st[zone] = { mode: 'off', level: 0 };
+      } else {
+        const mode = (desiredMode === 'vent') ? 'vent' : 'heat';
+        st[zone] = { mode, level };
+      }
+    }
+
+    function iconSVG(type, size = 14) {
+      if (type === 'steering') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/><path d="M3.5 10h17M12 14.4V21"/></svg>`;
+      }
+      if (type === 'vent') {
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8h11a2.5 2.5 0 1 0-2.5-2.5M3 12h15.5a2.5 2.5 0 1 1-2.5 2.5M5 16h8a2 2 0 1 1-2 2"/></svg>`;
+      }
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 18c0-2.2 1.5-3.2 1.5-5.5S7 9.2 7 7M12 18c0-2.2 1.5-3.2 1.5-5.5S12 9.2 12 7M17 18c0-2.2 1.5-3.2 1.5-5.5S17 9.2 17 7"/></svg>`;
+    }
+
+    function barsHTML(mode, level) {
+      const cls = mode === 'heat' ? 'heat' : (mode === 'vent' ? 'vent' : '');
+      return `<span class="bars-3 ${cls}">${[1, 2, 3].map(i => `<span class="${i <= level ? 'on' : ''}"></span>`).join('')}</span>`;
+    }
+
+    /* -----------------------------------------------------------------------
+       Theme / Presets / Scale Controls
+       ----------------------------------------------------------------------- */
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      document.getElementById('themeNightBtn').classList.toggle('active', theme === 'dark');
+      document.getElementById('themeFrostBtn').classList.toggle('active', theme === 'light');
+    }
+
+    function setScale(val) {
+      document.documentElement.style.setProperty('--gallery-scale', val);
+      document.getElementById('scale100Btn').classList.toggle('active', val === 1);
+      document.getElementById('scaleFitBtn').classList.toggle('active', val !== 1);
+    }
+
+    function applyPreset(name) {
+      const pA = clonePreset(name);
+      Object.assign(stateA, pA, { selectedZone: 'driver' });
+
+      const pB = clonePreset(name);
+      Object.assign(stateB, pB, {
+        rowPref: {
+          driver: pB.driver.mode === 'vent' ? 'vent' : 'heat',
+          passenger: pB.passenger.mode === 'vent' ? 'vent' : 'heat'
+        }
+      });
+
+      const pC = clonePreset(name);
+      Object.assign(stateC, pC, { focusedZone: 'driver' });
+
+      document.getElementById('presetOffBtn').classList.toggle('active', name === 'off');
+      document.getElementById('presetWinterBtn').classList.toggle('active', name === 'winter');
+      document.getElementById('presetCoolBtn').classList.toggle('active', name === 'cool');
+
+      renderAll();
+    }
+
+    /* -----------------------------------------------------------------------
+       VARIATION A — NORDIC SPATIAL CABIN
+       ----------------------------------------------------------------------- */
+    function varA_setMode(mode) {
+      stateA.uiMode = mode;
+      if (mode === 'vent' && !ZONES_META[stateA.selectedZone].supportsVent) {
+        stateA.selectedZone = 'driver';
+      }
+      renderA();
+    }
+
+    function varA_selectZone(zone) {
+      stateA.selectedZone = zone;
+      if (!ZONES_META[zone].supportsVent && stateA.uiMode === 'vent') {
+        stateA.uiMode = 'heat';
+      }
+      renderA();
+    }
+
+    function varA_setPrecision(level) {
+      const zone = stateA.selectedZone;
+      const mode = ZONES_META[zone].supportsVent ? stateA.uiMode : 'heat';
+      setZoneLevel(stateA, zone, level, mode);
+      renderA();
+    }
+
+    function varA_stepTemp(delta) {
+      stateA.targetTemp = clampTemp(stateA.targetTemp + delta);
+      renderA();
+    }
+
+    function varA_toggleClimate() {
+      stateA.climateOn = !stateA.climateOn;
+      renderA();
+    }
+
+    function varA_toggleDefrost() {
+      stateA.defrost = !stateA.defrost;
+      if (stateA.defrost && !stateA.climateOn) stateA.climateOn = true;
+      renderA();
+    }
+
+    function varA_toggleAllMacro() {
+      const anyActive = stateA.steering > 0 || stateA.driver.level > 0 || stateA.passenger.level > 0 || stateA.rearLeft > 0 || stateA.rearRight > 0;
+      if (anyActive) {
+        stateA.steering = 0;
+        stateA.driver = { mode: 'off', level: 0 };
+        stateA.passenger = { mode: 'off', level: 0 };
+        stateA.rearLeft = 0;
+        stateA.rearRight = 0;
+      } else {
+        stateA.climateOn = true;
+        stateA.steering = 2;
+        stateA.driver = { mode: 'heat', level: 2 };
+        stateA.passenger = { mode: 'heat', level: 2 };
+        stateA.uiMode = 'heat';
+      }
+      renderA();
+    }
+
+    function renderA() {
+      // Top Status Pill
+      const pill = document.getElementById('a-status-pill');
+      pill.classList.toggle('active', stateA.climateOn);
+      document.getElementById('a-status-text').textContent = stateA.climateOn
+        ? `Active · ${fmtTemp(stateA.targetTemp)}`
+        : 'Standby';
+
+      // Heat | Vent switcher
+      document.getElementById('a-mode-heat').className = `hv-btn ${stateA.uiMode === 'heat' ? 'active-heat' : ''}`;
+      document.getElementById('a-mode-vent').className = `hv-btn ${stateA.uiMode === 'vent' ? 'active-vent' : ''}`;
+
+      // SVG Cabin Glows
+      const wheelGlow = document.getElementById('svgA-wheel-glow');
+      const wheelRim = document.getElementById('svgA-wheel-rim');
+      wheelGlow.setAttribute('stroke-opacity', stateA.steering > 0 ? (0.18 + stateA.steering * 0.14).toFixed(2) : '0');
+      wheelRim.setAttribute('stroke', stateA.steering > 0 ? 'rgba(249,115,22,0.85)' : 'rgba(255,255,255,0.16)');
+
+      const updateSeatGlow = (elId, status) => {
+        const el = document.getElementById(elId);
+        if (status.level === 0) {
+          el.setAttribute('opacity', '0');
+        } else {
+          el.setAttribute('fill', status.mode === 'vent' ? 'url(#glowVent)' : 'url(#glowHeat)');
+          el.setAttribute('opacity', (0.35 + status.level * 0.21).toFixed(2));
+        }
+      };
+      updateSeatGlow('svgA-driver-glow', stateA.driver);
+      updateSeatGlow('svgA-passenger-glow', stateA.passenger);
+      updateSeatGlow('svgA-rl-glow', { mode: stateA.rearLeft > 0 ? 'heat' : 'off', level: stateA.rearLeft });
+      updateSeatGlow('svgA-rr-glow', { mode: stateA.rearRight > 0 ? 'heat' : 'off', level: stateA.rearRight });
+
+      // Hotspots
+      ['steering', 'driver', 'passenger', 'rearLeft', 'rearRight'].forEach((zone) => {
+        const el = document.getElementById(`hs-${zone}`);
+        const status = getZoneStatus(stateA, zone);
+        const isSelected = stateA.selectedZone === zone;
+        const dimVent = stateA.uiMode === 'vent' && !ZONES_META[zone].supportsVent;
+
+        el.className = 'hotspot';
+        if (isSelected) el.classList.add('selected');
+        if (status.mode === 'heat') el.classList.add('is-heat');
+        if (status.mode === 'vent') el.classList.add('is-vent');
+        el.style.opacity = dimVent && status.level === 0 ? '0.45' : '1';
+
+        const code = status.level > 0 ? `${status.mode === 'vent' ? 'V' : 'H'}${status.level}` : ZONES_META[zone].short;
+        const iconType = zone === 'steering' ? 'steering' : (status.mode === 'vent' ? 'vent' : 'heat');
+        el.innerHTML = `
+          <div class="hotspot-top">
+            ${iconSVG(iconType, 11)}
+            <span>${code}</span>
+          </div>
+          ${barsHTML(status.mode, status.level)}
+        `;
+      });
+
+      // Anchored Precision Level Card
+      const sel = stateA.selectedZone;
+      const selStatus = getZoneStatus(stateA, sel);
+      const activeMode = ZONES_META[sel].supportsVent ? stateA.uiMode : 'heat';
+
+      document.getElementById('a-zone-title').innerHTML = `
+        ${iconSVG(sel === 'steering' ? 'steering' : (selStatus.mode === 'vent' ? 'vent' : 'heat'), 15)}
+        <span>${ZONES_META[sel].label}</span>
+      `;
+      const badgeEl = document.getElementById('a-zone-badge');
+      if (selStatus.level === 0) {
+        badgeEl.className = 'varA-zone-status';
+        badgeEl.textContent = ZONES_META[sel].supportsVent ? 'Off' : 'Off · Heat Only';
+      } else {
+        badgeEl.className = `varA-zone-status ${selStatus.mode}`;
+        badgeEl.textContent = `${selStatus.mode === 'vent' ? 'Ventilation' : 'Heating'} · Level ${selStatus.level}`;
+      }
+
+      const segWrap = document.getElementById('a-prec-segments');
+      const selectedInThisMode = (selStatus.mode === activeMode) ? selStatus.level : 0;
+      segWrap.innerHTML = [0, 1, 2, 3].map((lvl) => {
+        const isActive = lvl === 0 ? selStatus.level === 0 : selectedInThisMode === lvl;
+        let cls = 'prec-btn';
+        if (isActive) {
+          cls += lvl === 0 ? ' active-off' : (activeMode === 'vent' ? ' active-vent' : ' active-heat');
+        }
+        const inner = lvl === 0
+          ? `<span>Off</span>`
+          : `${barsHTML(isActive ? activeMode : '', lvl)}<span>Level ${lvl}</span>`;
+        return `<button class="${cls}" onclick="varA_setPrecision(${lvl})">${inner}</button>`;
+      }).join('');
+
+      // Temperature Strip
+      document.getElementById('a-temp-target').textContent = fmtTemp(stateA.targetTemp);
+      document.getElementById('a-temp-interior').textContent = `Interior ${fmtTemp(stateA.interiorTemp)}`;
+
+      // Bottom Dock
+      const defBtn = document.getElementById('a-defrost-btn');
+      defBtn.classList.toggle('active-amber', stateA.defrost);
+      document.getElementById('a-defrost-label').textContent = stateA.defrost ? 'Defrost On' : 'Defrost';
+
+      const pwrBtn = document.getElementById('a-power-btn');
+      pwrBtn.classList.toggle('on', stateA.climateOn);
+      document.getElementById('a-power-label').textContent = stateA.climateOn ? 'Climate On' : 'Climate Off';
+
+      const anyActive = stateA.steering > 0 || stateA.driver.level > 0 || stateA.passenger.level > 0 || stateA.rearLeft > 0 || stateA.rearRight > 0;
+      const macroBtn = document.getElementById('a-macro-btn');
+      macroBtn.classList.toggle('active-pine', !anyActive);
+      document.getElementById('a-macro-label').textContent = anyActive ? 'All Off' : 'Warm Front';
+    }
+
+    /* -----------------------------------------------------------------------
+       VARIATION B — TACTILE THERMAL DIAL & MATRIX
+       ----------------------------------------------------------------------- */
+    const DIAL_CX = 156, DIAL_CY = 122, DIAL_R = 104;
+    const START_DEG = 145; // lower-left
+    const SWEEP_DEG = 250; // sweeps clockwise over top to lower-right
+
+    function polarToXY(deg, r) {
+      const rad = (deg * Math.PI) / 180;
+      return { x: DIAL_CX + r * Math.cos(rad), y: DIAL_CY + r * Math.sin(rad) };
+    }
+
+    function arcPath(startDeg, endDeg, r) {
+      const s = polarToXY(startDeg, r);
+      const e = polarToXY(endDeg, r);
+      const large = Math.abs(endDeg - startDeg) > 180 ? 1 : 0;
+      return `M ${s.x.toFixed(2)} ${s.y.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${e.x.toFixed(2)} ${e.y.toFixed(2)}`;
+    }
+
+    function initDialTicks() {
+      const g = document.getElementById('b-dial-ticks');
+      let ticks = '';
+      for (let i = 0; i <= 24; i++) {
+        const deg = START_DEG + (i / 24) * SWEEP_DEG;
+        const isMajor = i % 2 === 0;
+        const p1 = polarToXY(deg, DIAL_R - (isMajor ? 12 : 9.5));
+        const p2 = polarToXY(deg, DIAL_R - 6.5);
+        ticks += `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="var(--dial-tick)" stroke-width="${isMajor ? 1.5 : 1}" stroke-linecap="round"/>`;
+      }
+      g.innerHTML = ticks;
+      document.getElementById('b-arc-bg').setAttribute('d', arcPath(START_DEG, START_DEG + SWEEP_DEG, DIAL_R));
+    }
+
+    function setupDialDrag() {
+      const stage = document.getElementById('b-dial-stage');
+      let dragging = false;
+
+      const updateFromPointer = (clientX, clientY) => {
+        const svg = stage.querySelector('svg');
+        const rect = svg.getBoundingClientRect();
+        const scaleX = 312 / rect.width;
+        const scaleY = 190 / rect.height;
+        const px = (clientX - rect.left) * scaleX;
+        const py = (clientY - rect.top) * scaleY;
+
+        let deg = (Math.atan2(py - DIAL_CY, px - DIAL_CX) * 180) / Math.PI;
+        if (deg < 0) deg += 360;
+        // Map relative to START_DEG (145° clockwise through 270° top to 35°)
+        let rel = deg - START_DEG;
+        if (rel < 0) rel += 360;
+        if (rel > SWEEP_DEG) {
+          // clamp to closest endpoint across the bottom gap
+          rel = rel > SWEEP_DEG + (360 - SWEEP_DEG) / 2 ? 0 : SWEEP_DEG;
+        }
+        const ratio = Math.min(1, Math.max(0, rel / SWEEP_DEG));
+        stateB.targetTemp = clampTemp(16.0 + ratio * 12.0);
+        renderB();
+      };
+
+      stage.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.varB-mini-step')) return;
+        dragging = true;
+        stage.setPointerCapture(e.pointerId);
+        updateFromPointer(e.clientX, e.clientY);
+      });
+      stage.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        updateFromPointer(e.clientX, e.clientY);
+      });
+      const stop = () => { dragging = false; };
+      stage.addEventListener('pointerup', stop);
+      stage.addEventListener('pointercancel', stop);
+    }
+
+    function varB_stepTemp(delta) {
+      stateB.targetTemp = clampTemp(stateB.targetTemp + delta);
+      renderB();
+    }
+
+    function varB_toggleClimate() {
+      stateB.climateOn = !stateB.climateOn;
+      renderB();
+    }
+
+    function varB_toggleDefrost() {
+      stateB.defrost = !stateB.defrost;
+      if (stateB.defrost && !stateB.climateOn) stateB.climateOn = true;
+      renderB();
+    }
+
+    function varB_setRowMode(zone, mode) {
+      stateB.rowPref[zone] = mode;
+      const cur = stateB[zone];
+      if (cur.level > 0) {
+        stateB[zone] = { mode, level: cur.level };
+      }
+      renderB();
+    }
+
+    function varB_setLevel(zone, level) {
+      const mode = ZONES_META[zone].supportsVent ? stateB.rowPref[zone] : 'heat';
+      setZoneLevel(stateB, zone, level, mode);
+      renderB();
+    }
+
+    function varB_clearZones() {
+      stateB.steering = 0;
+      stateB.driver = { mode: 'off', level: 0 };
+      stateB.passenger = { mode: 'off', level: 0 };
+      stateB.rearLeft = 0;
+      stateB.rearRight = 0;
+      renderB();
+    }
+
+    function renderB() {
+      const pill = document.getElementById('b-status-pill');
+      pill.classList.toggle('active', stateB.climateOn);
+      document.getElementById('b-status-text').textContent = stateB.climateOn
+        ? `Active · ${fmtTemp(stateB.targetTemp)}`
+        : 'Standby';
+
+      // Dial Arc Geometry
+      const ratio = (stateB.targetTemp - 16.0) / 12.0;
+      const endDeg = START_DEG + Math.max(0.015, ratio) * SWEEP_DEG;
+      const fillArc = document.getElementById('b-arc-fill');
+      fillArc.setAttribute('d', arcPath(START_DEG, endDeg, DIAL_R));
+      fillArc.setAttribute('opacity', stateB.climateOn ? '1' : '0.35');
+
+      const knobPt = polarToXY(START_DEG + ratio * SWEEP_DEG, DIAL_R);
+      const knobColor = stateB.targetTemp >= 22.0 ? 'var(--heat-amber)' : (stateB.targetTemp <= 19.5 ? 'var(--vent-sky)' : 'var(--accent-pine)');
+      const knob = document.getElementById('b-dial-knob');
+      const halo = document.getElementById('b-dial-knob-halo');
+      knob.setAttribute('cx', knobPt.x.toFixed(2));
+      knob.setAttribute('cy', knobPt.y.toFixed(2));
+      knob.setAttribute('stroke', knobColor);
+      halo.setAttribute('cx', knobPt.x.toFixed(2));
+      halo.setAttribute('cy', knobPt.y.toFixed(2));
+      halo.setAttribute('fill', knobColor);
+
+      document.getElementById('b-temp-target').textContent = fmtTemp(stateB.targetTemp);
+      document.getElementById('b-temp-interior').textContent = `Interior ${fmtTemp(stateB.interiorTemp)}`;
+
+      const pwrBtn = document.getElementById('b-power-btn');
+      pwrBtn.className = `varB-pill-btn ${stateB.climateOn ? 'power-on' : ''}`;
+      document.getElementById('b-power-text').textContent = stateB.climateOn ? 'Climate On' : 'Climate Off';
+
+      const defBtn = document.getElementById('b-defrost-btn');
+      defBtn.className = `varB-pill-btn ${stateB.defrost ? 'defrost-on' : ''}`;
+      document.getElementById('b-defrost-text').textContent = stateB.defrost ? 'Defrost On' : 'Defrost Off';
+
+      // Matrix Rows
+      const order = ['steering', 'driver', 'passenger', 'rearLeft', 'rearRight'];
+      const anyOn = order.some((z) => getZoneStatus(stateB, z).level > 0);
+      document.getElementById('b-clear-btn').style.opacity = anyOn ? '1' : '0.42';
+
+      const rowsEl = document.getElementById('b-matrix-rows');
+      rowsEl.innerHTML = order.map((zone) => {
+        const meta = ZONES_META[zone];
+        const status = getZoneStatus(stateB, zone);
+        const pref = meta.supportsVent ? stateB.rowPref[zone] : 'heat';
+        const iconType = zone === 'steering' ? 'steering' : (status.mode === 'vent' || (status.level === 0 && pref === 'vent') ? 'vent' : 'heat');
+        const iconCls = status.mode === 'heat' ? 'heat' : (status.mode === 'vent' ? 'vent' : '');
+
+        const heatPillCls = pref === 'heat' ? (status.level > 0 ? 'on-heat' : 'armed') : '';
+        const ventPillCls = pref === 'vent' ? (status.level > 0 ? 'on-vent' : 'armed') : '';
+        const subCtrl = meta.supportsVent
+          ? `<div class="matrix-mode-toggle">
+               <button class="mm-btn ${heatPillCls}" onclick="varB_setRowMode('${zone}','heat')">Heat</button>
+               <button class="mm-btn ${ventPillCls}" onclick="varB_setRowMode('${zone}','vent')">Vent</button>
+             </div>`
+          : `<div class="matrix-heat-only">Heat only</div>`;
+
+        const activeMode = status.level > 0 ? status.mode : pref;
+        const segBtns = [0, 1, 2, 3].map((lvl) => {
+          const isAct = status.level === lvl;
+          let cls = 'mseg-btn';
+          if (isAct) cls += lvl === 0 ? ' active-off' : (activeMode === 'vent' ? ' active-vent' : ' active-heat');
+          return `<button class="${cls}" onclick="varB_setLevel('${zone}',${lvl})">${lvl === 0 ? 'Off' : lvl}</button>`;
+        }).join('');
+
+        return `
+          <div class="matrix-row">
+            <div class="matrix-zone">
+              <div class="matrix-zone-top">
+                <span class="matrix-icon ${iconCls}">${iconSVG(iconType, 13)}</span>
+                <span class="matrix-name">${meta.label}</span>
+              </div>
+              <div class="matrix-sub-row">${subCtrl}</div>
+            </div>
+            <div class="matrix-seg">${segBtns}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* -----------------------------------------------------------------------
+       VARIATION C — COCKPIT PHOTO & INTERACTIVE SHEET
+       ----------------------------------------------------------------------- */
+    function varC_setMode(mode) {
+      stateC.uiMode = mode;
+      renderC();
+    }
+
+    function varC_focusZone(zone) {
+      stateC.focusedZone = zone;
+      renderC();
+    }
+
+    function varC_setLevel(zone, level) {
+      stateC.focusedZone = zone;
+      const mode = ZONES_META[zone].supportsVent ? stateC.uiMode : 'heat';
+      setZoneLevel(stateC, zone, level, mode);
+      renderC();
+    }
+
+    function varC_stepTemp(delta) {
+      stateC.targetTemp = clampTemp(stateC.targetTemp + delta);
+      renderC();
+    }
+
+    function varC_toggleClimate() {
+      stateC.climateOn = !stateC.climateOn;
+      renderC();
+    }
+
+    function varC_toggleDefrost() {
+      stateC.defrost = !stateC.defrost;
+      if (stateC.defrost && !stateC.climateOn) stateC.climateOn = true;
+      renderC();
+    }
+
+    function renderC() {
+      // Status pill
+      const pill = document.getElementById('c-status-pill');
+      pill.classList.toggle('active', stateC.climateOn);
+      if (!stateC.climateOn) {
+        pill.style.background = 'var(--varc-float-pill-bg)';
+        pill.style.borderColor = 'var(--varc-float-pill-border)';
+        pill.style.color = 'var(--varc-float-ink)';
+      } else {
+        pill.style.background = '';
+        pill.style.borderColor = '';
+        pill.style.color = '';
+      }
+      document.getElementById('c-status-text').textContent = stateC.climateOn ? 'Active' : 'Standby';
+
+      // Cockpit atmospheric backdrop wash + defrost glass shimmer
+      const wash = document.getElementById('c-thermal-wash');
+      if (!stateC.climateOn) {
+        wash.className = 'varC-thermal-wash';
+      } else {
+        wash.className = `varC-thermal-wash ${stateC.targetTemp <= 19.5 || stateC.uiMode === 'vent' ? 'vent' : 'heat'}`;
+      }
+      document.getElementById('c-defrost-shimmer').classList.toggle('on', stateC.defrost);
+
+      // Floating Cockpit Temps (white-space: nowrap)
+      document.getElementById('c-temp-interior').innerHTML = `
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/></svg>
+        Interior ${fmtTemp(stateC.interiorTemp)}
+      `;
+      document.getElementById('c-temp-target').textContent = fmtTemp(stateC.targetTemp);
+
+      // Sheet Top Mode + Defrost
+      document.getElementById('c-mode-heat').className = `hv-btn ${stateC.uiMode === 'heat' ? 'active-heat' : ''}`;
+      document.getElementById('c-mode-vent').className = `hv-btn ${stateC.uiMode === 'vent' ? 'active-vent' : ''}`;
+
+      const defBtn = document.getElementById('c-defrost-btn');
+      defBtn.classList.toggle('on', stateC.defrost);
+      document.getElementById('c-defrost-text').textContent = stateC.defrost ? 'Defrost On' : 'Defrost';
+
+      // Steering Wheel Top Bar
+      const wheelCard = document.getElementById('c-wheel-card');
+      wheelCard.className = `varC-wheel-card ${stateC.focusedZone === 'steering' ? 'focused' : ''} ${stateC.steering > 0 ? 'heat-glow' : ''}`;
+      const wheelIcon = document.getElementById('c-wheel-icon');
+      wheelIcon.className = `matrix-icon ${stateC.steering > 0 ? 'heat' : ''}`;
+      const wheelBadge = document.getElementById('c-wheel-badge');
+      wheelBadge.className = `varC-seat-badge ${stateC.steering > 0 ? 'heat' : ''}`;
+      wheelBadge.textContent = stateC.steering > 0 ? `Heating · Level ${stateC.steering}` : 'Off · Heat only';
+
+      document.getElementById('c-wheel-levels').innerHTML = [0, 1, 2, 3].map((lvl) => {
+        const act = stateC.steering === lvl;
+        let cls = 'mini-lvl-btn';
+        if (act) cls += lvl === 0 ? ' active-off' : ' active-heat';
+        return `<button class="${cls}" onclick="varC_setLevel('steering',${lvl})">${lvl === 0 ? 'Off' : lvl}</button>`;
+      }).join('');
+
+      // 2x2 Spatial Seat Grid
+      const gridOrder = ['driver', 'passenger', 'rearLeft', 'rearRight'];
+      document.getElementById('c-seat-grid').innerHTML = gridOrder.map((zone) => {
+        const meta = ZONES_META[zone];
+        const status = getZoneStatus(stateC, zone);
+        const isFocused = stateC.focusedZone === zone;
+        const modeClass = status.mode === 'heat' ? 'is-heat' : (status.mode === 'vent' ? 'is-vent' : '');
+        const subClass = status.mode === 'heat' ? 'heat' : (status.mode === 'vent' ? 'vent' : '');
+        const iconType = status.mode === 'vent' || (status.level === 0 && meta.supportsVent && stateC.uiMode === 'vent') ? 'vent' : 'heat';
+
+        let subText = meta.supportsVent ? 'Off' : 'Off · Heat only';
+        if (status.level > 0) {
+          subText = `${status.mode === 'vent' ? 'Vent' : 'Heat'} · L${status.level}`;
+        }
+
+        const btns = [0, 1, 2, 3].map((lvl) => {
+          const isAct = status.level === lvl;
+          let cls = 'mini-lvl-btn';
+          if (isAct) cls += lvl === 0 ? ' active-off' : (status.mode === 'vent' ? ' active-vent' : ' active-heat');
+          return `<button class="${cls}" onclick="event.stopPropagation(); varC_setLevel('${zone}',${lvl})">${lvl === 0 ? 'Off' : lvl}</button>`;
+        }).join('');
+
+        const meterCls = status.mode === 'heat' ? 'heat' : (status.mode === 'vent' ? 'vent' : '');
+        const meterHTML = `<div class="seat-card-meter ${meterCls}">${[1, 2, 3].map(i => `<span class="${i <= status.level ? 'on' : ''}"></span>`).join('')}</div>`;
+
+        return `
+          <div class="seat-card ${isFocused ? 'focused' : ''} ${modeClass}" onclick="varC_focusZone('${zone}')">
+            <div class="seat-card-head">
+              <div>
+                <div class="seat-card-title">${meta.label.replace(' Seat', '')}</div>
+                <div class="seat-card-sub ${subClass}">${subText}</div>
+              </div>
+              <div class="seat-card-icon">${iconSVG(iconType, 13)}</div>
+            </div>
+            ${meterHTML}
+            <div class="mini-level-bar">${btns}</div>
+          </div>
+        `;
+      }).join('');
+
+      // Master Floating CTA
+      const ctaBtn = document.getElementById('c-cta-btn');
+      ctaBtn.classList.toggle('active', stateC.climateOn);
+      document.getElementById('c-cta-text').textContent = stateC.climateOn
+        ? `Climate Active · ${fmtTemp(stateC.targetTemp)} · Stop`
+        : `Start Preconditioning · ${fmtTemp(stateC.targetTemp)}`;
+    }
+
+    function renderAll() {
+      renderA();
+      renderB();
+      renderC();
+    }
+
+    // Boot (supports ?theme=light&preset=cool for preview snapshots)
+    initDialTicks();
+    setupDialDrag();
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('theme') === 'light') setTheme('light');
+    const pParam = params.get('preset');
+    if (pParam && PRESETS[pParam]) {
+      applyPreset(pParam);
+    } else {
+      renderAll();
+    }
+  </script>
+</body>
+</html>

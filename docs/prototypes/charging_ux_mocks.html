@@ -1,0 +1,2797 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zeekr 7X Privilege AWD · Charging UX Architecture Gallery</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* ==========================================================================
+           NORDIC NIGHT (DARK) & NORDIC FROST (LIGHT) DESIGN TOKENS
+           ========================================================================== */
+        :root {
+            --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+            --ease-nordic: cubic-bezier(0.22, 1, 0.36, 1);
+            --transition-theme: background-color 0.35s var(--ease-nordic),
+                                color 0.35s var(--ease-nordic),
+                                border-color 0.35s var(--ease-nordic),
+                                box-shadow 0.35s var(--ease-nordic);
+        }
+
+        [data-theme="dark"] {
+            color-scheme: dark;
+            --gallery-bg: #050606;
+            --gallery-surface: rgba(20, 24, 22, 0.86);
+            --bg-primary: #0B0D0C;
+            --bg-elevated: #141816;
+            --bg-surface: #1A1F1D;
+            --bg-surface-hover: #222825;
+            --border-hairline: rgba(255, 255, 255, 0.08);
+            --border-subtle: rgba(255, 255, 255, 0.14);
+            --text-primary: #F4F5F3;
+            --text-secondary: #9BA39F;
+            --text-tertiary: #68706C;
+            --accent-pine: #34D399;
+            --accent-pine-soft: rgba(52, 211, 153, 0.14);
+            --accent-pine-border: rgba(52, 211, 153, 0.36);
+            --accent-on-pine: #06140E;
+            --heat-amber: #F97316;
+            --heat-amber-soft: rgba(249, 115, 22, 0.15);
+            --vent-sky: #38BDF8;
+            --vent-sky-soft: rgba(56, 189, 248, 0.15);
+            --bezel-outer: #1E2220;
+            --bezel-ring: rgba(255, 255, 255, 0.12);
+            --card-shadow: none;
+            --sheet-bg: rgba(20, 24, 22, 0.86);
+            --glass-bg: rgba(26, 31, 29, 0.72);
+            --studio-glow: radial-gradient(ellipse 74% 56% at 50% 52%, rgba(52, 211, 153, 0.08) 0%, rgba(11, 13, 12, 0) 72%);
+            --showcase-bg: radial-gradient(ellipse 82% 60% at 50% 54%, rgba(32, 64, 48, 0.24) 0%, #0B0D0C 74%);
+            --switch-off: rgba(255, 255, 255, 0.14);
+            --thumb-bg: #141816;
+        }
+
+        [data-theme="light"] {
+            color-scheme: light;
+            --gallery-bg: #E5E8E3;
+            --gallery-surface: rgba(255, 255, 255, 0.88);
+            --bg-primary: #F5F6F4;
+            --bg-elevated: #FFFFFF;
+            --bg-surface: #ECEEEB;
+            --bg-surface-hover: #E2E5E0;
+            --border-hairline: rgba(0, 0, 0, 0.07);
+            --border-subtle: rgba(0, 0, 0, 0.13);
+            --text-primary: #111513;
+            --text-secondary: #5A635E;
+            --text-tertiary: #868F8A;
+            --accent-pine: #1B5E42;
+            --accent-pine-soft: rgba(27, 94, 66, 0.10);
+            --accent-pine-border: rgba(27, 94, 66, 0.30);
+            --accent-on-pine: #FFFFFF;
+            --heat-amber: #EA580C;
+            --heat-amber-soft: rgba(234, 88, 12, 0.11);
+            --vent-sky: #0284C7;
+            --vent-sky-soft: rgba(2, 132, 199, 0.11);
+            --bezel-outer: #2A2E2C;
+            --bezel-ring: rgba(255, 255, 255, 0.20);
+            --card-shadow: 0 4px 14px rgba(15, 24, 20, 0.045);
+            --sheet-bg: rgba(255, 255, 255, 0.88);
+            --glass-bg: rgba(255, 255, 255, 0.78);
+            --studio-glow: radial-gradient(ellipse 74% 52% at 50% 56%, rgba(255, 255, 255, 0.9) 0%, rgba(245, 246, 244, 0) 74%);
+            --showcase-bg: radial-gradient(ellipse 95% 75% at 50% 35%, #FFFFFF 0%, #ECEEEB 62%, #F5F6F4 100%);
+            --switch-off: rgba(0, 0, 0, 0.12);
+            --thumb-bg: #FFFFFF;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            font-family: var(--font-sans);
+            background-color: var(--gallery-bg);
+            color: var(--text-primary);
+            transition: var(--transition-theme);
+            min-height: 100vh;
+        }
+
+        .tabular {
+            font-variant-numeric: tabular-nums;
+        }
+
+        .nowrap {
+            white-space: nowrap;
+        }
+
+        /* ==========================================================================
+           STICKY REVIEW GALLERY HEADER
+           ========================================================================== */
+        .review-header {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: var(--gallery-surface);
+            backdrop-filter: blur(22px);
+            -webkit-backdrop-filter: blur(22px);
+            border-bottom: 1px solid var(--border-hairline);
+            padding: 12px 24px;
+            transition: var(--transition-theme);
+        }
+
+        .review-header-inner {
+            max-width: 1420px;
+            margin: 0 auto;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px 20px;
+        }
+
+        .brand-lockup {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .brand-eyebrow {
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: var(--accent-pine);
+        }
+
+        .brand-title {
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            color: var(--text-primary);
+        }
+
+        .toolbar-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .segmented-group {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px;
+            border-radius: 9999px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-hairline);
+            gap: 2px;
+        }
+
+        .seg-btn {
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 500;
+            padding: 6px 12px;
+            border-radius: 9999px;
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+            transition: all 0.22s var(--ease-nordic);
+        }
+
+        .seg-btn:hover {
+            color: var(--text-primary);
+        }
+
+        .seg-btn.active {
+            background: var(--bg-elevated);
+            color: var(--text-primary);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14), inset 0 0 0 1px var(--border-hairline);
+            font-weight: 600;
+        }
+
+        .state-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        /* ==========================================================================
+           GALLERY STAGE & SIDE-BY-SIDE IPHONE 16 PRO FRAMES
+           ========================================================================== */
+        .gallery-stage {
+            max-width: 1460px;
+            margin: 0 auto;
+            padding: 28px 24px 56px;
+            overflow-x: auto;
+            scroll-snap-type: x proximity;
+        }
+
+        .gallery-grid {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: flex-start;
+            justify-content: center;
+            gap: 32px;
+            min-width: max-content;
+            margin: 0 auto;
+        }
+
+        .mock-column {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 413px;
+            flex-shrink: 0;
+            scroll-snap-align: center;
+        }
+
+        /* IPHONE 16 PRO HARDWARE SHELL (EXACT 393 x 852 INNER VIEWPORT) */
+        .iphone-shell {
+            width: 413px;
+            height: 872px;
+            background: var(--bezel-outer);
+            border-radius: 58px;
+            padding: 10px;
+            box-shadow:
+                0 34px 80px rgba(0, 0, 0, 0.34),
+                0 0 0 1px var(--bezel-ring) inset;
+            position: relative;
+            transition: var(--transition-theme);
+        }
+
+        .iphone-screen {
+            width: 393px;
+            height: 852px;
+            background-color: var(--bg-primary);
+            border-radius: 48px;
+            overflow: hidden;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            transition: var(--transition-theme);
+        }
+
+        /* iOS Status Bar + Dynamic Island */
+        .ios-status-bar {
+            height: 54px;
+            padding: 14px 28px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: relative;
+            z-index: 40;
+            flex-shrink: 0;
+            pointer-events: none;
+        }
+
+        .ios-status-bar.overlay-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+        }
+
+        .ios-time {
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            color: var(--text-primary);
+        }
+
+        .dynamic-island {
+            width: 120px;
+            height: 34px;
+            background: #000000;
+            border-radius: 20px;
+            position: absolute;
+            left: 50%;
+            top: 11px;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding-right: 12px;
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
+        }
+
+        .dynamic-island-cam {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #1e293b, #020617 70%);
+        }
+
+        .ios-status-icons {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--text-primary);
+        }
+
+        .ios-home-indicator {
+            position: absolute;
+            bottom: 8px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 134px;
+            height: 5px;
+            border-radius: 999px;
+            background: var(--text-primary);
+            opacity: 0.24;
+            z-index: 45;
+            pointer-events: none;
+        }
+
+        /* Per-phone Cloud Command Toast */
+        .phone-toast {
+            position: absolute;
+            top: 56px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-12px);
+            opacity: 0;
+            pointer-events: none;
+            z-index: 60;
+            background: var(--bg-elevated);
+            border: 1px solid var(--accent-pine-border);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.26);
+            color: var(--text-primary);
+            border-radius: 9999px;
+            padding: 7px 13px;
+            font-size: 11.5px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            white-space: nowrap;
+            max-width: 356px;
+            transition: opacity 0.28s var(--ease-nordic), transform 0.28s var(--ease-nordic);
+        }
+
+        .phone-toast.visible {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .phone-toast-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--accent-pine);
+            flex-shrink: 0;
+        }
+
+        /* Scrollable Screen Canvas */
+        .screen-scroll {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+            padding-bottom: 32px;
+            position: relative;
+        }
+
+        .screen-scroll::-webkit-scrollbar {
+            display: none;
+        }
+
+        /* ==========================================================================
+           SEAMLESS CAR STUDIO RENDER BLENDING (NO BORDER PADDING OR CUTOFFS)
+           ========================================================================== */
+        .car-stage-full {
+            position: relative;
+            width: 100%;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .car-ambient-glow {
+            position: absolute;
+            inset: 0;
+            background: var(--studio-glow);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .car-floor-shadow {
+            position: absolute;
+            left: 14%;
+            right: 14%;
+            bottom: 8%;
+            height: 28px;
+            background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(15, 24, 20, 0.14) 0%, transparent 72%);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.35s var(--ease-nordic);
+            z-index: 1;
+        }
+
+        [data-theme="light"] .car-floor-shadow {
+            opacity: 1;
+        }
+
+        .car-blend-x {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        [data-theme="dark"] .car-blend-x {
+            -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 14%, #000 86%, transparent 100%);
+            mask-image: linear-gradient(to right, transparent 0%, #000 14%, #000 86%, transparent 100%);
+        }
+
+        [data-theme="dark"] .car-blend-x.split-feather {
+            -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 22%, #000 90%, transparent 100%);
+            mask-image: linear-gradient(to right, transparent 0%, #000 22%, #000 90%, transparent 100%);
+        }
+
+        .car-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: 50% 50%;
+            display: block;
+            user-select: none;
+            -webkit-user-drag: none;
+            transition: opacity 0.35s var(--ease-nordic), transform 0.45s var(--ease-nordic);
+        }
+
+        [data-theme="dark"] .car-img {
+            filter: brightness(0.95) contrast(1.06);
+            -webkit-mask-image: radial-gradient(ellipse 72% 68% at 50% 52%, #000 44%, rgba(0, 0, 0, 0.46) 70%, transparent 94%);
+            mask-image: radial-gradient(ellipse 72% 68% at 50% 52%, #000 44%, rgba(0, 0, 0, 0.46) 70%, transparent 94%);
+        }
+
+        [data-theme="dark"] .split-feather .car-img {
+            filter: brightness(0.95) contrast(1.06);
+            -webkit-mask-image: radial-gradient(ellipse 76% 68% at 52% 52%, #000 42%, rgba(0, 0, 0, 0.45) 68%, transparent 92%);
+            mask-image: radial-gradient(ellipse 76% 68% at 52% 52%, #000 42%, rgba(0, 0, 0, 0.45) 68%, transparent 92%);
+        }
+
+        [data-theme="light"] .car-img {
+            object-fit: contain;
+            -webkit-mask-image: none;
+            mask-image: none;
+        }
+
+        /* ==========================================================================
+           COMMON UI PRIMITIVES (8PT GRID, CARDS, SWITCHES, LINEAR SLIDERS)
+           ========================================================================== */
+        .nordic-card {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-hairline);
+            border-radius: 18px;
+            box-shadow: var(--card-shadow);
+            transition: var(--transition-theme);
+        }
+
+        .eyebrow {
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--text-tertiary);
+        }
+
+        /* iOS Switch */
+        .ios-switch {
+            position: relative;
+            width: 46px;
+            height: 28px;
+            border-radius: 9999px;
+            background: var(--switch-off);
+            border: none;
+            padding: 0;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background-color 0.25s var(--ease-nordic);
+        }
+
+        .ios-switch.on {
+            background: var(--accent-pine);
+        }
+
+        .ios-switch::after {
+            content: "";
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: #FFFFFF;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.24);
+            transition: transform 0.26s var(--ease-nordic);
+        }
+
+        .ios-switch.on::after {
+            transform: translateX(18px);
+        }
+
+        /* Preset Chips */
+        .preset-row {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .preset-chip {
+            font-family: inherit;
+            font-size: 11.5px;
+            font-weight: 500;
+            padding: 5px 9px;
+            border-radius: 9999px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-hairline);
+            color: var(--text-secondary);
+            cursor: pointer;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+            transition: all 0.2s var(--ease-nordic);
+        }
+
+        .preset-chip:hover {
+            color: var(--text-primary);
+            border-color: var(--border-subtle);
+        }
+
+        .preset-chip.active {
+            background: var(--accent-pine-soft);
+            border-color: var(--accent-pine-border);
+            color: var(--accent-pine);
+            font-weight: 600;
+        }
+
+        /* Linear 0-100% Unified Battery & Limit Track */
+        .limit-track-wrap {
+            position: relative;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            cursor: pointer;
+            touch-action: none;
+            user-select: none;
+        }
+
+        .limit-track {
+            position: relative;
+            width: 100%;
+            height: 28px;
+            border-radius: 10px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-hairline);
+            overflow: hidden;
+        }
+
+        .limit-zone-band {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            pointer-events: none;
+        }
+
+        .limit-target-tint {
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            background: var(--accent-pine-soft);
+            pointer-events: none;
+            transition: width 0.28s var(--ease-nordic);
+        }
+
+        .limit-soc-fill {
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            background: linear-gradient(90deg, #1B5E42 0%, var(--accent-pine) 100%);
+            border-radius: 9px 2px 2px 9px;
+            pointer-events: none;
+            transition: width 0.35s var(--ease-nordic);
+            overflow: hidden;
+        }
+
+        [data-theme="dark"] .limit-soc-fill {
+            background: linear-gradient(90deg, #167956 0%, #34D399 100%);
+        }
+
+        .limit-soc-fill.full-rounded {
+            border-radius: 9px;
+        }
+
+        /* Subtle charging pulse shimmer */
+        .charging-shimmer {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.28) 50%, transparent 100%);
+            transform: translateX(-100%);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .is-charging .charging-shimmer {
+            opacity: 1;
+            animation: shimmerFlow 2.1s infinite var(--ease-nordic);
+        }
+
+        @keyframes shimmerFlow {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(120%); }
+        }
+
+        /* Exact linear vertical marker at limit% */
+        .limit-marker-line {
+            position: absolute;
+            top: 1px;
+            bottom: 1px;
+            width: 2.5px;
+            border-radius: 999px;
+            background: var(--text-primary);
+            transform: translateX(-50%);
+            pointer-events: none;
+            z-index: 3;
+            transition: left 0.25s var(--ease-nordic);
+        }
+
+        /* Draggable Thumb Handle */
+        .limit-thumb {
+            position: absolute;
+            top: 50%;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: var(--thumb-bg);
+            border: 2.5px solid var(--accent-pine);
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+            transform: translate(-50%, -50%);
+            z-index: 4;
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: left 0.25s var(--ease-nordic), transform 0.18s var(--ease-nordic), border-width 0.15s ease;
+        }
+
+        .limit-thumb::after {
+            content: "";
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--accent-pine);
+        }
+
+        .limit-track-wrap.dragging .limit-thumb {
+            transform: translate(-50%, -50%) scale(1.13);
+            border-width: 3px;
+            transition: transform 0.14s var(--ease-nordic);
+        }
+
+        .limit-track-wrap.dragging .limit-marker-line,
+        .limit-track-wrap.dragging .limit-target-tint {
+            transition: none;
+        }
+
+        /* Scale Labels at true linear positions */
+        .limit-scale {
+            position: relative;
+            height: 15px;
+            margin-top: 2px;
+            font-size: 10.5px;
+            font-weight: 500;
+            color: var(--text-tertiary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .limit-scale span {
+            position: absolute;
+            top: 0;
+            white-space: nowrap;
+        }
+
+        .scale-0 { left: 0; }
+        .scale-50 { left: 50%; transform: translateX(-50%); }
+        .scale-80 { left: 80%; transform: translateX(-50%); color: var(--accent-pine); font-weight: 600; }
+        .scale-100 { right: 0; }
+
+        /* Expandable Schedule Editor Drawer */
+        .accordion-body {
+            display: grid;
+            grid-template-rows: 0fr;
+            transition: grid-template-rows 0.3s var(--ease-nordic), opacity 0.25s ease;
+            opacity: 0;
+        }
+
+        .accordion-body.open {
+            grid-template-rows: 1fr;
+            opacity: 1;
+        }
+
+        .accordion-inner {
+            overflow: hidden;
+        }
+
+        .time-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            padding-top: 12px;
+        }
+
+        .field-box {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .time-input, .day-select {
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            padding: 8px 10px;
+            border-radius: 10px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-hairline);
+            color: var(--text-primary);
+            width: 100%;
+            outline: none;
+            transition: border-color 0.2s ease;
+        }
+
+        .time-input:focus, .day-select:focus {
+            border-color: var(--accent-pine-border);
+        }
+
+        .save-plan-btn {
+            margin-top: 12px;
+            width: 100%;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 10px 14px;
+            border-radius: 11px;
+            background: var(--accent-pine-soft);
+            border: 1px solid var(--accent-pine-border);
+            color: var(--accent-pine);
+            cursor: pointer;
+            transition: all 0.2s var(--ease-nordic);
+        }
+
+        .save-plan-btn:hover {
+            filter: brightness(1.06);
+        }
+
+        .save-plan-btn:active {
+            transform: scale(0.98);
+        }
+
+        /* Primary CTAs */
+        .cta-primary {
+            width: 100%;
+            height: 46px;
+            border-radius: 14px;
+            border: none;
+            background: var(--accent-pine);
+            color: var(--accent-on-pine);
+            font-family: inherit;
+            font-size: 14.5px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: transform 0.2s var(--ease-nordic), opacity 0.2s ease, background-color 0.25s ease;
+        }
+
+        .cta-primary:active {
+            transform: scale(0.975);
+        }
+
+        .cta-secondary {
+            width: 100%;
+            height: 46px;
+            border-radius: 14px;
+            border: 1px solid var(--border-subtle);
+            background: var(--bg-surface);
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 14.5px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: transform 0.2s var(--ease-nordic), background-color 0.2s ease;
+        }
+
+        .cta-secondary:active {
+            transform: scale(0.975);
+        }
+
+        /* ==========================================================================
+           VARIATION A — EDITORIAL STUDIO & UNIFIED RAIL
+           ========================================================================== */
+        .nav-header-a {
+            height: 44px;
+            padding: 0 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        .nav-back {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 14.5px;
+            font-weight: 500;
+            color: var(--accent-pine);
+            background: none;
+            border: none;
+            padding: 0;
+            cursor: pointer;
+        }
+
+        .nav-title-center {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 15.5px;
+            font-weight: 600;
+            color: var(--text-primary);
+            white-space: nowrap;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 9px;
+            border-radius: 9999px;
+            font-size: 11px;
+            font-weight: 600;
+            white-space: nowrap;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-hairline);
+            color: var(--text-secondary);
+            transition: var(--transition-theme);
+        }
+
+        .status-pill.pine {
+            background: var(--accent-pine-soft);
+            border-color: var(--accent-pine-border);
+            color: var(--accent-pine);
+        }
+
+        .status-pill.amber {
+            background: var(--heat-amber-soft);
+            border-color: rgba(249, 115, 22, 0.34);
+            color: var(--heat-amber);
+        }
+
+        .a-body {
+            padding: 4px 16px 0;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .a-hero-metrics {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            padding: 2px 2px 0;
+        }
+
+        .a-soc-num {
+            font-size: 44px;
+            font-weight: 600;
+            line-height: 1;
+            letter-spacing: -0.04em;
+            color: var(--text-primary);
+        }
+
+        .a-soc-pct {
+            font-size: 20px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-left: 2px;
+        }
+
+        .a-range-stack {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 2px;
+        }
+
+        .a-range-val {
+            font-size: 17px;
+            font-weight: 600;
+            color: var(--text-primary);
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .a-car-stage {
+            height: 184px;
+            margin: -4px -16px 0;
+            width: 393px;
+        }
+
+        .a-card-pad {
+            padding: 15px 16px;
+        }
+
+        .telemetry-grid {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr auto 1fr;
+            align-items: center;
+            background: var(--bg-surface);
+            border-radius: 12px;
+            padding: 10px 6px;
+            border: 1px solid var(--border-hairline);
+        }
+
+        .telemetry-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+        }
+
+        .telemetry-val {
+            font-size: 14.5px;
+            font-weight: 600;
+            color: var(--text-primary);
+            white-space: nowrap;
+        }
+
+        .telemetry-val.accent {
+            color: var(--accent-pine);
+        }
+
+        .telemetry-sep {
+            width: 1px;
+            height: 24px;
+            background: var(--border-hairline);
+        }
+
+        .hairline-divider {
+            height: 1px;
+            background: var(--border-hairline);
+            margin: 0 16px;
+        }
+
+        .sched-row {
+            padding: 14px 16px;
+        }
+
+        .sched-row-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .sched-trigger {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            background: none;
+            border: none;
+            padding: 0;
+            text-align: left;
+            cursor: pointer;
+            color: var(--text-primary);
+        }
+
+        .port-btn {
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 6px 13px;
+            border-radius: 9999px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-primary);
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.2s var(--ease-nordic);
+        }
+
+        .port-btn.open {
+            background: var(--accent-pine-soft);
+            border-color: var(--accent-pine-border);
+            color: var(--accent-pine);
+        }
+
+        /* ==========================================================================
+           VARIATION B — ENERGY SPLIT-HERO & PRECISION CARDS (RIVIAN / LUCID)
+           ========================================================================== */
+        .b-nav {
+            height: 44px;
+            padding: 0 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+
+        .b-body {
+            padding: 2px 16px 0;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .b-split-hero {
+            position: relative;
+            height: 168px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            overflow: hidden;
+            margin: 0 -16px;
+            padding: 0 0 0 16px;
+        }
+
+        .b-energy-left {
+            width: 132px;
+            position: relative;
+            z-index: 5;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .b-meter-row {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+        }
+
+        .b-vert-meter {
+            width: 5px;
+            height: 42px;
+            border-radius: 999px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-hairline);
+            position: relative;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+
+        .b-vert-fill {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: var(--accent-pine);
+            border-radius: 999px;
+            transition: height 0.35s var(--ease-nordic);
+        }
+
+        .b-soc-big {
+            font-size: 36px;
+            font-weight: 700;
+            letter-spacing: -0.04em;
+            line-height: 1;
+            color: var(--text-primary);
+        }
+
+        .b-car-right {
+            position: relative;
+            width: 260px;
+            height: 158px;
+            margin-left: -10px;
+            margin-right: 0;
+            flex-shrink: 0;
+        }
+
+        .b-cta-bar {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-hairline);
+            border-radius: 20px;
+            padding: 8px 8px 8px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            box-shadow: var(--card-shadow);
+        }
+
+        .b-cta-pill {
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 10px 16px;
+            border-radius: 9999px;
+            border: none;
+            background: var(--accent-pine);
+            color: var(--accent-on-pine);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+            transition: transform 0.2s var(--ease-nordic);
+        }
+
+        .b-cta-pill.secondary {
+            background: var(--bg-surface);
+            color: var(--text-primary);
+            border: 1px solid var(--border-subtle);
+        }
+
+        .b-cta-pill:active {
+            transform: scale(0.96);
+        }
+
+        .b-tiles-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .b-tile {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-hairline);
+            border-radius: 16px;
+            padding: 13px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            cursor: pointer;
+            box-shadow: var(--card-shadow);
+            transition: border-color 0.2s ease, background-color 0.25s ease;
+        }
+
+        .b-tile.expanded {
+            border-color: var(--accent-pine-border);
+        }
+
+        .b-tile-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .b-tile-icon {
+            width: 30px;
+            height: 30px;
+            border-radius: 9px;
+            background: var(--bg-surface);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-secondary);
+        }
+
+        .b-tile-icon.active {
+            background: var(--accent-pine-soft);
+            color: var(--accent-pine);
+        }
+
+        /* ==========================================================================
+           VARIATION C — IMMERSIVE SHOWCASE & FROSTED SHEET (IOS 26 NORDIC GLASS)
+           ========================================================================== */
+        .c-root {
+            position: relative;
+            min-height: 100%;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-primary);
+        }
+
+        .c-showcase {
+            position: relative;
+            height: 320px;
+            width: 393px;
+            background: var(--showcase-bg);
+            padding-top: 52px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+
+        .c-floating-nav {
+            width: 100%;
+            padding: 4px 16px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: relative;
+            z-index: 12;
+        }
+
+        .glass-circle-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background: var(--glass-bg);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .glass-status-pill {
+            padding: 6px 12px;
+            border-radius: 9999px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid var(--border-subtle);
+            font-size: 11.5px;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+        }
+
+        .c-hero-type {
+            text-align: center;
+            margin-top: 4px;
+            position: relative;
+            z-index: 10;
+        }
+
+        .c-hero-main {
+            font-size: 28px;
+            font-weight: 600;
+            letter-spacing: -0.03em;
+            color: var(--text-primary);
+            white-space: nowrap;
+        }
+
+        .c-car-stage {
+            width: 393px;
+            height: 186px;
+            margin-top: 0;
+            padding-bottom: 6px;
+        }
+
+        .c-sheet {
+            flex: 1;
+            margin-top: -2px;
+            position: relative;
+            z-index: 15;
+            background: var(--sheet-bg);
+            backdrop-filter: blur(28px);
+            -webkit-backdrop-filter: blur(28px);
+            border-top: 1px solid var(--border-subtle);
+            border-radius: 28px 28px 0 0;
+            padding: 10px 16px 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.14);
+        }
+
+        .c-grabber {
+            width: 36px;
+            height: 4px;
+            border-radius: 999px;
+            background: var(--text-tertiary);
+            opacity: 0.45;
+            margin: 0 auto 2px;
+        }
+
+        .c-action-strip {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-hairline);
+            border-radius: 18px;
+            padding: 12px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .c-action-btn {
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            padding: 10px 15px;
+            border-radius: 12px;
+            border: none;
+            background: var(--accent-pine);
+            color: var(--accent-on-pine);
+            cursor: pointer;
+            white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .c-action-btn.stop {
+            background: var(--bg-surface);
+            color: var(--text-primary);
+            border: 1px solid var(--border-subtle);
+        }
+
+        .c-pack-gauge-track {
+            position: relative;
+            width: 100%;
+            height: 30px;
+            border-radius: 11px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-hairline);
+            overflow: hidden;
+        }
+
+        .c-pack-cells {
+            position: absolute;
+            inset: 0;
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        .c-pack-cells span {
+            border-right: 1px solid var(--border-hairline);
+        }
+
+        .c-pack-cells span:last-child {
+            border-right: none;
+        }
+
+        .c-inset-group {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-hairline);
+            border-radius: 18px;
+            overflow: hidden;
+        }
+
+        .c-inset-row {
+            padding: 13px 15px;
+        }
+
+        .c-inset-divider {
+            height: 1px;
+            background: var(--border-hairline);
+            margin-left: 50px;
+        }
+
+        /* ==========================================================================
+           RATIONALE NOTES BELOW EACH PHONE
+           ========================================================================== */
+        .rationale-card {
+            width: 393px;
+            margin-top: 18px;
+            padding: 16px 18px;
+            border-radius: 18px;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border-hairline);
+            box-shadow: var(--card-shadow);
+            transition: var(--transition-theme);
+        }
+
+        .rationale-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .rationale-title {
+            font-size: 14.5px;
+            font-weight: 600;
+            letter-spacing: -0.01em;
+            color: var(--text-primary);
+        }
+
+        .rationale-tag {
+            font-size: 10.5px;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 9999px;
+            background: var(--accent-pine-soft);
+            color: var(--accent-pine);
+            white-space: nowrap;
+        }
+
+        .rationale-list {
+            margin: 0;
+            padding-left: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 12.5px;
+            line-height: 1.45;
+            color: var(--text-secondary);
+        }
+
+        .rationale-list strong {
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        /* Compact helper switches inside trip editors */
+        .mini-toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 7px 0;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--text-primary);
+        }
+
+        .tag-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 10.5px;
+            font-weight: 600;
+            padding: 2px 7px;
+            border-radius: 6px;
+            white-space: nowrap;
+        }
+
+        .tag-ac {
+            background: var(--vent-sky-soft);
+            color: var(--vent-sky);
+        }
+
+        .tag-heat {
+            background: var(--heat-amber-soft);
+            color: var(--heat-amber);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ======================================================================
+         STICKY REVIEW TOOLBAR
+         ====================================================================== -->
+    <header class="review-header">
+        <div class="review-header-inner">
+            <div class="brand-lockup">
+                <span class="brand-eyebrow">2026 Zeekr 7X Privilege AWD · EU Cloud</span>
+                <span class="brand-title">Power Controls / Charging UX Architecture Review</span>
+            </div>
+
+            <div class="toolbar-controls">
+                <!-- Global Theme Switcher -->
+                <div class="segmented-group" role="group" aria-label="Theme Switcher">
+                    <button type="button" class="seg-btn active" data-theme-btn="dark">
+                        <span class="state-dot" style="background:#34D399"></span>
+                        Nordic Night (Dark)
+                    </button>
+                    <button type="button" class="seg-btn" data-theme-btn="light">
+                        <span class="state-dot" style="background:#1B5E42"></span>
+                        Nordic Frost (Light)
+                    </button>
+                </div>
+
+                <!-- Live Vehicle State Switcher -->
+                <div class="segmented-group" role="group" aria-label="Live Vehicle State">
+                    <button type="button" class="seg-btn active" data-state-btn="plugged_stopped">
+                        <span class="state-dot" style="background:#F97316"></span>
+                        Plugged In · Stopped (84% / 80%)
+                    </button>
+                    <button type="button" class="seg-btn" data-state-btn="charging">
+                        <span class="state-dot" style="background:#34D399"></span>
+                        Actively Charging (11.0 kW)
+                    </button>
+                    <button type="button" class="seg-btn" data-state-btn="unplugged">
+                        <span class="state-dot" style="background:#868F8A"></span>
+                        Unplugged
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ======================================================================
+         SIDE-BY-SIDE 393×852 IPHONE 16 PRO GALLERY
+         ====================================================================== -->
+    <main class="gallery-stage">
+        <div class="gallery-grid">
+
+            <!-- ==============================================================
+                 VARIATION A — EDITORIAL STUDIO & UNIFIED RAIL
+                 ============================================================== -->
+            <section class="mock-column" aria-label="Variation A">
+                <div class="iphone-shell">
+                    <div class="iphone-screen" id="phone-a">
+                        <!-- iOS Status Bar -->
+                        <div class="ios-status-bar">
+                            <span class="ios-time tabular">9:41</span>
+                            <div class="dynamic-island"><span class="dynamic-island-cam"></span></div>
+                            <div class="ios-status-icons" id="status-icons-a"></div>
+                        </div>
+
+                        <div class="phone-toast" id="toast-a"><span class="phone-toast-dot"></span><span class="toast-msg"></span></div>
+
+                        <!-- Scrollable App Content -->
+                        <div class="screen-scroll" id="screen-a"></div>
+
+                        <div class="ios-home-indicator"></div>
+                    </div>
+                </div>
+
+                <article class="rationale-card">
+                    <div class="rationale-header">
+                        <span class="rationale-title">A · Editorial Studio &amp; Unified Rail</span>
+                        <span class="rationale-tag">Polestar / Tesla</span>
+                    </div>
+                    <ul class="rationale-list">
+                        <li><strong>Zero visual obstruction:</strong> Large 44pt SoC &amp; range readout sits cleanly above the full-bleed Forest Green studio render with zero badges over wheels or bumpers.</li>
+                        <li><strong>Single linear 0–100% rail:</strong> Merges live 84% SoC fill, draggable 5%-stepped limit handle, and 80/90/100% chips into one cohesive card.</li>
+                        <li><strong>Calm state clarity:</strong> Hides idle telemetry boxes when stopped; surfaces full-width <em>Restart Charging</em> or 3-column live power when active.</li>
+                    </ul>
+                </article>
+            </section>
+
+            <!-- ==============================================================
+                 VARIATION B — ENERGY SPLIT-HERO & PRECISION CARDS
+                 ============================================================== -->
+            <section class="mock-column" aria-label="Variation B">
+                <div class="iphone-shell">
+                    <div class="iphone-screen" id="phone-b">
+                        <div class="ios-status-bar">
+                            <span class="ios-time tabular">9:41</span>
+                            <div class="dynamic-island"><span class="dynamic-island-cam"></span></div>
+                            <div class="ios-status-icons" id="status-icons-b"></div>
+                        </div>
+
+                        <div class="phone-toast" id="toast-b"><span class="phone-toast-dot"></span><span class="toast-msg"></span></div>
+
+                        <div class="screen-scroll" id="screen-b"></div>
+
+                        <div class="ios-home-indicator"></div>
+                    </div>
+                </div>
+
+                <article class="rationale-card">
+                    <div class="rationale-header">
+                        <span class="rationale-title">B · Energy Split-Hero &amp; Precision Cards</span>
+                        <span class="rationale-tag">Rivian / Lucid</span>
+                    </div>
+                    <ul class="rationale-list">
+                        <li><strong>High above-the-fold density:</strong> Left vertical meter + SoC pairs beside the right-framed car, bringing the primary CTA pill right into upper thumb reach.</li>
+                        <li><strong>Live projected WLTP range:</strong> Dragging the 0–100% slider previews real-time km targets (434 / 489 / 543 km) with Daily vs Extended rail zones.</li>
+                        <li><strong>2-column bento schedules:</strong> Scannable side-by-side Charging &amp; Trip tiles expand cleanly into a full-width inline editor drawer.</li>
+                    </ul>
+                </article>
+            </section>
+
+            <!-- ==============================================================
+                 VARIATION C — IMMERSIVE SHOWCASE & FROSTED SHEET
+                 ============================================================== -->
+            <section class="mock-column" aria-label="Variation C">
+                <div class="iphone-shell">
+                    <div class="iphone-screen" id="phone-c">
+                        <div class="ios-status-bar overlay-bar">
+                            <span class="ios-time tabular">9:41</span>
+                            <div class="dynamic-island"><span class="dynamic-island-cam"></span></div>
+                            <div class="ios-status-icons" id="status-icons-c"></div>
+                        </div>
+
+                        <div class="phone-toast" id="toast-c"><span class="phone-toast-dot"></span><span class="toast-msg"></span></div>
+
+                        <div class="screen-scroll" id="screen-c"></div>
+
+                        <div class="ios-home-indicator"></div>
+                    </div>
+                </div>
+
+                <article class="rationale-card">
+                    <div class="rationale-header">
+                        <span class="rationale-title">C · Immersive Showcase &amp; Frosted Sheet</span>
+                        <span class="rationale-tag">iOS 26 / Nordic Glass</span>
+                    </div>
+                    <ul class="rationale-list">
+                        <li><strong>Atmospheric depth &amp; thumb ergonomics:</strong> Dramatic top showcase gives way to a translucent glass sheet placing the primary action strip at natural thumb height.</li>
+                        <li><strong>Segmented 0–100% pack gauge:</strong> Tactile 10-cell battery pack visualization with live power ring when charging and zero clutter over the vehicle.</li>
+                        <li><strong>Native iOS inset grouping:</strong> Familiar single-surface schedule &amp; port rows keep long-term daily settings effortless and compact.</li>
+                    </ul>
+                </article>
+            </section>
+
+        </div>
+    </main>
+
+    <script>
+        /* ======================================================================
+           ASSETS, CLOUD STATE MODEL & SVG ICON LIBRARY
+           ====================================================================== */
+        const ASSETS = {
+            dark: {
+                plugged: "../Zeekr7X/Resources/Assets.xcassets/zeekr7x-rear34-charging-dark.imageset/zeekr7x-rear34-charging-dark.png",
+                unplugged: "../Zeekr7X/Resources/Assets.xcassets/zeekr7x-side-dark.imageset/zeekr7x-side-dark.png"
+            },
+            light: {
+                plugged: "../Zeekr7X/Resources/Assets.xcassets/zeekr7x-rear34-charging.imageset/zeekr7x-rear34-charging.png",
+                unplugged: "../Zeekr7X/Resources/Assets.xcassets/zeekr7x-side.imageset/zeekr7x-side.png"
+            }
+        };
+
+        const WLTP_MAX_KM = 543; // 100 kWh NMC / 94 kWh usable WLTP ceiling
+
+        const STATE_PRESETS = {
+            plugged_stopped: {
+                soc: 84,
+                rangeKm: 344,
+                limit: 80,
+                isPluggedIn: true,
+                isCharging: false,
+                isPortOpen: true,
+                powerKw: 11.0,
+                voltageLabel: "400 V 3P",
+                remainingMin: 24
+            },
+            charging: {
+                soc: 84,
+                rangeKm: 344,
+                limit: 90,
+                isPluggedIn: true,
+                isCharging: true,
+                isPortOpen: true,
+                powerKw: 11.0,
+                voltageLabel: "400 V 3P",
+                remainingMin: 24
+            },
+            unplugged: {
+                soc: 84,
+                rangeKm: 344,
+                limit: 80,
+                isPluggedIn: false,
+                isCharging: false,
+                isPortOpen: false,
+                powerKw: 11.0,
+                voltageLabel: "400 V 3P",
+                remainingMin: 24
+            }
+        };
+
+        const _params = new URLSearchParams(window.location.search);
+        let globalTheme = (_params.get("theme") === "light") ? "light" : "dark";
+        let globalPreset = STATE_PRESETS[_params.get("state")] ? _params.get("state") : "plugged_stopped";
+        document.documentElement.setAttribute("data-theme", globalTheme);
+
+        function createPhoneState(presetKey) {
+            const p = STATE_PRESETS[presetKey];
+            return {
+                ...p,
+                draftLimit: p.limit,
+                isDragging: false,
+                chargingPlan: {
+                    enabled: true,
+                    start: "08:30",
+                    end: "16:00",
+                    editing: false
+                },
+                travelPlan: {
+                    enabled: true,
+                    day: "Sat",
+                    time: "14:00",
+                    ac: true,
+                    wheelHeat: false,
+                    editing: false
+                }
+            };
+        }
+
+        const mockStates = {
+            a: createPhoneState(globalPreset),
+            b: createPhoneState(globalPreset),
+            c: createPhoneState(globalPreset)
+        };
+
+        const toastTimers = {};
+
+        function showToast(id, message) {
+            const el = document.getElementById(`toast-${id}`);
+            if (!el) return;
+            el.querySelector(".toast-msg").textContent = message;
+            el.classList.add("visible");
+            clearTimeout(toastTimers[id]);
+            toastTimers[id] = setTimeout(() => {
+                el.classList.remove("visible");
+            }, 2400);
+        }
+
+        /* Crisp SF-Symbol-inspired inline SVG icons */
+        const ICONS = {
+            chevLeft: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>`,
+            chevDown: (up = false) => `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(${up ? 180 : 0}deg);transition:transform .22s ease"><path d="M6 9l6 6 6-6"/></svg>`,
+            bolt: (size = 14) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 2L4.5 13.5h6.7L9.8 22l9.7-12h-6.8L13.5 2z"/></svg>`,
+            stop: (size = 11) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="3.2"/></svg>`,
+            plug: (size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V3"/><path d="M15 8V3"/><path d="M18 8v5a6 6 0 0 1-12 0V8h12z"/></svg>`,
+            leaf: (size = 12) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor"><path d="M19.5 4.5C12 4.5 5.5 8.5 5.5 16c0 1.4.3 2.7.9 3.8l4.8-4.8a1 1 0 1 1 1.4 1.4l-4.6 4.6c1 .4 2.1.5 3.3.5 5.8 0 9.7-4.7 9.7-12.5V4.5h-1.5z"/></svg>`,
+            clock: (size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v5l3.5 2"/></svg>`,
+            calendar: (size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18"/><path d="M8 2.5v4"/><path d="M16 2.5v4"/></svg>`,
+            port: (size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12.7 7.2L8.8 12.5h3.5l-.9 4.3 3.9-5.3h-3.5l.9-4.3z" fill="currentColor" stroke="none"/></svg>`,
+            road: (size = 13) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20L8.5 4"/><path d="M19 20L15.5 4"/><path d="M12 6v3M12 12v3M12 18v2"/></svg>`
+        };
+
+        /* Render crisp iOS 16 Pro status bar icons */
+        function renderStatusIcons(soc) {
+            return `
+                <svg width="16" height="11" viewBox="0 0 18 12" fill="currentColor" aria-hidden="true">
+                    <rect x="0" y="7" width="3" height="5" rx="1"/>
+                    <rect x="4.5" y="5" width="3" height="7" rx="1"/>
+                    <rect x="9" y="2.5" width="3" height="9.5" rx="1"/>
+                    <rect x="13.5" y="0" width="3" height="12" rx="1"/>
+                </svg>
+                <span style="font-size:11px;font-weight:700;letter-spacing:-0.02em">5G</span>
+                <svg width="25" height="12" viewBox="0 0 27 13" fill="none" aria-hidden="true">
+                    <rect x="0.75" y="0.75" width="22" height="11.5" rx="3.2" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.2"/>
+                    <rect x="2.2" y="2.2" width="${Math.max(3, Math.round(19 * (soc / 100)))}" height="8.6" rx="1.8" fill="currentColor"/>
+                    <path d="M24 4.5v4a1.6 1.6 0 0 0 0-4z" fill="currentColor" fill-opacity="0.5"/>
+                </svg>
+            `;
+        }
+
+        /* ======================================================================
+           DERIVED CONNECTION STATE HELPERS
+           ====================================================================== */
+        function getDerivedState(s) {
+            const limit = s.isDragging ? s.draftLimit : s.limit;
+            const projectedKm = Math.round((limit / 100) * WLTP_MAX_KM);
+            const carImgSrc = (s.isPluggedIn || s.isCharging) ? ASSETS[globalTheme].plugged : ASSETS[globalTheme].unplugged;
+
+            if (s.isCharging) {
+                return {
+                    kind: "charging",
+                    limit,
+                    projectedKm,
+                    carImgSrc,
+                    pillLabel: "Charging",
+                    pillTone: "pine",
+                    headline: "Actively Charging",
+                    subline: `Charging toward ${limit}% target`,
+                    shortStatus: `${s.powerKw.toFixed(1)} kW · ${s.remainingMin} min left`
+                };
+            }
+            if (s.isPluggedIn) {
+                const reached = s.soc >= limit;
+                return {
+                    kind: reached ? "completed" : "paused",
+                    limit,
+                    projectedKm,
+                    carImgSrc,
+                    pillLabel: "Plugged In",
+                    pillTone: reached ? "pine" : "amber",
+                    headline: reached ? "Target Limit Reached" : "Charging Stopped",
+                    subline: reached
+                        ? `Cable connected · Battery at ${s.soc}% (limit ${limit}%)`
+                        : `CCS2 cable connected · Ready to charge to ${limit}%`,
+                    shortStatus: reached ? "Cable Connected · Target Reached" : "Cable Connected · Stopped"
+                };
+            }
+            return {
+                kind: "unplugged",
+                limit,
+                projectedKm,
+                carImgSrc,
+                pillLabel: "Unplugged",
+                pillTone: "neutral",
+                headline: "No Cable Connected",
+                subline: "Plug in a Type 2 AC or CCS2 DC charger to start",
+                shortStatus: "No Cable Connected"
+            };
+        }
+
+        function getLongevityTip(limit) {
+            if (limit < 90) {
+                return {
+                    icon: ICONS.leaf(12),
+                    tone: "pine",
+                    text: "Keep daily limit below 90% for optimal NMC longevity."
+                };
+            }
+            return {
+                icon: ICONS.road(12),
+                tone: "amber",
+                text: "Extended range active — ideal for long highway trips."
+            };
+        }
+
+        /* ======================================================================
+           SHARED SCHEDULE EDITORS HTML BUILDERS
+           ====================================================================== */
+        function renderChargingPlanEditor(id, s) {
+            return `
+                <div class="accordion-body ${s.chargingPlan.editing ? "open" : ""}">
+                    <div class="accordion-inner">
+                        <div class="time-grid">
+                            <div class="field-box">
+                                <span class="eyebrow">Start</span>
+                                <input type="time" class="time-input" data-action="charge-start" data-mock="${id}" value="${s.chargingPlan.start}">
+                            </div>
+                            <div class="field-box">
+                                <span class="eyebrow">End</span>
+                                <input type="time" class="time-input" data-action="charge-end" data-mock="${id}" value="${s.chargingPlan.end}">
+                            </div>
+                        </div>
+                        <button type="button" class="save-plan-btn" data-action="save-charge-plan" data-mock="${id}">
+                            Save Charging Window
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderTravelPlanEditor(id, s) {
+            const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+            const options = days.map(d => `<option value="${d}" ${s.travelPlan.day === d ? "selected" : ""}>${d}</option>`).join("");
+            return `
+                <div class="accordion-body ${s.travelPlan.editing ? "open" : ""}">
+                    <div class="accordion-inner">
+                        <div class="time-grid">
+                            <div class="field-box">
+                                <span class="eyebrow">Day</span>
+                                <select class="day-select" data-action="trip-day" data-mock="${id}">${options}</select>
+                            </div>
+                            <div class="field-box">
+                                <span class="eyebrow">Departure</span>
+                                <input type="time" class="time-input" data-action="trip-time" data-mock="${id}" value="${s.travelPlan.time}">
+                            </div>
+                        </div>
+                        <div style="margin-top:8px;">
+                            <div class="mini-toggle-row">
+                                <span style="display:inline-flex;align-items:center;gap:6px;">
+                                    <span class="tag-pill tag-ac">AC</span> Cabin Preconditioning
+                                </span>
+                                <button type="button" class="ios-switch ${s.travelPlan.ac ? "on" : ""}" data-action="toggle-trip-ac" data-mock="${id}" aria-label="Cabin Preconditioning"></button>
+                            </div>
+                            <div class="mini-toggle-row">
+                                <span style="display:inline-flex;align-items:center;gap:6px;">
+                                    <span class="tag-pill tag-heat">HEAT</span> Steering Wheel Heating
+                                </span>
+                                <button type="button" class="ios-switch ${s.travelPlan.wheelHeat ? "on" : ""}" data-action="toggle-trip-wheel" data-mock="${id}" aria-label="Steering Wheel Heating"></button>
+                            </div>
+                        </div>
+                        <button type="button" class="save-plan-btn" data-action="save-trip-plan" data-mock="${id}">
+                            Save Trip Schedule
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        /* ======================================================================
+           RENDER VARIATION A — EDITORIAL STUDIO & UNIFIED RAIL
+           ====================================================================== */
+        function renderMockA() {
+            const s = mockStates.a;
+            const d = getDerivedState(s);
+            const tip = getLongevityTip(d.limit);
+            const targetFillWidth = d.limit > s.soc ? d.limit : 0;
+
+            return `
+                <div class="nav-header-a">
+                    <button type="button" class="nav-back" data-action="noop" data-mock="a">${ICONS.chevLeft}<span>Home</span></button>
+                    <span class="nav-title-center">Charging</span>
+                    <span class="status-pill ${d.pillTone}">
+                        <span class="state-dot" style="background:currentColor"></span>${d.pillLabel}
+                    </span>
+                </div>
+
+                <div class="a-body">
+                    <!-- 1. Crisp Typographic Hero + Completely Unobstructed Studio Vehicle -->
+                    <div class="a-hero-metrics">
+                        <div style="display:flex;flex-direction:column;gap:2px;">
+                            <div style="display:flex;align-items:baseline;">
+                                <span class="a-soc-num tabular">${s.soc}</span>
+                                <span class="a-soc-pct">%</span>
+                            </div>
+                            <span style="font-size:11px;color:var(--text-tertiary);">100 kWh NMC · 94 kWh usable</span>
+                        </div>
+                        <div class="a-range-stack">
+                            <span class="a-range-val tabular nowrap" style="color:var(--text-primary);">
+                                <span style="color:var(--accent-pine);display:inline-flex;">${s.isCharging ? ICONS.bolt(13) : ICONS.road(13)}</span>
+                                ${s.rangeKm} km
+                            </span>
+                            <span style="font-size:11px;color:var(--text-tertiary);">Estimated Range</span>
+                        </div>
+                    </div>
+
+                    <div class="car-stage-full a-car-stage">
+                        <div class="car-ambient-glow"></div>
+                        <div class="car-floor-shadow"></div>
+                        <div class="car-blend-x">
+                            <img class="car-img" src="${d.carImgSrc}" alt="2026 Zeekr 7X Forest Green">
+                        </div>
+                    </div>
+
+                    <!-- 2. Unified Linear 0–100% Battery & Draggable Limit Rail Card -->
+                    <div class="nordic-card a-card-pad ${s.isCharging ? "is-charging" : ""}">
+                        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-bottom:12px;">
+                            <div>
+                                <div class="eyebrow">Charge Limit</div>
+                                <div style="display:flex;align-items:baseline;gap:6px;margin-top:2px;">
+                                    <span class="tabular nowrap" data-limit-readout="a" style="font-size:23px;font-weight:600;color:var(--text-primary);">${d.limit}%</span>
+                                    <span class="nowrap" data-limit-badge="a" style="font-size:11.5px;font-weight:500;color:${d.limit < 90 ? "var(--accent-pine)" : "var(--heat-amber)"};">
+                                        ${s.isDragging ? "Release to set" : (d.limit < 90 ? "Daily Optimal" : (d.limit === 90 ? "Extended" : "Long Trip"))}
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="preset-row">
+                                ${[80, 90, 100].map(v => `
+                                    <button type="button" class="preset-chip ${d.limit === v ? "active" : ""}" data-action="preset-limit" data-mock="a" data-value="${v}">${v}%</button>
+                                `).join("")}
+                            </div>
+                        </div>
+
+                        <div class="limit-track-wrap" data-slider="a" role="slider" aria-valuemin="50" aria-valuemax="100" aria-valuenow="${d.limit}" tabindex="0">
+                            <div class="limit-track">
+                                <div class="limit-target-tint" style="width:${targetFillWidth}%"></div>
+                                <div class="limit-soc-fill ${s.soc >= 99 ? "full-rounded" : ""}" style="width:${s.soc}%">
+                                    <div class="charging-shimmer"></div>
+                                </div>
+                            </div>
+                            <div class="limit-marker-line" style="left:${d.limit === 100 ? "calc(100% - 2px)" : d.limit + "%"}"></div>
+                            <div class="limit-thumb" style="left:clamp(13px, ${d.limit}%, calc(100% - 13px))"></div>
+                        </div>
+
+                        <div class="limit-scale">
+                            <span class="scale-0">0%</span>
+                            <span class="scale-50">50%</span>
+                            <span class="scale-80">80%</span>
+                            <span class="scale-100">100%</span>
+                        </div>
+
+                        <div style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:11.5px;color:var(--text-secondary);">
+                            <span style="color:${tip.tone === "pine" ? "var(--accent-pine)" : "var(--heat-amber)"};display:inline-flex;flex-shrink:0;">${tip.icon}</span>
+                            <span>${tip.text}</span>
+                        </div>
+                    </div>
+
+                    <!-- 3. Context-Aware Charging Action Card -->
+                    <div class="nordic-card a-card-pad" style="display:flex;flex-direction:column;gap:12px;">
+                        <div style="display:flex;align-items:center;gap:11px;">
+                            <div style="width:38px;height:38px;border-radius:50%;background:${s.isCharging ? "var(--accent-pine-soft)" : "var(--bg-surface)"};color:${s.isPluggedIn ? "var(--accent-pine)" : "var(--text-tertiary)"};display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                                ${s.isCharging ? ICONS.bolt(17) : ICONS.plug(17)}
+                            </div>
+                            <div style="display:flex;flex-direction:column;gap:2px;">
+                                <span style="font-size:14.5px;font-weight:600;color:var(--text-primary);">${d.headline}</span>
+                                <span style="font-size:12px;color:var(--text-secondary);line-height:1.35;">${d.subline}</span>
+                            </div>
+                        </div>
+
+                        ${s.isCharging ? `
+                            <div class="telemetry-grid">
+                                <div class="telemetry-col">
+                                    <span class="eyebrow" style="font-size:9.5px;">Power</span>
+                                    <span class="telemetry-val accent tabular">${s.powerKw.toFixed(1)} kW</span>
+                                </div>
+                                <div class="telemetry-sep"></div>
+                                <div class="telemetry-col">
+                                    <span class="eyebrow" style="font-size:9.5px;">Voltage</span>
+                                    <span class="telemetry-val tabular">${s.voltageLabel}</span>
+                                </div>
+                                <div class="telemetry-sep"></div>
+                                <div class="telemetry-col">
+                                    <span class="eyebrow" style="font-size:9.5px;">Remaining</span>
+                                    <span class="telemetry-val tabular">${s.remainingMin} min</span>
+                                </div>
+                            </div>
+                            <button type="button" class="cta-secondary" data-action="stop-charging" data-mock="a">
+                                ${ICONS.stop(11)}<span>Stop Charging</span>
+                            </button>
+                        ` : (s.isPluggedIn ? `
+                            <button type="button" class="cta-primary" data-action="start-charging" data-mock="a">
+                                ${ICONS.bolt(14)}<span>Restart Charging</span>
+                            </button>
+                        ` : ``)}
+                    </div>
+
+                    <!-- 4. Hairline-Grouped Schedules Card -->
+                    <div style="display:flex;flex-direction:column;gap:7px;">
+                        <span class="eyebrow" style="padding-left:4px;">Schedules</span>
+                        <div class="nordic-card">
+                            <div class="sched-row">
+                                <div class="sched-row-head">
+                                    <button type="button" class="sched-trigger" data-action="edit-charge-plan" data-mock="a">
+                                        <span style="color:${s.chargingPlan.enabled ? "var(--accent-pine)" : "var(--text-secondary)"};display:inline-flex;">${ICONS.clock(17)}</span>
+                                        <div style="display:flex;flex-direction:column;gap:2px;">
+                                            <span style="font-size:14px;font-weight:600;color:var(--text-primary);display:inline-flex;align-items:center;gap:5px;">
+                                                Scheduled Charging ${ICONS.chevDown(s.chargingPlan.editing)}
+                                            </span>
+                                            <span class="tabular nowrap" style="font-size:12px;color:${s.chargingPlan.enabled ? "var(--accent-pine)" : "var(--text-tertiary)"};">
+                                                ${s.chargingPlan.enabled ? `${s.chargingPlan.start} – ${s.chargingPlan.end}` : `Paused · ${s.chargingPlan.start} – ${s.chargingPlan.end}`}
+                                            </span>
+                                        </div>
+                                    </button>
+                                    <button type="button" class="ios-switch ${s.chargingPlan.enabled ? "on" : ""}" data-action="toggle-charge-plan" data-mock="a" aria-label="Toggle Scheduled Charging"></button>
+                                </div>
+                                ${renderChargingPlanEditor("a", s)}
+                            </div>
+
+                            <div class="hairline-divider"></div>
+
+                            <div class="sched-row">
+                                <div class="sched-row-head">
+                                    <button type="button" class="sched-trigger" data-action="edit-trip-plan" data-mock="a">
+                                        <span style="color:${s.travelPlan.enabled ? "var(--accent-pine)" : "var(--text-secondary)"};display:inline-flex;">${ICONS.calendar(17)}</span>
+                                        <div style="display:flex;flex-direction:column;gap:2px;">
+                                            <span style="font-size:14px;font-weight:600;color:var(--text-primary);display:inline-flex;align-items:center;gap:5px;">
+                                                Scheduled Trip ${ICONS.chevDown(s.travelPlan.editing)}
+                                            </span>
+                                            <span class="tabular nowrap" style="font-size:12px;display:inline-flex;align-items:center;gap:6px;color:${s.travelPlan.enabled ? "var(--accent-pine)" : "var(--text-tertiary)"};">
+                                                ${s.travelPlan.day} · ${s.travelPlan.time}
+                                                ${s.travelPlan.ac ? `<span class="tag-pill tag-ac">AC</span>` : ``}
+                                                ${s.travelPlan.wheelHeat ? `<span class="tag-pill tag-heat">Wheel</span>` : ``}
+                                            </span>
+                                        </div>
+                                    </button>
+                                    <button type="button" class="ios-switch ${s.travelPlan.enabled ? "on" : ""}" data-action="toggle-trip-plan" data-mock="a" aria-label="Toggle Scheduled Trip"></button>
+                                </div>
+                                ${renderTravelPlanEditor("a", s)}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 5. Slim Charge Port Lid Row -->
+                    <div class="nordic-card a-card-pad" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                        <div style="display:flex;align-items:center;gap:11px;">
+                            <span style="color:${(s.isPluggedIn || s.isPortOpen) ? "var(--accent-pine)" : "var(--text-secondary)"};display:inline-flex;">${ICONS.port(19)}</span>
+                            <div style="display:flex;flex-direction:column;gap:2px;">
+                                <span style="font-size:14px;font-weight:600;color:var(--text-primary);">Charge Port Lid</span>
+                                <span style="font-size:11.5px;color:${(s.isPluggedIn || s.isPortOpen) ? "var(--accent-pine)" : "var(--text-secondary)"};">
+                                    ${s.isPluggedIn ? "Open · Cable Connected" : (s.isPortOpen ? "Open · Type 2 / CCS2" : "Closed · Type 2 / CCS2")}
+                                </span>
+                            </div>
+                        </div>
+                        ${s.isPluggedIn ? `
+                            <span class="status-pill pine">Open</span>
+                        ` : `
+                            <button type="button" class="port-btn ${s.isPortOpen ? "open" : ""}" data-action="toggle-port" data-mock="a">
+                                ${s.isPortOpen ? "Close" : "Open"}
+                            </button>
+                        `}
+                    </div>
+
+                    <div style="text-align:center;font-size:10.5px;color:var(--text-tertiary);padding-bottom:6px;">
+                        100 kWh NMC (94 kWh usable) · 800V DC · 22 kW 3-Phase AC
+                    </div>
+                </div>
+            `;
+        }
+
+        /* ======================================================================
+           RENDER VARIATION B — ENERGY SPLIT-HERO & PRECISION CARDS
+           ====================================================================== */
+        function renderMockB() {
+            const s = mockStates.b;
+            const d = getDerivedState(s);
+            const tip = getLongevityTip(d.limit);
+            const targetFillWidth = d.limit > s.soc ? d.limit : 0;
+
+            return `
+                <div class="b-nav">
+                    <button type="button" class="nav-back" data-action="noop" data-mock="b">${ICONS.chevLeft}<span>Home</span></button>
+                    <span class="nav-title-center">Power Controls</span>
+                    <span style="font-size:11px;font-weight:600;color:var(--accent-pine);display:inline-flex;align-items:center;gap:5px;">
+                        <span class="state-dot" style="background:var(--accent-pine)"></span>EU Live
+                    </span>
+                </div>
+
+                <div class="b-body">
+                    <!-- 1. Sleek Horizontal Energy Split-Hero -->
+                    <div class="b-split-hero">
+                        <div class="b-energy-left">
+                            <div class="b-meter-row">
+                                <div class="b-vert-meter" aria-hidden="true">
+                                    <div class="b-vert-fill" style="height:${s.soc}%"></div>
+                                </div>
+                                <div style="display:flex;flex-direction:column;">
+                                    <span class="b-soc-big tabular nowrap">${s.soc}<span style="font-size:18px;font-weight:500;color:var(--text-secondary);">%</span></span>
+                                    <span class="tabular nowrap" style="font-size:14.5px;font-weight:600;color:var(--text-primary);margin-top:2px;">${s.rangeKm} km</span>
+                                </div>
+                            </div>
+                            <span class="status-pill ${d.pillTone}" style="align-self:flex-start;">
+                                <span class="state-dot" style="background:currentColor"></span>${d.pillLabel}
+                            </span>
+                            <span style="font-size:10.5px;color:var(--text-tertiary);white-space:nowrap;">100 kWh · 94 usable</span>
+                        </div>
+
+                        <div class="b-car-right">
+                            <div class="car-ambient-glow"></div>
+                            <div class="car-floor-shadow"></div>
+                            <div class="car-blend-x split-feather">
+                                <img class="car-img" src="${d.carImgSrc}" alt="2026 Zeekr 7X Forest Green">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Immediate Bold Pill CTA Bar Right Beneath Hero -->
+                    ${s.isCharging ? `
+                        <div class="nordic-card" style="padding:12px 14px;display:flex;flex-direction:column;gap:10px;">
+                            <div class="telemetry-grid">
+                                <div class="telemetry-col">
+                                    <span class="eyebrow" style="font-size:9.5px;">Power</span>
+                                    <span class="telemetry-val accent tabular">${s.powerKw.toFixed(1)} kW</span>
+                                </div>
+                                <div class="telemetry-sep"></div>
+                                <div class="telemetry-col">
+                                    <span class="eyebrow" style="font-size:9.5px;">Voltage</span>
+                                    <span class="telemetry-val tabular">${s.voltageLabel}</span>
+                                </div>
+                                <div class="telemetry-sep"></div>
+                                <div class="telemetry-col">
+                                    <span class="eyebrow" style="font-size:9.5px;">Remaining</span>
+                                    <span class="telemetry-val tabular">${s.remainingMin} min</span>
+                                </div>
+                            </div>
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                                <span style="font-size:12px;color:var(--text-secondary);">Charging toward ${d.limit}% target</span>
+                                <button type="button" class="b-cta-pill secondary" data-action="stop-charging" data-mock="b">
+                                    ${ICONS.stop(10)}<span>Stop Charging</span>
+                                </button>
+                            </div>
+                        </div>
+                    ` : (s.isPluggedIn ? `
+                        <div class="b-cta-bar">
+                            <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
+                                <span style="font-size:12.5px;font-weight:600;color:var(--text-primary);">${d.headline}</span>
+                                <span style="font-size:11px;color:var(--text-secondary);">${s.soc >= d.limit ? `At ${s.soc}% (${d.limit}% cap)` : "Cable ready · Press to resume"}</span>
+                            </div>
+                            <button type="button" class="b-cta-pill" data-action="start-charging" data-mock="b">
+                                ${ICONS.bolt(13)}<span>Restart Charging</span>
+                            </button>
+                        </div>
+                    ` : `
+                        <div class="b-cta-bar">
+                            <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
+                                <span style="font-size:12.5px;font-weight:600;color:var(--text-primary);">No Cable Connected</span>
+                                <span style="font-size:11px;color:var(--text-secondary);">Type 2 AC / CCS2 DC port</span>
+                            </div>
+                            <button type="button" class="b-cta-pill ${s.isPortOpen ? "secondary" : ""}" data-action="toggle-port" data-mock="b">
+                                ${ICONS.port(13)}<span>${s.isPortOpen ? "Close Port" : "Open Port"}</span>
+                            </button>
+                        </div>
+                    `)}
+
+                    <!-- 3. Interactive Limit Card with Live Range Preview (80->434, 90->489, 100->543) -->
+                    <div class="nordic-card a-card-pad ${s.isCharging ? "is-charging" : ""}">
+                        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:10px;">
+                            <div>
+                                <div class="eyebrow">Charge Target</div>
+                                <div style="display:flex;align-items:baseline;gap:6px;margin-top:2px;">
+                                    <span class="tabular nowrap" data-limit-readout="b" style="font-size:25px;font-weight:700;color:var(--text-primary);">${d.limit}%</span>
+                                    <span style="font-size:12px;color:var(--text-tertiary);">→</span>
+                                    <span class="tabular nowrap" data-range-preview="b" style="font-size:16px;font-weight:600;color:var(--accent-pine);">${d.projectedKm} km</span>
+                                </div>
+                            </div>
+                            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
+                                <span style="font-size:10.5px;font-weight:600;color:${d.limit <= 80 ? "var(--accent-pine)" : "var(--heat-amber)"};" data-limit-badge="b">
+                                    ${d.limit <= 80 ? "Daily Optimal Zone" : (d.limit <= 90 ? "Extended Zone" : "100% Full Trip")}
+                                </span>
+                                <div class="preset-row">
+                                    ${[80, 90, 100].map(v => `
+                                        <button type="button" class="preset-chip ${d.limit === v ? "active" : ""}" data-action="preset-limit" data-mock="b" data-value="${v}">${v}%</button>
+                                    `).join("")}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="limit-track-wrap" data-slider="b" role="slider" aria-valuemin="50" aria-valuemax="100" aria-valuenow="${d.limit}" tabindex="0">
+                            <div class="limit-track">
+                                <!-- Daily Optimal (50-80%) vs Extended (85-100%) Zone Indicators -->
+                                <div class="limit-zone-band" style="left:50%;width:30%;border-bottom:2px solid var(--accent-pine);opacity:.45;"></div>
+                                <div class="limit-zone-band" style="left:80%;width:20%;border-bottom:2px solid var(--heat-amber);opacity:.45;"></div>
+                                <div class="limit-target-tint" style="width:${targetFillWidth}%"></div>
+                                <div class="limit-soc-fill ${s.soc >= 99 ? "full-rounded" : ""}" style="width:${s.soc}%">
+                                    <div class="charging-shimmer"></div>
+                                </div>
+                            </div>
+                            <div class="limit-marker-line" style="left:${d.limit === 100 ? "calc(100% - 2px)" : d.limit + "%"}"></div>
+                            <div class="limit-thumb" style="left:clamp(13px, ${d.limit}%, calc(100% - 13px))"></div>
+                        </div>
+
+                        <div class="limit-scale">
+                            <span class="scale-0">0%</span>
+                            <span class="scale-50">50%</span>
+                            <span class="scale-80">80%</span>
+                            <span class="scale-100">100%</span>
+                        </div>
+
+                        <div style="display:flex;align-items:center;gap:6px;margin-top:9px;font-size:11px;color:var(--text-secondary);">
+                            <span style="color:${tip.tone === "pine" ? "var(--accent-pine)" : "var(--heat-amber)"};display:inline-flex;flex-shrink:0;">${tip.icon}</span>
+                            <span>${tip.text}</span>
+                        </div>
+                    </div>
+
+                    <!-- 4. Side-by-Side 2-Column Schedule Tiles -->
+                    <div class="b-tiles-grid">
+                        <div class="b-tile ${s.chargingPlan.editing ? "expanded" : ""}" data-action="edit-charge-plan" data-mock="b">
+                            <div class="b-tile-top">
+                                <span class="b-tile-icon ${s.chargingPlan.enabled ? "active" : ""}">${ICONS.clock(15)}</span>
+                                <button type="button" class="ios-switch ${s.chargingPlan.enabled ? "on" : ""}" data-action="toggle-charge-plan" data-mock="b" aria-label="Toggle Charging Window"></button>
+                            </div>
+                            <div>
+                                <div style="font-size:12.5px;font-weight:600;color:var(--text-primary);">Charging Window</div>
+                                <div class="tabular nowrap" style="font-size:12px;font-weight:600;margin-top:3px;color:${s.chargingPlan.enabled ? "var(--accent-pine)" : "var(--text-tertiary)"};">
+                                    ${s.chargingPlan.start} – ${s.chargingPlan.end}
+                                </div>
+                                <div style="font-size:10.5px;color:var(--text-tertiary);margin-top:4px;display:flex;align-items:center;gap:3px;">
+                                    <span>${s.chargingPlan.editing ? "Hide editor" : "Edit window"}</span> ${ICONS.chevDown(s.chargingPlan.editing)}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="b-tile ${s.travelPlan.editing ? "expanded" : ""}" data-action="edit-trip-plan" data-mock="b">
+                            <div class="b-tile-top">
+                                <span class="b-tile-icon ${s.travelPlan.enabled ? "active" : ""}">${ICONS.calendar(15)}</span>
+                                <button type="button" class="ios-switch ${s.travelPlan.enabled ? "on" : ""}" data-action="toggle-trip-plan" data-mock="b" aria-label="Toggle Scheduled Trip"></button>
+                            </div>
+                            <div>
+                                <div style="font-size:12.5px;font-weight:600;color:var(--text-primary);">Scheduled Trip</div>
+                                <div class="tabular nowrap" style="font-size:12px;font-weight:600;margin-top:3px;color:${s.travelPlan.enabled ? "var(--accent-pine)" : "var(--text-tertiary)"};">
+                                    ${s.travelPlan.day} · ${s.travelPlan.time}
+                                </div>
+                                <div style="font-size:10.5px;color:var(--text-tertiary);margin-top:4px;display:flex;align-items:center;gap:4px;">
+                                    <span>${s.travelPlan.ac ? "AC" : "Off"}${s.travelPlan.wheelHeat ? "+Wheel" : ""}</span> ${ICONS.chevDown(s.travelPlan.editing)}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Full-Width Inline Schedule Drawer When Either Tile Is Expanded -->
+                    ${(s.chargingPlan.editing || s.travelPlan.editing) ? `
+                        <div class="nordic-card" style="padding:2px 14px 14px;">
+                            ${s.chargingPlan.editing ? `
+                                <div style="padding-top:10px;">
+                                    <span class="eyebrow">Edit Charging Window</span>
+                                    ${renderChargingPlanEditor("b", s)}
+                                </div>
+                            ` : `
+                                <div style="padding-top:10px;">
+                                    <span class="eyebrow">Edit Scheduled Trip</span>
+                                    ${renderTravelPlanEditor("b", s)}
+                                </div>
+                            `}
+                        </div>
+                    ` : ``}
+
+                    <!-- 5. Compact Charge Port Status Bar -->
+                    <div class="nordic-card" style="padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                        <div style="display:flex;align-items:center;gap:9px;">
+                            <span style="color:${(s.isPluggedIn || s.isPortOpen) ? "var(--accent-pine)" : "var(--text-secondary)"};display:inline-flex;">${ICONS.port(17)}</span>
+                            <span style="font-size:13px;font-weight:600;color:var(--text-primary);">Charge Port Lid</span>
+                        </div>
+                        ${s.isPluggedIn ? `
+                            <span class="nowrap" style="font-size:11.5px;font-weight:600;color:var(--accent-pine);">Open · Cable Connected</span>
+                        ` : `
+                            <div style="display:flex;align-items:center;gap:8px;">
+                                <span style="font-size:11.5px;color:var(--text-secondary);">${s.isPortOpen ? "Open" : "Closed"}</span>
+                                <button type="button" class="port-btn ${s.isPortOpen ? "open" : ""}" data-action="toggle-port" data-mock="b">
+                                    ${s.isPortOpen ? "Close" : "Open"}
+                                </button>
+                            </div>
+                        `}
+                    </div>
+                </div>
+            `;
+        }
+
+        /* ======================================================================
+           RENDER VARIATION C — IMMERSIVE SHOWCASE & FROSTED SHEET
+           ====================================================================== */
+        function renderMockC() {
+            const s = mockStates.c;
+            const d = getDerivedState(s);
+            const tip = getLongevityTip(d.limit);
+            const targetFillWidth = d.limit > s.soc ? d.limit : 0;
+
+            return `
+                <div class="c-root">
+                    <!-- 1. Dramatic Top Full-Bleed Studio Showcase -->
+                    <div class="c-showcase">
+                        <div class="c-floating-nav">
+                            <button type="button" class="glass-circle-btn" data-action="noop" data-mock="c" aria-label="Back">${ICONS.chevLeft}</button>
+
+                            <div class="glass-status-pill" style="color:${d.pillTone === "pine" ? "var(--accent-pine)" : (d.pillTone === "amber" ? "var(--heat-amber)" : "var(--text-secondary)")};">
+                                <span class="state-dot" style="background:currentColor"></span>
+                                <span>${s.isCharging ? `Charging · ${s.powerKw.toFixed(1)} kW` : (s.isPluggedIn ? (s.soc >= d.limit ? "Plugged In · Complete" : "Plugged In · Stopped") : "Unplugged")}</span>
+                            </div>
+
+                            ${s.isPluggedIn ? `
+                                <span class="glass-circle-btn" style="color:var(--accent-pine);cursor:default;" aria-label="Cable Connected">${ICONS.plug(15)}</span>
+                            ` : `
+                                <button type="button" class="glass-circle-btn" data-action="toggle-port" data-mock="c" style="color:${s.isPortOpen ? "var(--accent-pine)" : "var(--text-primary)"};" aria-label="Charge Port Lid">${ICONS.port(16)}</button>
+                            `}
+                        </div>
+
+                        <div class="c-hero-type">
+                            <div class="c-hero-main tabular">${s.rangeKm} km <span style="opacity:.35;margin:0 4px;">·</span> ${s.soc}%</div>
+                            <div style="font-size:11px;color:var(--text-tertiary);margin-top:2px;">Zeekr 7X Privilege AWD · 100 kWh NMC</div>
+                        </div>
+
+                        <div class="car-stage-full c-car-stage">
+                            <div class="car-ambient-glow"></div>
+                            <div class="car-floor-shadow"></div>
+                            <div class="car-blend-x">
+                                <img class="car-img" src="${d.carImgSrc}" alt="2026 Zeekr 7X Forest Green">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Rising Frosted Glass Sheet (Thumb-Zone Ergonomics) -->
+                    <div class="c-sheet">
+                        <div class="c-grabber"></div>
+
+                        <!-- Immediate Contextual Action Strip at Top of Sheet -->
+                        ${s.isCharging ? `
+                            <div class="c-action-strip">
+                                <div style="display:flex;align-items:center;gap:11px;min-width:0;">
+                                    <svg width="42" height="42" viewBox="0 0 42 42" style="flex-shrink:0;">
+                                        <circle cx="21" cy="21" r="17" fill="none" stroke="var(--border-subtle)" stroke-width="3"/>
+                                        <circle cx="21" cy="21" r="17" fill="none" stroke="var(--accent-pine)" stroke-width="3" stroke-linecap="round" stroke-dasharray="106.8" stroke-dashoffset="28" transform="rotate(-90 21 21)"/>
+                                        <text x="21" y="24" text-anchor="middle" fill="var(--text-primary)" font-size="10" font-weight="700">${s.powerKw.toFixed(0)}kW</text>
+                                    </svg>
+                                    <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
+                                        <span class="tabular nowrap" style="font-size:13.5px;font-weight:600;color:var(--text-primary);">${s.powerKw.toFixed(1)} kW · ${s.voltageLabel}</span>
+                                        <span class="tabular nowrap" style="font-size:11.5px;color:var(--accent-pine);">${s.remainingMin} min to ${d.limit}%</span>
+                                    </div>
+                                </div>
+                                <button type="button" class="c-action-btn stop" data-action="stop-charging" data-mock="c">
+                                    ${ICONS.stop(10)}<span>Stop Charging</span>
+                                </button>
+                            </div>
+                        ` : (s.isPluggedIn ? `
+                            <div class="c-action-strip">
+                                <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
+                                    <span style="font-size:13.5px;font-weight:600;color:var(--text-primary);">${d.headline}</span>
+                                    <span style="font-size:11.5px;color:var(--text-secondary);">${s.soc >= d.limit ? `Target ${d.limit}% reached` : "Cable connected · Ready"}</span>
+                                </div>
+                                <button type="button" class="c-action-btn" data-action="start-charging" data-mock="c">
+                                    ${ICONS.bolt(13)}<span>Restart Charging</span>
+                                </button>
+                            </div>
+                        ` : `
+                            <div class="c-action-strip">
+                                <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
+                                    <span style="font-size:13.5px;font-weight:600;color:var(--text-primary);">No Cable Connected</span>
+                                    <span style="font-size:11.5px;color:var(--text-secondary);">Port is ${s.isPortOpen ? "open" : "closed"} · Ready to plug in</span>
+                                </div>
+                                <button type="button" class="c-action-btn ${s.isPortOpen ? "stop" : ""}" data-action="toggle-port" data-mock="c">
+                                    ${ICONS.port(13)}<span>${s.isPortOpen ? "Close Port" : "Open Port"}</span>
+                                </button>
+                            </div>
+                        `)}
+
+                        <!-- Full-Width Linear 0–100% Battery Pack Gauge -->
+                        <div class="nordic-card a-card-pad ${s.isCharging ? "is-charging" : ""}">
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:11px;">
+                                <div>
+                                    <div class="eyebrow">Battery Pack Limit</div>
+                                    <div class="tabular nowrap" data-limit-readout="c" style="font-size:21px;font-weight:600;margin-top:1px;color:var(--text-primary);">
+                                        ${d.limit}% <span style="font-size:12px;font-weight:500;color:${d.limit < 90 ? "var(--accent-pine)" : "var(--heat-amber)"};" data-limit-badge="c">${s.isDragging ? "· Releasing…" : (d.limit < 90 ? "· Daily Optimal" : "· Extended")}</span>
+                                    </div>
+                                </div>
+                                <div class="preset-row">
+                                    ${[80, 90, 100].map(v => `
+                                        <button type="button" class="preset-chip ${d.limit === v ? "active" : ""}" data-action="preset-limit" data-mock="c" data-value="${v}">${v}%</button>
+                                    `).join("")}
+                                </div>
+                            </div>
+
+                            <div class="limit-track-wrap" data-slider="c" role="slider" aria-valuemin="50" aria-valuemax="100" aria-valuenow="${d.limit}" tabindex="0">
+                                <div class="c-pack-gauge-track">
+                                    <div class="limit-target-tint" style="width:${targetFillWidth}%"></div>
+                                    <div class="limit-soc-fill ${s.soc >= 99 ? "full-rounded" : ""}" style="width:${s.soc}%">
+                                        <div class="charging-shimmer"></div>
+                                    </div>
+                                    <div class="c-pack-cells">${"<span></span>".repeat(10)}</div>
+                                </div>
+                                <div class="limit-marker-line" style="left:${d.limit === 100 ? "calc(100% - 2px)" : d.limit + "%"}"></div>
+                                <div class="limit-thumb" style="left:clamp(13px, ${d.limit}%, calc(100% - 13px))"></div>
+                            </div>
+
+                            <div class="limit-scale">
+                                <span class="scale-0">0%</span>
+                                <span class="scale-50">50%</span>
+                                <span class="scale-80">80%</span>
+                                <span class="scale-100">100%</span>
+                            </div>
+
+                            <div style="display:flex;align-items:center;gap:6px;margin-top:9px;font-size:11px;color:var(--text-secondary);">
+                                <span style="color:${tip.tone === "pine" ? "var(--accent-pine)" : "var(--heat-amber)"};display:inline-flex;flex-shrink:0;">${tip.icon}</span>
+                                <span>${tip.text}</span>
+                            </div>
+                        </div>
+
+                        <!-- Clean iOS Inset-Grouped Rows -->
+                        <div class="c-inset-group">
+                            <div class="c-inset-row">
+                                <div class="sched-row-head">
+                                    <button type="button" class="sched-trigger" data-action="edit-charge-plan" data-mock="c">
+                                        <span style="width:28px;height:28px;border-radius:8px;background:${s.chargingPlan.enabled ? "var(--accent-pine-soft)" : "var(--bg-surface)"};color:${s.chargingPlan.enabled ? "var(--accent-pine)" : "var(--text-secondary)"};display:flex;align-items:center;justify-content:center;flex-shrink:0;">${ICONS.clock(15)}</span>
+                                        <div style="display:flex;flex-direction:column;gap:1px;">
+                                            <span style="font-size:13.5px;font-weight:600;color:var(--text-primary);display:inline-flex;align-items:center;gap:5px;">
+                                                Scheduled Charging ${ICONS.chevDown(s.chargingPlan.editing)}
+                                            </span>
+                                            <span class="tabular nowrap" style="font-size:11.5px;color:${s.chargingPlan.enabled ? "var(--accent-pine)" : "var(--text-tertiary)"};">${s.chargingPlan.start} – ${s.chargingPlan.end}</span>
+                                        </div>
+                                    </button>
+                                    <button type="button" class="ios-switch ${s.chargingPlan.enabled ? "on" : ""}" data-action="toggle-charge-plan" data-mock="c" aria-label="Toggle Scheduled Charging"></button>
+                                </div>
+                                ${renderChargingPlanEditor("c", s)}
+                            </div>
+
+                            <div class="c-inset-divider"></div>
+
+                            <div class="c-inset-row">
+                                <div class="sched-row-head">
+                                    <button type="button" class="sched-trigger" data-action="edit-trip-plan" data-mock="c">
+                                        <span style="width:28px;height:28px;border-radius:8px;background:${s.travelPlan.enabled ? "var(--accent-pine-soft)" : "var(--bg-surface)"};color:${s.travelPlan.enabled ? "var(--accent-pine)" : "var(--text-secondary)"};display:flex;align-items:center;justify-content:center;flex-shrink:0;">${ICONS.calendar(15)}</span>
+                                        <div style="display:flex;flex-direction:column;gap:1px;">
+                                            <span style="font-size:13.5px;font-weight:600;color:var(--text-primary);display:inline-flex;align-items:center;gap:5px;">
+                                                Scheduled Trip ${ICONS.chevDown(s.travelPlan.editing)}
+                                            </span>
+                                            <span class="tabular nowrap" style="font-size:11.5px;color:${s.travelPlan.enabled ? "var(--accent-pine)" : "var(--text-tertiary)"};display:inline-flex;align-items:center;gap:5px;">
+                                                ${s.travelPlan.day} · ${s.travelPlan.time}
+                                                ${s.travelPlan.ac ? `<span class="tag-pill tag-ac">AC</span>` : ``}
+                                                ${s.travelPlan.wheelHeat ? `<span class="tag-pill tag-heat">Wheel</span>` : ``}
+                                            </span>
+                                        </div>
+                                    </button>
+                                    <button type="button" class="ios-switch ${s.travelPlan.enabled ? "on" : ""}" data-action="toggle-trip-plan" data-mock="c" aria-label="Toggle Scheduled Trip"></button>
+                                </div>
+                                ${renderTravelPlanEditor("c", s)}
+                            </div>
+
+                            <div class="c-inset-divider"></div>
+
+                            <div class="c-inset-row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+                                <div style="display:flex;align-items:center;gap:11px;">
+                                    <span style="width:28px;height:28px;border-radius:8px;background:${(s.isPluggedIn || s.isPortOpen) ? "var(--accent-pine-soft)" : "var(--bg-surface)"};color:${(s.isPluggedIn || s.isPortOpen) ? "var(--accent-pine)" : "var(--text-secondary)"};display:flex;align-items:center;justify-content:center;flex-shrink:0;">${ICONS.port(15)}</span>
+                                    <div style="display:flex;flex-direction:column;gap:1px;">
+                                        <span style="font-size:13.5px;font-weight:600;color:var(--text-primary);">Charge Port Lid</span>
+                                        <span style="font-size:11.5px;color:${(s.isPluggedIn || s.isPortOpen) ? "var(--accent-pine)" : "var(--text-secondary)"};">
+                                            ${s.isPluggedIn ? "Open · Cable Connected" : (s.isPortOpen ? "Open · Type 2 / CCS2" : "Closed · Type 2 / CCS2")}
+                                        </span>
+                                    </div>
+                                </div>
+                                ${s.isPluggedIn ? `
+                                    <span class="status-pill pine">Open</span>
+                                ` : `
+                                    <button type="button" class="port-btn ${s.isPortOpen ? "open" : ""}" data-action="toggle-port" data-mock="c">
+                                        ${s.isPortOpen ? "Close" : "Open"}
+                                    </button>
+                                `}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        /* ======================================================================
+           RENDER ORCHESTRATION & LIVE SLIDER BINDING
+           ====================================================================== */
+        function renderPhone(id) {
+            const screen = document.getElementById(`screen-${id}`);
+            const icons = document.getElementById(`status-icons-${id}`);
+            if (!screen || !icons) return;
+
+            const scrollTop = screen.scrollTop;
+            icons.innerHTML = renderStatusIcons(mockStates[id].soc);
+
+            if (id === "a") screen.innerHTML = renderMockA();
+            else if (id === "b") screen.innerHTML = renderMockB();
+            else if (id === "c") screen.innerHTML = renderMockC();
+
+            screen.scrollTop = scrollTop;
+            bindSlider(id);
+        }
+
+        function renderAll() {
+            renderPhone("a");
+            renderPhone("b");
+            renderPhone("c");
+        }
+
+        function bindSlider(id) {
+            const wrap = document.querySelector(`[data-slider="${id}"]`);
+            if (!wrap) return;
+
+            const s = mockStates[id];
+            const updateFromClientX = (clientX) => {
+                const rect = wrap.getBoundingClientRect();
+                const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+                const raw = ratio * 100;
+                const snapped = Math.round(raw / 5) * 5;
+                const clamped = Math.min(100, Math.max(50, snapped));
+                if (clamped !== s.draftLimit) {
+                    s.draftLimit = clamped;
+                    syncLiveSliderVisuals(id, wrap, clamped);
+                }
+            };
+
+            wrap.addEventListener("pointerdown", (e) => {
+                e.preventDefault();
+                s.isDragging = true;
+                s.draftLimit = s.limit;
+                wrap.classList.add("dragging");
+                wrap.setPointerCapture(e.pointerId);
+                updateFromClientX(e.clientX);
+                syncLiveSliderVisuals(id, wrap, s.draftLimit);
+            });
+
+            wrap.addEventListener("pointermove", (e) => {
+                if (!s.isDragging) return;
+                updateFromClientX(e.clientX);
+            });
+
+            const finishDrag = () => {
+                if (!s.isDragging) return;
+                s.isDragging = false;
+                wrap.classList.remove("dragging");
+                const changed = s.draftLimit !== s.limit;
+                s.limit = s.draftLimit;
+                renderPhone(id);
+                if (changed) {
+                    showToast(id, `Charge limit set to ${s.limit}%`);
+                }
+            };
+
+            wrap.addEventListener("pointerup", finishDrag);
+            wrap.addEventListener("pointercancel", finishDrag);
+
+            wrap.addEventListener("keydown", (e) => {
+                if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+                    e.preventDefault();
+                    s.limit = Math.min(100, s.limit + 5);
+                    s.draftLimit = s.limit;
+                    renderPhone(id);
+                    showToast(id, `Charge limit set to ${s.limit}%`);
+                } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+                    e.preventDefault();
+                    s.limit = Math.max(50, s.limit - 5);
+                    s.draftLimit = s.limit;
+                    renderPhone(id);
+                    showToast(id, `Charge limit set to ${s.limit}%`);
+                }
+            });
+        }
+
+        /* Smooth 60fps DOM update during drag without tearing down DOM */
+        function syncLiveSliderVisuals(id, wrap, draftVal) {
+            const s = mockStates[id];
+            const card = wrap.closest(".nordic-card");
+            if (!card) return;
+
+            const tint = card.querySelector(".limit-target-tint");
+            const marker = card.querySelector(".limit-marker-line");
+            const thumb = card.querySelector(".limit-thumb");
+
+            if (tint) tint.style.width = `${draftVal > s.soc ? draftVal : 0}%`;
+            if (marker) marker.style.left = draftVal === 100 ? "calc(100% - 2px)" : `${draftVal}%`;
+            if (thumb) thumb.style.left = `clamp(13px, ${draftVal}%, calc(100% - 13px))`;
+
+            const readout = card.querySelector(`[data-limit-readout="${id}"]`);
+            if (readout) {
+                if (id === "c") {
+                    readout.innerHTML = `${draftVal}% <span style="font-size:12px;font-weight:500;color:${draftVal < 90 ? "var(--accent-pine)" : "var(--heat-amber)"};" data-limit-badge="c">· Release to set</span>`;
+                } else {
+                    readout.textContent = `${draftVal}%`;
+                }
+            }
+
+            const rangePreview = card.querySelector(`[data-range-preview="${id}"]`);
+            if (rangePreview) {
+                rangePreview.textContent = `${Math.round((draftVal / 100) * WLTP_MAX_KM)} km`;
+            }
+
+            const badge = card.querySelector(`[data-limit-badge="${id}"]`);
+            if (badge && id !== "c") {
+                badge.textContent = s.isDragging ? "Release to apply" : (draftVal < 90 ? "Daily Optimal" : "Extended");
+                badge.style.color = draftVal < 90 ? "var(--accent-pine)" : "var(--heat-amber)";
+            }
+
+            card.querySelectorAll(".preset-chip").forEach(btn => {
+                btn.classList.toggle("active", Number(btn.dataset.value) === draftVal);
+            });
+        }
+
+        /* ======================================================================
+           EVENT DELEGATION FOR ALL INTERACTIVE CONTROLS
+           ====================================================================== */
+        document.addEventListener("click", (e) => {
+            // 1. Global Theme Switcher
+            const themeBtn = e.target.closest("[data-theme-btn]");
+            if (themeBtn) {
+                globalTheme = themeBtn.dataset.themeBtn;
+                document.documentElement.setAttribute("data-theme", globalTheme);
+                document.querySelectorAll("[data-theme-btn]").forEach(b => b.classList.toggle("active", b === themeBtn));
+                renderAll();
+                return;
+            }
+
+            // 2. Global Vehicle State Switcher
+            const stateBtn = e.target.closest("[data-state-btn]");
+            if (stateBtn) {
+                globalPreset = stateBtn.dataset.stateBtn;
+                document.querySelectorAll("[data-state-btn]").forEach(b => b.classList.toggle("active", b === stateBtn));
+                mockStates.a = createPhoneState(globalPreset);
+                mockStates.b = createPhoneState(globalPreset);
+                mockStates.c = createPhoneState(globalPreset);
+                renderAll();
+                return;
+            }
+
+            // 3. Per-Phone Actions
+            const el = e.target.closest("[data-action]");
+            if (!el) return;
+
+            const action = el.dataset.action;
+            const id = el.dataset.mock;
+            const s = mockStates[id];
+            if (!s) return;
+
+            // Prevent tile click when tapping nested iOS toggle switch
+            if (e.target.closest(".ios-switch") && action !== "toggle-charge-plan" && action !== "toggle-trip-plan" && action !== "toggle-trip-ac" && action !== "toggle-trip-wheel") {
+                return;
+            }
+
+            switch (action) {
+                case "preset-limit": {
+                    const val = Number(el.dataset.value);
+                    s.limit = val;
+                    s.draftLimit = val;
+                    if (s.isCharging && s.soc >= s.limit) {
+                        s.isCharging = false;
+                        showToast(id, `Limit ${val}% reached · Charging stopped`);
+                    } else {
+                        showToast(id, `Charge limit set to ${val}%`);
+                    }
+                    renderPhone(id);
+                    break;
+                }
+                case "start-charging": {
+                    if (s.soc >= s.limit) {
+                        s.limit = Math.min(100, Math.ceil((s.soc + 5) / 5) * 5);
+                        s.draftLimit = s.limit;
+                        showToast(id, `Limit raised to ${s.limit}% · Charging started`);
+                    } else {
+                        showToast(id, `Charging started · ${s.powerKw.toFixed(1)} kW`);
+                    }
+                    s.isCharging = true;
+                    s.isPluggedIn = true;
+                    s.isPortOpen = true;
+                    renderPhone(id);
+                    break;
+                }
+                case "stop-charging": {
+                    s.isCharging = false;
+                    renderPhone(id);
+                    showToast(id, "Charging stopped · Cable remains connected");
+                    break;
+                }
+                case "toggle-port": {
+                    if (s.isPluggedIn) return;
+                    s.isPortOpen = !s.isPortOpen;
+                    renderPhone(id);
+                    showToast(id, s.isPortOpen ? "Charge port opened (RDO)" : "Charge port closed (RDC)");
+                    break;
+                }
+                case "edit-charge-plan": {
+                    s.chargingPlan.editing = !s.chargingPlan.editing;
+                    if (id === "b" && s.chargingPlan.editing) s.travelPlan.editing = false;
+                    renderPhone(id);
+                    break;
+                }
+                case "toggle-charge-plan": {
+                    e.stopPropagation();
+                    s.chargingPlan.enabled = !s.chargingPlan.enabled;
+                    renderPhone(id);
+                    showToast(id, s.chargingPlan.enabled
+                        ? `Charging plan enabled (${s.chargingPlan.start}–${s.chargingPlan.end})`
+                        : "Scheduled charging paused");
+                    break;
+                }
+                case "save-charge-plan": {
+                    s.chargingPlan.enabled = true;
+                    s.chargingPlan.editing = false;
+                    renderPhone(id);
+                    showToast(id, `Saved charging window ${s.chargingPlan.start}–${s.chargingPlan.end}`);
+                    break;
+                }
+                case "edit-trip-plan": {
+                    s.travelPlan.editing = !s.travelPlan.editing;
+                    if (id === "b" && s.travelPlan.editing) s.chargingPlan.editing = false;
+                    renderPhone(id);
+                    break;
+                }
+                case "toggle-trip-plan": {
+                    e.stopPropagation();
+                    s.travelPlan.enabled = !s.travelPlan.enabled;
+                    renderPhone(id);
+                    showToast(id, s.travelPlan.enabled
+                        ? `Trip enabled (${s.travelPlan.day} · ${s.travelPlan.time})`
+                        : "Scheduled trip paused");
+                    break;
+                }
+                case "toggle-trip-ac": {
+                    s.travelPlan.ac = !s.travelPlan.ac;
+                    renderPhone(id);
+                    break;
+                }
+                case "toggle-trip-wheel": {
+                    s.travelPlan.wheelHeat = !s.travelPlan.wheelHeat;
+                    renderPhone(id);
+                    break;
+                }
+                case "save-trip-plan": {
+                    s.travelPlan.enabled = true;
+                    s.travelPlan.editing = false;
+                    renderPhone(id);
+                    showToast(id, `Saved trip · ${s.travelPlan.day} ${s.travelPlan.time}`);
+                    break;
+                }
+                case "noop": {
+                    showToast(id, "Back to Zeekr 7X Home");
+                    break;
+                }
+            }
+        });
+
+        /* Sync time & day inputs live into state */
+        document.addEventListener("change", (e) => {
+            const el = e.target;
+            const action = el.dataset.action;
+            const id = el.dataset.mock;
+            if (!action || !id || !mockStates[id]) return;
+
+            const s = mockStates[id];
+            if (action === "charge-start") s.chargingPlan.start = el.value || "08:30";
+            else if (action === "charge-end") s.chargingPlan.end = el.value || "16:00";
+            else if (action === "trip-day") s.travelPlan.day = el.value || "Sat";
+            else if (action === "trip-time") s.travelPlan.time = el.value || "14:00";
+        });
+
+        /* Sync toolbar button active state with initial URL parameters & render */
+        document.querySelectorAll("[data-theme-btn]").forEach(b => b.classList.toggle("active", b.dataset.themeBtn === globalTheme));
+        document.querySelectorAll("[data-state-btn]").forEach(b => b.classList.toggle("active", b.dataset.stateBtn === globalPreset));
+        renderAll();
+    </script>
+</body>
+</html>

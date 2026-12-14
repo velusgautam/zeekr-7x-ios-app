@@ -1,0 +1,5 @@
+// Copy this file to `Local.xcconfig` (gitignored) to configure personal code signing
+// and bundle identifier overrides without modifying tracked project files.
+
+DEVELOPMENT_TEAM = YOUR_APPLE_TEAM_ID
+PRODUCT_BUNDLE_IDENTIFIER = com.yourname.zeekr7x
