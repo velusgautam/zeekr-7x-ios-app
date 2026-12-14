@@ -12,7 +12,7 @@
 [![Themes](https://img.shields.io/badge/Themes-Nordic%20Night%20%26%20Frost-1A1E1C?style=flat-square)](Zeekr7X/Theme/NordicTheme.swift)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-34D399?style=flat-square&labelColor=141715)](Zeekr7X.xcodeproj)
 
-[Highlights](#highlights) · [Studio Twin](#live-vehicle-state-studio-gallery) · [Themes](#adaptive-nordic-themes) · [Architecture](#architecture) · [Quick Start](#quick-start) · [Specifications](#2026-zeekr-7x-privilege-awd-eu-specs)
+[Highlights](#highlights) · [Trip Orchestrator](#trip-orchestrator--future-date-scheduled-trips) · [Studio Twin](#live-vehicle-state-studio-gallery) · [Themes](#adaptive-nordic-themes) · [Architecture](#architecture) · [Quick Start](#quick-start) · [Specifications](#2026-zeekr-7x-privilege-awd-eu-specs)
 
 <br />
 
@@ -48,7 +48,7 @@ Built in pure SwiftUI with zero external package dependencies, **Zeekr 7X Nordic
   <tr>
     <td width="50%" valign="top">
       <h3>800V Charging &amp; Telemetry</h3>
-      <p>Monitor peak DC fast-charging up to <strong>420 kW</strong> and 3-phase <strong>22 kW AC</strong> sessions, set target charge limits, toggle <strong>3.3 kW V2L</strong> export, switch between dynamic and WLTP range, and sync upcoming trips in the background via <code>BGTaskScheduler</code>.</p>
+      <p>Monitor peak DC fast-charging up to <strong>420 kW</strong> and 3-phase <strong>22 kW AC</strong> sessions, set target charge limits, toggle <strong>3.3 kW V2L</strong> export, switch between dynamic and WLTP range, and queue <a href="#trip-orchestrator--future-date-scheduled-trips"><strong>Future-Date Scheduled Trips</strong></a> synced automatically in the background via the Trip Orchestrator &amp; <code>BGTaskScheduler</code>.</p>
     </td>
     <td width="50%" valign="top">
       <h3>Temperature-Driven Atmosphere</h3>
@@ -66,6 +66,23 @@ Built in pure SwiftUI with zero external package dependencies, **Zeekr 7X Nordic
     </td>
   </tr>
 </table>
+
+---
+
+## Trip Orchestrator & Future-Date Scheduled Trips
+
+Zeekr's native EU TSP `/charge/setTravelPlan` endpoint only supports 7 recurring ISO weekday slots (`Mon–Sun`). The **Trip Orchestrator** bridges that hardware/cloud constraint so you can schedule unlimited specific calendar dates and weekly repeats with automatic rolling promotion to the vehicle.
+
+<div align="center">
+  <img src="docs/images/trip-orchestrator.png" alt="Zeekr 7X Trip Orchestrator and Future-Date Scheduled Trips UI and Rolling 7-Day Sync Pipeline" width="100%" />
+</div>
+
+| Stage / Capability | How It Works |
+| :--- | :--- |
+| **Unlimited Future-Date Queue** | Schedule specific future calendar dates and departure times (one-off or weekly repeating) in [`ChargingView.swift`](Zeekr7X/Views/Charging/ChargingView.swift), with granular Battery Preconditioning, Cabin Preconditioning (AC), and Steering Wheel Heating toggles plus a Master Switch. |
+| **Rolling 6.5-Day Car Promotion** | [`VehicleStore.swift`](Zeekr7X/ViewModels/VehicleStore.swift) promotes trips within a 156-hour (6.5-day) window to **Armed on Car** (deduplicating the soonest departure per ISO weekday `1–7` so trips 7+ days out never collide early), keeping later trips **Queued** locally. |
+| **Zero-Touch Background Sync** | [`Zeekr7XApp.swift`](Zeekr7X/App/Zeekr7XApp.swift) schedules `BGAppRefreshTask` (`*.tripSync`, ~4 h interval) to silently refresh expired EU TSP Keychain sessions and push `scheduleList` + `scheduledTime` to `/charge/setTravelPlan` only when the deterministic plan signature changes. |
+| **Automatic Lifecycle Cleanup** | One-off trips auto-prune 15 minutes past departure (`FutureTripSchedule.isExpired` in [`VehicleState.swift`](Zeekr7X/Models/VehicleState.swift)), while weekly repeating trips roll forward automatically. |
 
 ---
 
@@ -145,11 +162,11 @@ Zeekr7X/
 ├── App/
 │   └── Zeekr7XApp.swift               # App entry point, BGTaskScheduler trip sync, macOS preview window
 ├── Models/
-│   └── VehicleState.swift             # Immutable vehicle snapshot, specs, studio state asset resolver
+│   └── VehicleState.swift             # Immutable vehicle snapshot, FutureTripSchedule, specs & studio resolver
 ├── Theme/
 │   └── NordicTheme.swift              # Nordic Night/Frost palettes, 8pt grid, motion curves, seasons
 ├── ViewModels/
-│   └── VehicleStore.swift             # @Observable store, optimistic remote commands, launch sync
+│   └── VehicleStore.swift             # @Observable store, Trip Orchestrator queue/sync, optimistic commands
 ├── Services/
 │   ├── ZeekrAPIClient.swift           # EU TSP auth & vehicle telemetry/command endpoints
 │   ├── HomeAssistantAPIClient.swift   # Home Assistant entity discovery & control bridge
@@ -159,7 +176,7 @@ Zeekr7X/
 │   ├── Home/                          # HomeView, swipeable 3-angle HeroStageView & live overlays
 │   ├── Controls/                      # Frunk, Tailgate, Windows, Sunshade, Matrix LEDs, Lock
 │   ├── Climate/                       # Spatial Nappa cabin, seat heat/vent, steering heat, spectrum
-│   ├── Charging/                      # 800V DC / 22 kW AC telemetry, target SoC, V2L, schedules
+│   ├── Charging/                      # 800V DC / 22 kW AC telemetry, future-date scheduled trips, V2L
 │   ├── Location/                      # Map view & Sentry Mode 360° perimeter guard
 │   ├── Settings/                      # Vehicle specs, theme switcher, EU Cloud & HA diagnostics
 │   └── Components/                    # Shared Nordic glyphs, seasonal particles, nav headers
