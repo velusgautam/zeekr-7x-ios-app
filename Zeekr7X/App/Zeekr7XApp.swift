@@ -18,6 +18,10 @@ struct Zeekr7XApp: App {
     @NSApplicationDelegateAdaptor(MacPreviewAppDelegate.self) private var appDelegate
     #endif
 
+    init() {
+        AutomationNotifier.shared.activate()
+    }
+
     var body: some Scene {
         WindowGroup("Zeekr 7X") {
             #if os(macOS)

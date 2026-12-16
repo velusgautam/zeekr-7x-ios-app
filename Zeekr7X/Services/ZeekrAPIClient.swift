@@ -549,6 +549,8 @@ public enum ZeekrEUTSPEndpoint: Equatable, Sendable {
     case vehicleStatus(vin: String, latest: Bool = false)
     case remoteControlState(vin: String)
     case remoteCommand(vin: String, serviceId: String)
+    case ecarxControl(vin: String)
+    case appHeartbeat(vin: String? = nil)
     case chargingControl(vin: String)
     case chargingStatusQRVS(vin: String)
     case latestSoc(vin: String)
@@ -569,6 +571,8 @@ public enum ZeekrEUTSPEndpoint: Equatable, Sendable {
              .vehicleStatus,
              .remoteControlState,
              .remoteCommand,
+             .ecarxControl,
+             .appHeartbeat,
              .chargingControl,
              .chargingStatusQRVS,
              .latestSoc,
@@ -590,10 +594,13 @@ public enum ZeekrEUTSPEndpoint: Equatable, Sendable {
              .login,
              .refreshToken,
              .remoteCommand,
+             .appHeartbeat,
              .chargingControl,
              .setChargingPlan,
              .setTravelPlan:
             return "POST"
+        case .ecarxControl:
+            return "PUT"
         case .tspCode,
              .regionURL,
              .vehicleList,
@@ -631,6 +638,11 @@ public enum ZeekrEUTSPEndpoint: Equatable, Sendable {
             return "/ms-app-bff/api/v1.0/remoteControl/getVehicleState"
         case .remoteCommand:
             return "/ms-remote-control/v1.0/remoteControl/control"
+        case .ecarxControl(let vin):
+            return "/remote-control/vehicle/telematics/\(vin)"
+        case .appHeartbeat(let vin):
+            let _ = vin
+            return "/ms-app-online-manager/api/v1.0/app/hb"
         case .chargingControl:
             return "/ms-charge-manage/api/v1.0/charge/control"
         case .chargingStatusQRVS:
@@ -683,6 +695,8 @@ public enum ZeekrEUTSPEndpoint: Equatable, Sendable {
              .refreshToken,
              .remoteControlState,
              .remoteCommand,
+             .ecarxControl,
+             .appHeartbeat,
              .chargingControl,
              .chargingStatusQRVS,
              .latestSoc,
@@ -704,6 +718,8 @@ public enum ZeekrEUTSPEndpoint: Equatable, Sendable {
              .vehicleStatus,
              .remoteControlState,
              .remoteCommand,
+             .ecarxControl,
+             .appHeartbeat,
              .chargingControl,
              .chargingStatusQRVS,
              .latestSoc,
@@ -730,9 +746,12 @@ public enum ZeekrEUTSPEndpoint: Equatable, Sendable {
              .refreshToken,
              .vehicleList:
             return nil
+        case .appHeartbeat(let vin):
+            return vin
         case .vehicleStatus(let vin, _),
              .remoteControlState(let vin),
              .remoteCommand(let vin, _),
+             .ecarxControl(let vin),
              .chargingControl(let vin),
              .chargingStatusQRVS(let vin),
              .latestSoc(let vin),
@@ -1341,27 +1360,25 @@ public struct ZeekrCommandPayload: Codable, Equatable, Sendable {
                 serviceId: open ? "RDU" : "RDL",
                 command: "start",
                 serviceParameters: [
-                    ZeekrServiceParameter(key: "door", value: "frontTrunk")
+                    ZeekrServiceParameter(key: "target", value: "hood")
                 ]
             )
 
         case .setTailgate(let open):
-            // Note: `RDU_2` with `target=trunk` is rejected (037000) by EU TSP on shared accounts;
-            // `RDU`/`RDL` with `door=trunk` matches the standard EU door-control schema (`door=all`).
             return ZeekrCommandPayload(
                 serviceId: open ? "RDU" : "RDL",
-                command: "start",
+                command: open ? "stop" : "start",
                 serviceParameters: [
-                    ZeekrServiceParameter(key: "door", value: "trunk")
+                    ZeekrServiceParameter(key: "target", value: "trunk")
                 ]
             )
 
         case .setChargePort(let open):
             return ZeekrCommandPayload(
                 serviceId: open ? "RDO" : "RDC",
-                command: "start",
+                command: open ? "start" : "stop",
                 serviceParameters: [
-                    ZeekrServiceParameter(key: "target", value: "back-charge-lid")
+                    ZeekrServiceParameter(key: "target", value: "front-charge-lid")
                 ]
             )
 
@@ -1425,11 +1442,19 @@ public struct ZeekrCommandPayload: Codable, Equatable, Sendable {
 
         case .setSentry(let armed):
             return ZeekrCommandPayload(
-                serviceId: "VSTD",
+                serviceId: "RSM",
                 command: armed ? "start" : "stop",
                 serviceParameters: [
-                    ZeekrServiceParameter(key: "vstd", value: armed ? "1" : "0")
+                    ZeekrServiceParameter(key: "rsm", value: "6")
                 ]
+            )
+
+        case .setBatteryPreconditioning(let active):
+            // HV battery preheat (OpenZeekr BATTERY_PREHEAT_ON/OFF): routed via ms-charge-manage/api/v1.0/charge/control with empty serviceParameters.
+            return ZeekrCommandPayload(
+                serviceId: "ZAN",
+                command: active ? "start" : "stop",
+                serviceParameters: []
             )
         }
     }
@@ -1466,6 +1491,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
     private var appAuthToken: String?
     private var countryCode: String = "SE"
     private var currentSession: ZeekrSession?
+    private var isOnlineHeartbeatUnsupported: Bool = false
     private var lastKnownState: VehicleState?
     private let jsonEncoder: JSONEncoder
     private let jsonDecoder: JSONDecoder
@@ -1504,6 +1530,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
 
     public func updateSession(_ session: ZeekrSession?) {
         currentSession = session
+        isOnlineHeartbeatUnsupported = false
     }
 
     /// Constructs a fully signed `URLRequest` for any EU TSP endpoint across both
@@ -1716,6 +1743,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
             fallbackRefreshToken: ""
         )
         currentSession = session
+        isOnlineHeartbeatUnsupported = false
         return session
     }
 
@@ -1741,6 +1769,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
             fallbackRefreshToken: session.refreshToken
         )
         currentSession = refreshed
+        isOnlineHeartbeatUnsupported = false
         return refreshed
     }
 
@@ -1935,14 +1964,29 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
 
         default:
             let payload = ZeekrCommandPayload.from(command)
-            endpoint = Self.endpoint(for: payload.serviceId, vin: vin)
-            let wireBody = RemoteControlRequestDTO(
-                command: payload.command,
-                serviceId: payload.serviceId,
-                setting: payload.setting
-            )
-            bodyData = try encodeJSON(wireBody)
-            contextLabel = "Command · \(payload.serviceId)"
+            if Self.usesEcarxSystemB(serviceId: payload.serviceId) {
+                endpoint = .ecarxControl(vin: vin)
+                let wireBody = EcarxControlRequestDTO(
+                    command: payload.command,
+                    creator: "tc",
+                    operationScheduling: [:],
+                    serviceId: payload.serviceId,
+                    serviceParameters: payload.serviceParameters,
+                    timestamp: String(Int64(Date().timeIntervalSince1970 * 1000)),
+                    userId: resolvedUserId()
+                )
+                bodyData = try encodeJSON(wireBody)
+                contextLabel = "Command · \(payload.serviceId) (System B)"
+            } else {
+                endpoint = Self.endpoint(for: payload.serviceId, vin: vin)
+                let wireBody = RemoteControlRequestDTO(
+                    command: payload.command,
+                    serviceId: payload.serviceId,
+                    setting: payload.setting
+                )
+                bodyData = try encodeJSON(wireBody)
+                contextLabel = "Command · \(payload.serviceId)"
+            }
         }
 
         let request = try buildSignedRequest(endpoint: endpoint, bodyData: bodyData)
@@ -1950,6 +1994,8 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
         guard isLiveNetworkEnabled else {
             throw ZeekrAPIError.stubNotConfiguredForLiveNetwork
         }
+
+        await sendOnlineHeartbeatBestEffort(vin: vin)
 
         let requestBodyPreview = String(data: bodyData, encoding: .utf8)
         let data = try await executeRequest(
@@ -1974,12 +2020,63 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
 
     // MARK: Private Transport & DTO Helpers
 
-    private static func endpoint(
+    public static func usesEcarxSystemB(serviceId: String) -> Bool {
+        // `eu-snc-tsp-api-gw.zeekrlife.com` returns 00A01 404 Not Found from API Gateway on
+        // `PUT /remote-control/vehicle/telematics/{vin}` (System B), so all EU remote commands
+        // (`RDU_2`/`RDL_2`, `RDO`/`RDC`, `RSM`, `RDU`/`RDL`, etc.) route via System A
+        // `POST /ms-remote-control/v1.0/remoteControl/control`.
+        let _ = serviceId
+        return false
+    }
+
+    private func resolvedUserId() -> String {
+        if let uid = currentSession?.userId.trimmingCharacters(in: .whitespacesAndNewlines),
+           !uid.isEmpty,
+           !uid.contains("@") {
+            return uid
+        }
+        if let token = currentSession?.accessToken,
+           let jwtUid = Self.extractJWTUserId(from: token),
+           !jwtUid.isEmpty {
+            return jwtUid
+        }
+        return currentSession?.userId ?? ""
+    }
+
+    private func sendOnlineHeartbeatBestEffort(vin: String) async {
+        guard !isOnlineHeartbeatUnsupported else { return }
+        do {
+            let dto = AppHeartbeatRequestDTO(
+                deviceId: deviceId,
+                deviceType: 1,
+                hbType: 3,
+                ts: Int64(Date().timeIntervalSince1970 * 1000)
+            )
+            let bodyData = try encodeJSON(dto)
+            let request = try buildSignedRequest(endpoint: .appHeartbeat(vin: vin), bodyData: bodyData)
+            _ = try await executeRequest(
+                request,
+                contextLabel: "Online Heartbeat",
+                requestBodyPreview: String(data: bodyData, encoding: .utf8)
+            )
+        } catch ZeekrAPIError.commandRejected(let code, _) where code == "079001" {
+            isOnlineHeartbeatUnsupported = true
+        } catch ZeekrAPIError.httpStatus(let status, _) where status == 401 || status == 403 {
+            isOnlineHeartbeatUnsupported = true
+        } catch {
+            // Best-effort online registration; never block remote command dispatch.
+        }
+    }
+
+    internal static func endpoint(
         for serviceId: String,
         vin: String
     ) -> ZeekrEUTSPEndpoint {
-        if serviceId == "RCS" {
+        if serviceId == "RCS" || serviceId == "ZAN" {
             return .chargingControl(vin: vin)
+        }
+        if usesEcarxSystemB(serviceId: serviceId) {
+            return .ecarxControl(vin: vin)
         }
         return .remoteCommand(vin: vin, serviceId: serviceId)
     }
@@ -2045,9 +2142,12 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
         guard (200..<300).contains(statusCode) else {
             let bodyText = String(data: data, encoding: .utf8) ?? "<binary>"
             let is079025 = envelopeHeader?.code == "079025" || bodyText.contains("079025")
+            let is079001 = statusCode == 401 && (envelopeHeader?.code == "079001" || bodyText.contains("079001"))
             let summary: String
             if is079025 {
                 summary = "\(labelPrefix)HTTP \(statusCode) — \(Self.signatureFailure079025Guidance)"
+            } else if is079001 {
+                summary = "\(labelPrefix)HTTP 401 (079001) — Endpoint not authorized for this account"
             } else if statusCode == 401 {
                 summary = "\(labelPrefix)HTTP 401 — Session expired or unauthorized"
             } else {
@@ -2066,6 +2166,12 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
                 )
             )
 
+            if is079001 {
+                throw ZeekrAPIError.commandRejected(
+                    code: "079001",
+                    reason: envelopeHeader?.message ?? "Endpoint not authorized for this account"
+                )
+            }
             if statusCode == 401 {
                 throw ZeekrAPIError.sessionExpired
             }
@@ -2095,6 +2201,9 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
                 )
             )
         } else {
+            let suffix = diagnosticPath.contains("vehicle/status/latest")
+                ? (Self.batteryPreheatDiagnosticSuffix(from: data) ?? "")
+                : ""
             emitDiagnostic(
                 APIDiagnosticEntry(
                     method: method,
@@ -2102,13 +2211,47 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
                     statusCode: statusCode,
                     durationMs: durationMs,
                     isSuccess: true,
-                    summary: "\(labelPrefix)HTTP \(statusCode) OK (\(data.count) bytes)",
+                    summary: "\(labelPrefix)HTTP \(statusCode) OK (\(data.count) bytes)\(suffix)",
                     responsePreview: preview
                 )
             )
         }
 
         return data
+    }
+
+    private static func batteryPreheatDiagnosticSuffix(from data: Data) -> String? {
+        guard
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let payload = root["data"] as? [String: Any]
+        else {
+            return nil
+        }
+
+        let additional =
+            ((payload["vehicleStatus"] as? [String: Any])?["additionalVehicleStatus"] as? [String: Any])
+            ?? (payload["additionalVehicleStatus"] as? [String: Any])
+        guard let ev = additional?["electricVehicleStatus"] as? [String: Any] else {
+            return nil
+        }
+
+        func formatField(_ value: Any?) -> String {
+            guard let value, !(value is NSNull) else { return "nil" }
+            if let str = value as? String {
+                return str
+            }
+            if let num = value as? NSNumber {
+                if CFGetTypeID(num) == CFBooleanGetTypeID() {
+                    return num.boolValue ? "true" : "false"
+                }
+                return num.stringValue
+            }
+            return String(describing: value)
+        }
+
+        let preheatText = formatField(ev["hvBatteryPreHeatingActive"])
+        let chargerText = formatField(ev["chargerState"])
+        return " · preheat=\(preheatText) · chargerState=\(chargerText)"
     }
 
     private static func formattedDiagnosticPath(for url: URL?) -> String {
@@ -2305,6 +2448,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
 
         let userId = Self.firstStringOrIntString(in: payloadDict, keys: userIdKeys)
             ?? Self.firstStringOrIntString(in: root, keys: userIdKeys)
+            ?? Self.extractJWTUserId(from: accessToken)
             ?? fallbackUserId
 
         let rawExpires = Self.firstDouble(
@@ -2471,8 +2615,8 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
                 }
             }
 
-            // CX1E-EU: chargerState "4" (or non-zero standby codes) = cable connected, charging stopped
-            if stateInt == 4 || stateInt == 2 || stateInt == 15 || stateInt == 25 {
+            // CX1E-EU: chargerState "4"/"5"/"6"/"26" or active codes = cable connected
+            if let stateInt, Self.connectedChargerStateCodes.contains(stateInt) {
                 state.isPluggedIn = true
                 state.isChargePortOpen = true
             }
@@ -2717,6 +2861,13 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
                 }
             }
 
+            let preheatChargerState = parseInt(ev["chargerState"])
+            if let preheating = parseBool(ev["hvBatteryPreHeatingActive"]) {
+                state.isBatteryPreconditioningActive = preheating || (preheatChargerState == 5)
+            } else if let preheatChargerState {
+                state.isBatteryPreconditioningActive = (preheatChargerState == 5)
+            }
+
             let acVoltage = parseDouble(ev["chargeUAct"]) ?? 0
             let acCurrent = parseDouble(ev["chargeIAct"]) ?? 0
             let dcVoltage = parseDouble(ev["dcChargePileUAct"]) ?? 0
@@ -2735,11 +2886,10 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
 
             if hasLiveEvFlow || evIsChargingBool == true {
                 state.isCharging = true
-            } else if evIsChargingBool == false {
-                // Trust Zeekr's explicit isCharging=false when no live current/power is flowing
-                state.isCharging = false
             } else if let active = evChargerStateActive {
                 state.isCharging = active && !hasExplicitZeroEvFlow
+            } else if evIsChargingBool == false {
+                state.isCharging = false
             }
 
             if let chargerStateRaw = ev["chargerState"],
@@ -2748,8 +2898,8 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
             }
 
             // Detect plugged-in / open charge port across all CX1E-EU CCS2 telemetry fields:
-            // - statusOfChargerConnection: "0" = unplugged, "1"/"2"/"3" = cable connected (1 = waiting/stopped, 2 = car waiting, 3 = charging)
-            // - chargerState: "4" = cable connected & charging stopped/standby, "2"/"15"/"25" = actively charging
+            // - statusOfChargerConnection: "0" = unplugged, "1"/"2"/"3" = cable connected (ignore 8=init, 9=fail, 10=partial)
+            // - chargerState: "4"/"5"/"6"/"26" = cable connected & stopped/standby, "2"/"15"/"24"/"25"/"28"/"30" = actively charging
             // - chargeLidDcAcStatus: "1" = EU combined CCS2 lid open, "0"/"2" = closed
             // - chargeLidAcStatus: "1" = open, "0"/"2" = closed
             let connCode = parseInt(ev["statusOfChargerConnection"]) ?? 0
@@ -2757,9 +2907,9 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
             let chargerStateInt = parseInt(ev["chargerState"]) ?? 0
             let isPluggedIn = state.isCharging
                 || (parseBool(ev["isPluggedIn"]) == true)
-                || connCode >= 1
-                || dcConnCode >= 1
-                || chargerStateInt == 4
+                || (1...3).contains(connCode)
+                || (1...3).contains(dcConnCode)
+                || Self.connectedChargerStateCodes.contains(chargerStateInt)
                 || acVoltage > 10.0
                 || dcVoltage > 10.0
                 || hasLiveEvFlow
@@ -3210,25 +3360,31 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
         return nil
     }
 
+    private static let activeChargingStateCodes: Set<Int> = [2, 15, 24, 25, 28, 30]
+    private static let connectedChargerStateCodes: Set<Int> = [2, 4, 5, 6, 15, 24, 25, 26, 28, 30]
+
     private static func parseChargerActive(_ raw: Any) -> Bool? {
         if raw is NSNull { return nil }
         if isJSONBoolean(raw), let num = raw as? NSNumber {
             return num.boolValue
         }
         if let i = raw as? Int {
-            // CX1E-EU / Zeekr OS 2.2: 2/15/25 = actively charging, 0/3/4/5 = idle / not charging
-            if i == 2 || i == 15 || i == 25 { return true }
-            if i == 0 || i == 3 || i == 4 || i == 5 { return false }
+            // CX1E-EU / Zeekr OS 2.2: 2/15/24/25/28/30 = actively charging, 0/3/4/5/6/26 = idle / not charging
+            if Self.activeChargingStateCodes.contains(i) { return true }
+            if i == 0 || i == 3 || i == 4 || i == 5 || i == 6 || i == 26 { return false }
             return nil
         }
         if let s = raw as? String {
             let lower = s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            if lower == "2" || lower == "15" || lower == "25" || (lower.contains("charging") && !lower.contains("not")) {
+            if let i = Int(lower) {
+                if Self.activeChargingStateCodes.contains(i) { return true }
+                if i == 0 || i == 3 || i == 4 || i == 5 || i == 6 || i == 26 { return false }
+                return nil
+            }
+            if lower.contains("charging") && !lower.contains("not") {
                 return true
             }
-            if lower == "0" || lower == "3" || lower == "4" || lower == "5"
-                || lower.contains("idle") || lower.contains("unplug") || lower.contains("stop") || lower.contains("complete")
-            {
+            if lower.contains("idle") || lower.contains("unplug") || lower.contains("stop") || lower.contains("complete") {
                 return false
             }
         }
@@ -3404,8 +3560,29 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
         }
     }
 
+    private static func extractJWTUserId(from token: String) -> String? {
+        let stripped = token.hasPrefix("Bearer ")
+            ? String(token.dropFirst("Bearer ".count)).trimmingCharacters(in: .whitespacesAndNewlines)
+            : token.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = stripped.split(separator: ".")
+        guard parts.count >= 2 else { return nil }
+        var base64 = String(parts[1])
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        let remainder = base64.count % 4
+        if remainder > 0 {
+            base64 += String(repeating: "=", count: 4 - remainder)
+        }
+        guard let data = Data(base64Encoded: base64),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else {
+            return nil
+        }
+        return firstStringOrIntString(in: json, keys: ["userId", "user_id", "uid"])
+    }
+
     private static func isSuccessTSPCode(_ code: String) -> Bool {
-        code == "000000" || code == "0" || code == "200"
+        code == "000000" || code == "0" || code == "200" || code == "1000"
     }
 
     private func isSuccessTSPCode(_ code: String) -> Bool {
@@ -3466,6 +3643,23 @@ private struct RemoteControlRequestDTO: Encodable {
     let command: String
     let serviceId: String
     let setting: ZeekrCommandSetting
+}
+
+private struct EcarxControlRequestDTO: Encodable {
+    let command: String
+    let creator: String
+    let operationScheduling: [String: String]
+    let serviceId: String
+    let serviceParameters: [ZeekrServiceParameter]
+    let timestamp: String
+    let userId: String
+}
+
+private struct AppHeartbeatRequestDTO: Encodable {
+    let deviceId: String
+    let deviceType: Int
+    let hbType: Int
+    let ts: Int64
 }
 
 private struct SetChargingPlanRequestDTO: Encodable {
@@ -3577,6 +3771,7 @@ public actor MockZeekrAPIClient: ZeekrAPIClientProtocol {
         case .setTargetTemperature(let celsius):
             let clamped = min(28.0, max(16.0, (celsius * 10).rounded() / 10))
             let formatted = String(format: "%.1f", clamped)
+            state.isClimateActive = true
             state.driverTempC = clamped
             state.passengerTempC = clamped
             state.rearTempC = clamped
@@ -3650,6 +3845,10 @@ public actor MockZeekrAPIClient: ZeekrAPIClientProtocol {
         case .setSentry(let armed):
             state.isSentryArmed = armed
             toastMessage = armed ? "Sentry Mode Armed · 360° Active" : "Sentry Mode Disarmed"
+
+        case .setBatteryPreconditioning(let active):
+            state.isBatteryPreconditioningActive = active
+            toastMessage = active ? "Battery Preconditioning On" : "Battery Preconditioning Off"
         }
 
         let receipt = CommandReceipt(message: toastMessage)
