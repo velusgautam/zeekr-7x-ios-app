@@ -31,15 +31,25 @@ public enum VehicleCameraAngle: String, CaseIterable, Codable, Sendable, Identif
             if state.isFrunkOpen {
                 baseCandidates.append("zeekr7x-hero-frunk-open")
             }
+            if state.isCharging {
+                baseCandidates.append("zeekr7x-hero-charging")
+            } else if state.isPluggedIn {
+                baseCandidates.append("zeekr7x-hero-connected")
+            } else if state.isChargePortOpen {
+                baseCandidates.append("zeekr7x-hero-port-open")
+            }
+            if state.isSentryArmed {
+                baseCandidates.append("zeekr7x-hero-sentry")
+            }
             if state.isWindowsVented {
                 baseCandidates.append("zeekr7x-hero-windows-vented")
-            }
-            if state.isCharging || state.isChargePortOpen {
-                baseCandidates.append("zeekr7x-hero-charging")
             }
             baseCandidates.append("zeekr7x-hero")
 
         case .side:
+            if state.isSentryArmed {
+                baseCandidates.append("zeekr7x-side-sentry")
+            }
             if state.isWindowsVented {
                 baseCandidates.append("zeekr7x-side-windows-vented")
             }
@@ -49,8 +59,15 @@ public enum VehicleCameraAngle: String, CaseIterable, Codable, Sendable, Identif
             if state.isTailgateOpen {
                 baseCandidates.append("zeekr7x-rear34-tailgate-open")
             }
-            if state.isCharging || state.isChargePortOpen {
+            if state.isCharging {
                 baseCandidates.append("zeekr7x-rear34-charging")
+            } else if state.isPluggedIn {
+                baseCandidates.append("zeekr7x-rear34-connected")
+            } else if state.isChargePortOpen {
+                baseCandidates.append("zeekr7x-rear34-port-open")
+            }
+            if state.isSentryArmed {
+                baseCandidates.append("zeekr7x-rear34-sentry")
             }
             if state.isPanoramicSunshadeClosed {
                 baseCandidates.append("zeekr7x-rear34-sunshade-closed")
@@ -826,6 +843,8 @@ public struct VehicleState: Equatable, Codable, Sendable {
     public var isFrunkOpen: Bool
     public var isTailgateOpen: Bool
     public var isSentryArmed: Bool
+    /// HV battery thermal preconditioning (`ZAN`), read back from `hvBatteryPreHeatingActive`.
+    public var isBatteryPreconditioningActive: Bool
     public var isWindowsVented: Bool
     public var suspensionHeight: SuspensionHeight
     public var doors: DoorSet
@@ -906,6 +925,7 @@ public struct VehicleState: Equatable, Codable, Sendable {
         isFrunkOpen: Bool = false,
         isTailgateOpen: Bool = false,
         isSentryArmed: Bool = false,
+        isBatteryPreconditioningActive: Bool = false,
         isWindowsVented: Bool = false,
         suspensionHeight: SuspensionHeight = .standard,
         doors: DoorSet = DoorSet(),
@@ -953,6 +973,7 @@ public struct VehicleState: Equatable, Codable, Sendable {
         self.isFrunkOpen = isFrunkOpen
         self.isTailgateOpen = isTailgateOpen
         self.isSentryArmed = isSentryArmed
+        self.isBatteryPreconditioningActive = isBatteryPreconditioningActive
         self.isWindowsVented = isWindowsVented
         self.suspensionHeight = suspensionHeight
         self.doors = doors
@@ -1108,6 +1129,9 @@ public struct VehicleState: Equatable, Codable, Sendable {
         case .completed:
             return "Target Reached (\(chargeLimitPercent)%) · Connected"
         case .unplugged:
+            if isChargePortOpen {
+                return "Port Open · Limit \(chargeLimitPercent)%"
+            }
             return "Limit \(chargeLimitPercent)% · Unplugged"
         }
     }
@@ -1133,6 +1157,7 @@ public enum VehicleCommand: Equatable, Sendable {
     case setWindowsVented(Bool)
     case flashMatrixLEDs
     case setSentry(armed: Bool)
+    case setBatteryPreconditioning(Bool)
 }
 
 public struct CommandReceipt: Equatable, Codable, Sendable {
