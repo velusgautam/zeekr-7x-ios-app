@@ -4,20 +4,20 @@ import SwiftUI
 import UIKit
 #endif
 
-// MARK: - Normalized Spatial Cabin Coordinates (3:4 Target Geometry)
+// MARK: - Normalized Spatial Cabin Coordinates (779:1024 Overhead Cabin Geometry)
 
 private enum CabinSpatialLayout {
-    static let aspectRatio: CGFloat = 0.75
+    static let aspectRatio: CGFloat = 779.0 / 1024.0
 
-    static let windshieldDefrost = CGPoint(x: 0.50, y: 0.13)
-    static let dashboardVentsLeft = CGPoint(x: 0.34, y: 0.23)
-    static let dashboardVentsRight = CGPoint(x: 0.66, y: 0.23)
+    static let windshieldDefrost = CGPoint(x: 0.50, y: 0.085)
+    static let dashboardVentsLeft = CGPoint(x: 0.30, y: 0.145)
+    static let dashboardVentsRight = CGPoint(x: 0.70, y: 0.145)
 
-    static let steeringWheel = CGPoint(x: 0.295, y: 0.255)
-    static let driverSeat = CGPoint(x: 0.295, y: 0.485)
-    static let passengerSeat = CGPoint(x: 0.705, y: 0.485)
-    static let rearLeftSeat = CGPoint(x: 0.295, y: 0.765)
-    static let rearRightSeat = CGPoint(x: 0.705, y: 0.765)
+    static let steeringWheel = CGPoint(x: 0.299, y: 0.196)
+    static let driverSeat = CGPoint(x: 0.302, y: 0.340)
+    static let passengerSeat = CGPoint(x: 0.695, y: 0.340)
+    static let rearLeftSeat = CGPoint(x: 0.305, y: 0.680)
+    static let rearRightSeat = CGPoint(x: 0.695, y: 0.680)
 }
 
 // MARK: - Climate Screen
@@ -121,6 +121,9 @@ public struct ClimateView: View {
 
                     // 4. Balanced 3-Button Circular Action Dock
                     bottomActionDock
+
+                    // 5. Cold-Weather Battery Preconditioning Card
+                    batteryPreconditioningCard
                 }
                 .padding(.horizontal, NordicSpacing.horizontalMargin)
                 .padding(.top, NordicSpacing.xs)
@@ -257,7 +260,7 @@ public struct ClimateView: View {
             let h = geo.size.height
 
             ZStack {
-                // Base Layer: Photoreal Nano Banana Overhead Render (if bundled) or Real-Interior Architectural Fallback
+                // Base Layer: Photoreal Overhead Cabin Render (Light / Dark) or Architectural Fallback
                 if hasPhotorealCabin {
                     NordicAssetImage(customAssetName, contentMode: .fit)
                         .frame(width: w, height: h)
@@ -265,8 +268,8 @@ public struct ClimateView: View {
                             LinearGradient(
                                 stops: [
                                     .init(color: .clear, location: 0.0),
-                                    .init(color: .black, location: 0.06),
-                                    .init(color: .black, location: 0.94),
+                                    .init(color: .black, location: 0.03),
+                                    .init(color: .black, location: 0.97),
                                     .init(color: .clear, location: 1.0)
                                 ],
                                 startPoint: .top,
@@ -303,12 +306,14 @@ public struct ClimateView: View {
                 )
                 .allowsHitTesting(false)
 
-                // Precision Frosted-Glass Spatial Controls
-                // 1. Steering Wheel Pod (0 -> 1 -> 2 -> 3 -> 0)
-                spatialThermalPod(
+                // Minimal Floating Spatial Controls (0 -> 1 -> 2 -> 3 -> 0)
+                // 1. Steering Wheel Heater
+                minimalThermalControl(
                     icon: "steeringwheel",
+                    iconSize: 16,
                     level: wheelLevel,
-                    isVent: false,
+                    activeColor: heatAccent,
+                    barWidth: 7,
                     accessibilityTitle: "Steering wheel heater"
                 ) {
                     let next = (wheelLevel + 1) % 4
@@ -319,8 +324,8 @@ public struct ClimateView: View {
                     y: h * CabinSpatialLayout.steeringWheel.y
                 )
 
-                // 2. Driver Seat Dual-Action Frosted Capsule (Heat + Vent)
-                frontSeatGlassCapsule(
+                // 2. Driver Seat Dual Controls (Heat + Vent side-by-side)
+                frontSeatMinimalControls(
                     zoneName: "Driver seat",
                     comfort: driverComfort,
                     onTapHeat: {
@@ -343,8 +348,8 @@ public struct ClimateView: View {
                     y: h * CabinSpatialLayout.driverSeat.y
                 )
 
-                // 3. Passenger Seat Dual-Action Frosted Capsule (Heat + Vent)
-                frontSeatGlassCapsule(
+                // 3. Passenger Seat Dual Controls (Heat + Vent side-by-side)
+                frontSeatMinimalControls(
                     zoneName: "Passenger seat",
                     comfort: passengerComfort,
                     onTapHeat: {
@@ -367,11 +372,13 @@ public struct ClimateView: View {
                     y: h * CabinSpatialLayout.passengerSeat.y
                 )
 
-                // 4. Rear Left Seat Thermal Pod (0 -> 1 -> 2 -> 3 -> 0)
-                spatialThermalPod(
+                // 4. Rear Left Seat Heater
+                minimalThermalControl(
                     icon: "flame.fill",
+                    iconSize: 16,
                     level: rearLeftComfort.heatLevel,
-                    isVent: false,
+                    activeColor: heatAccent,
+                    barWidth: 7,
                     accessibilityTitle: "Rear left seat heater"
                 ) {
                     let next = (rearLeftComfort.heatLevel + 1) % 4
@@ -385,11 +392,13 @@ public struct ClimateView: View {
                     y: h * CabinSpatialLayout.rearLeftSeat.y
                 )
 
-                // 5. Rear Right Seat Thermal Pod (0 -> 1 -> 2 -> 3 -> 0)
-                spatialThermalPod(
+                // 5. Rear Right Seat Heater
+                minimalThermalControl(
                     icon: "flame.fill",
+                    iconSize: 16,
                     level: rearRightComfort.heatLevel,
-                    isVent: false,
+                    activeColor: heatAccent,
+                    barWidth: 7,
                     accessibilityTitle: "Rear right seat heater"
                 ) {
                     let next = (rearRightComfort.heatLevel + 1) % 4
@@ -405,186 +414,102 @@ public struct ClimateView: View {
             }
         }
         .aspectRatio(CabinSpatialLayout.aspectRatio, contentMode: .fit)
-        .frame(maxWidth: .infinity, maxHeight: 392)
+        .frame(maxWidth: .infinity, maxHeight: 404)
     }
 
-    // MARK: - Precision Frosted-Glass Spatial Controls
+    // MARK: - Minimal Floating Spatial Controls
 
-    private func spatialGlassFill(isNight: Bool, activeTint: Color?) -> some ShapeStyle {
-        let baseAlpha = isNight ? 0.68 : 0.78
-        if let activeTint {
-            return AnyShapeStyle(
-                LinearGradient(
-                    colors: [
-                        activeTint.opacity(isNight ? 0.34 : 0.28),
-                        Color(hex: 0x0E1210, alpha: baseAlpha)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
-        }
-        return AnyShapeStyle(Color(hex: 0x0E1210, alpha: baseAlpha))
+    private var inactiveSpatialIconColor: Color {
+        palette.mode == .night
+            ? Color(hex: 0xD8E0DC, alpha: 0.78)
+            : Color(hex: 0x5B6660, alpha: 0.78)
     }
 
-    private func specularGlassBorder(isActive: Bool, activeColor: Color) -> LinearGradient {
-        if isActive {
-            return LinearGradient(
-                colors: [
-                    activeColor.opacity(0.88),
-                    activeColor.opacity(0.42)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-        return LinearGradient(
-            colors: [
-                Color.white.opacity(0.28),
-                Color.white.opacity(0.08)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+    private var inactiveSpatialBarColor: Color {
+        palette.mode == .night
+            ? Color.white.opacity(0.22)
+            : Color(hex: 0x111614, alpha: 0.16)
     }
 
-    private func spatialThermalPod(
+    private func minimalThermalControl(
         icon: String,
+        iconSize: CGFloat,
         level: Int,
-        isVent: Bool,
+        activeColor: Color,
+        barWidth: CGFloat = 7,
+        hitWidth: CGFloat = 44,
         accessibilityTitle: String,
         action: @escaping () -> Void
     ) -> some View {
         let isNight = palette.mode == .night
         let isActive = level > 0
-        let accent = isVent ? ventAccent : heatAccent
-        let iconColor = isActive ? accent : Color(hex: 0xE6ECE9)
+        let glowIntensity = isActive ? (0.35 + Double(level) * 0.18) : 0.0
 
         return Button(action: action) {
             VStack(spacing: 5) {
                 Image(systemName: icon)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(iconColor)
+                    .font(.system(size: iconSize, weight: .semibold))
+                    .foregroundStyle(isActive ? activeColor : inactiveSpatialIconColor)
+                    .shadow(
+                        color: isActive
+                            ? activeColor.opacity(glowIntensity)
+                            : (isNight ? Color.black.opacity(0.55) : Color.white.opacity(0.85)),
+                        radius: isActive ? 6 : 2,
+                        y: isActive ? 0 : 1
+                    )
 
-                threeLevelBars(level: level, activeColor: accent, barWidth: 8)
+                threeLevelBars(level: level, activeColor: activeColor, barWidth: barWidth)
             }
-            .frame(width: 48, height: 44)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(spatialGlassFill(isNight: isNight, activeTint: isActive ? accent : nil))
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(
-                        specularGlassBorder(isActive: isActive, activeColor: accent),
-                        lineWidth: isActive ? 1.25 : 0.9
-                    )
-            )
-            .shadow(
-                color: isActive ? accent.opacity(0.28) : Color.black.opacity(isNight ? 0.45 : 0.24),
-                radius: isActive ? 10 : 7,
-                y: 3
-            )
+            .frame(width: hitWidth, height: 40)
+            .contentShape(Rectangle())
         }
         .buttonStyle(NordicPressScaleStyle())
+        .animation(.easeInOut(duration: 0.18), value: level)
         .accessibilityLabel(accessibilityTitle)
         .accessibilityValue(level > 0 ? "Level \(level)" : "Off")
     }
 
-    private func frontSeatGlassCapsule(
+    private func frontSeatMinimalControls(
         zoneName: String,
         comfort: SeatComfortState,
         onTapHeat: @escaping () -> Void,
         onTapVent: @escaping () -> Void
     ) -> some View {
-        let isNight = palette.mode == .night
-        let heatLevel = comfort.heatLevel
-        let ventLevel = comfort.ventLevel
-        let isAnyActive = heatLevel > 0 || ventLevel > 0
-        let activeBorderColor: Color = heatLevel > 0 ? heatAccent : ventAccent
-
-        return HStack(spacing: 0) {
-            frontSeatHalfControl(
+        HStack(spacing: 6) {
+            minimalThermalControl(
                 icon: "flame.fill",
-                level: heatLevel,
+                iconSize: 15,
+                level: comfort.heatLevel,
                 activeColor: heatAccent,
+                barWidth: 6.5,
+                hitWidth: 38,
                 accessibilityTitle: "\(zoneName) heating",
                 action: onTapHeat
             )
 
-            Rectangle()
-                .fill(Color.white.opacity(0.14))
-                .frame(width: 0.5, height: 24)
-
-            frontSeatHalfControl(
+            minimalThermalControl(
                 icon: "wind",
-                level: ventLevel,
+                iconSize: 15,
+                level: comfort.ventLevel,
                 activeColor: ventAccent,
+                barWidth: 6.5,
+                hitWidth: 38,
                 accessibilityTitle: "\(zoneName) ventilation",
                 action: onTapVent
             )
         }
-        .frame(width: 88, height: 42)
-        .background(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .fill(Color(hex: 0x0E1210, alpha: isNight ? 0.68 : 0.78))
-                )
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .strokeBorder(
-                    specularGlassBorder(isActive: isAnyActive, activeColor: activeBorderColor),
-                    lineWidth: isAnyActive ? 1.25 : 0.9
-                )
-        )
-        .shadow(
-            color: heatLevel > 0
-                ? heatAccent.opacity(0.28)
-                : (ventLevel > 0 ? ventAccent.opacity(0.28) : Color.black.opacity(isNight ? 0.45 : 0.24)),
-            radius: isAnyActive ? 10 : 7,
-            y: 3
-        )
     }
 
-    private func frontSeatHalfControl(
-        icon: String,
-        level: Int,
-        activeColor: Color,
-        accessibilityTitle: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        let isActive = level > 0
-        return Button(action: action) {
-            VStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(isActive ? activeColor : Color(hex: 0xDCE3DF))
-
-                threeLevelBars(level: level, activeColor: activeColor, barWidth: 7)
-            }
-            .frame(width: 43, height: 40)
-            .background(isActive ? activeColor.opacity(0.22) : Color.clear)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(NordicPressScaleStyle())
-        .accessibilityLabel(accessibilityTitle)
-        .accessibilityValue(level > 0 ? "Level \(level)" : "Off")
-    }
-
-    private func threeLevelBars(level: Int, activeColor: Color, barWidth: CGFloat = 8) -> some View {
+    private func threeLevelBars(level: Int, activeColor: Color, barWidth: CGFloat = 7) -> some View {
         HStack(spacing: 2.5) {
             ForEach(1...3, id: \.self) { step in
                 Capsule(style: .continuous)
-                    .fill(step <= level ? activeColor : Color.white.opacity(0.24))
+                    .fill(step <= level ? activeColor : inactiveSpatialBarColor)
                     .frame(width: barWidth, height: 2.5)
+                    .shadow(
+                        color: step <= level ? activeColor.opacity(0.45) : Color.clear,
+                        radius: 3
+                    )
             }
         }
     }
@@ -746,6 +671,102 @@ public struct ClimateView: View {
         }
         .padding(.top, 2)
         .padding(.bottom, 2)
+    }
+
+    // MARK: - 5. Cold-Weather Battery Preconditioning
+
+    private var batteryPreconditioningCard: some View {
+        let isPreheating = store.state.isBatteryPreconditioningActive
+        let thresholdInt = Int(store.automationSettings.batteryPreconditioningThresholdC.rounded())
+        let autoBinding = Binding<Bool>(
+            get: { store.automationSettings.autoBatteryPreconditioningEnabled },
+            set: { store.setAutoBatteryPreconditioningEnabled($0) }
+        )
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "battery.100percent.bolt")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(isPreheating ? heatAccent : palette.textSecondary)
+                        Text("Battery Preconditioning")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(palette.textPrimary)
+                    }
+                    Text(
+                        isPreheating
+                            ? "Heating HV battery for cold-weather performance"
+                            : "Standby · Outside \(String(format: "%.1f", store.state.exteriorTempC))°C"
+                    )
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(isPreheating ? heatAccent : palette.textSecondary)
+                }
+
+                Spacer(minLength: 8)
+
+                Button {
+                    store.toggleBatteryPreconditioning()
+                } label: {
+                    Text(isPreheating ? "On" : "Off")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(isPreheating ? heatAccent : palette.textPrimary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(isPreheating ? heatAccentSoft : palette.bgSurface))
+                        .overlay(
+                            Capsule().strokeBorder(
+                                isPreheating ? heatAccentBorder : palette.borderSubtle,
+                                lineWidth: 1
+                            )
+                        )
+                }
+                .buttonStyle(NordicPressScaleStyle())
+            }
+
+            Divider().overlay(palette.borderHairline)
+
+            HStack(spacing: 10) {
+                Toggle(isOn: autoBinding) {
+                    Text("Auto-start with Climate below \(thresholdInt)°C")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(palette.textPrimary)
+                }
+                .tint(palette.accentPine)
+
+                HStack(spacing: 6) {
+                    Button {
+                        store.setBatteryPreconditioningThresholdC(store.automationSettings.batteryPreconditioningThresholdC - 1)
+                    } label: {
+                        Image(systemName: "minus")
+                            .font(.system(size: 11, weight: .bold))
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(palette.bgSurface))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        store.setBatteryPreconditioningThresholdC(store.automationSettings.batteryPreconditioningThresholdC + 1)
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .bold))
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(palette.bgSurface))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .foregroundStyle(palette.textSecondary)
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
+                .fill(palette.bgElevated)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
+                .strokeBorder(isPreheating ? heatAccentBorder : palette.borderHairline, lineWidth: 1)
+        )
     }
 
     private func dockCircularButton(

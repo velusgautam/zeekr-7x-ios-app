@@ -122,16 +122,20 @@ public struct ControlsView: View {
                 store.toggleFrunk()
             }
 
-            // 6. Charge Port Lid (Read-Only Telemetry)
-            let isPortOrCableOpen = store.state.isChargePortOpen || store.state.isPluggedIn || store.state.isCharging
+            // 6. Charge Port Lid (Interactive when unplugged)
+            let isCableConnected = store.state.isPluggedIn || store.state.isCharging
+            let isPortOrCableOpen = store.state.isChargePortOpen || isCableConnected
             ExteriorControlTile(
                 title: "Charge Port",
-                subtitle: (store.state.isPluggedIn || store.state.isCharging)
+                subtitle: isCableConnected
                     ? "Open · Cable Connected"
-                    : (store.state.isChargePortOpen ? "Open · Type 2 / CCS2" : "Closed · Type 2 / CCS2"),
+                    : (store.state.isChargePortOpen ? "Open · Tap to Close" : "Closed · Tap to Open"),
                 systemImage: "bolt.fill",
                 isActive: isPortOrCableOpen,
-                statusTag: isPortOrCableOpen ? "Open" : "Closed"
+                statusTag: isPortOrCableOpen ? "Open" : "Closed",
+                action: isCableConnected ? nil : {
+                    store.toggleChargePort()
+                }
             )
         }
     }

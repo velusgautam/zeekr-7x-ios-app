@@ -191,21 +191,21 @@ public struct HomeView: View {
             Spacer(minLength: 0)
 
             quickActionButton(
-                systemImage: "car.top.door.front.left.open",
-                label: "Frunk",
-                isActive: store.state.isFrunkOpen
+                systemImage: "suv.side.rear.open",
+                label: "Tailgate",
+                isActive: store.state.isTailgateOpen
             ) {
-                store.toggleFrunk()
+                store.toggleTailgate()
             }
 
             Spacer(minLength: 0)
 
             quickActionButton(
-                systemImage: store.state.isPanoramicSunshadeClosed ? "blinds.horizontal.closed" : "sun.max",
-                label: "Sunshade",
-                isActive: store.state.isPanoramicSunshadeClosed
+                systemImage: store.state.isSentryArmed ? "shield.fill" : "shield",
+                label: "Sentry",
+                isActive: store.state.isSentryArmed
             ) {
-                store.togglePanoramicSunshade()
+                store.toggleSentry()
             }
         }
         .padding(.horizontal, NordicSpacing.horizontalMargin)

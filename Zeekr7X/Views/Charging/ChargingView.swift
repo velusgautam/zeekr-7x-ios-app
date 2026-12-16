@@ -153,18 +153,22 @@ public struct ChargingView: View {
 
     private var headerStatusBadge: some View {
         let cState = store.state.chargingState
+        let isPortOpenOnly = (cState == .unplugged) && store.state.isChargePortOpen
+        let isHighlighted = cState.isCableConnected || isPortOpenOnly
         let tint: Color = {
             switch cState {
-            case .charging, .completed: return palette.accentPine
+            case .charging: return palette.chargingBlue
+            case .completed: return palette.accentPine
             case .connectedPaused: return heatAmber
-            case .unplugged: return palette.textTertiary
+            case .unplugged: return isPortOpenOnly ? palette.textPrimary : palette.textTertiary
             }
         }()
         let text: String = {
             switch cState {
             case .charging: return "Charging"
-            case .connectedPaused, .completed: return "Plugged In"
-            case .unplugged: return "Unplugged"
+            case .completed: return "Target Reached"
+            case .connectedPaused: return "Plugged In"
+            case .unplugged: return isPortOpenOnly ? "Port Open" : "Unplugged"
             }
         }()
 
@@ -174,18 +178,18 @@ public struct ChargingView: View {
                 .frame(width: 6, height: 6)
             Text(text)
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(cState.isCableConnected ? tint : palette.textSecondary)
+                .foregroundStyle(isHighlighted ? tint : palette.textSecondary)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(
             Capsule()
-                .fill(cState.isCableConnected ? tint.opacity(palette.mode == .night ? 0.16 : 0.11) : palette.bgSurface)
+                .fill(isHighlighted ? tint.opacity(palette.mode == .night ? 0.16 : 0.11) : palette.bgSurface)
         )
         .overlay(
             Capsule()
                 .strokeBorder(
-                    cState.isCableConnected ? tint.opacity(0.32) : palette.borderHairline,
+                    isHighlighted ? tint.opacity(0.32) : palette.borderHairline,
                     lineWidth: 1
                 )
         )
@@ -196,8 +200,17 @@ public struct ChargingView: View {
     private var heroSection: some View {
         let soc = store.state.stateOfChargePercent
         let isNight = palette.mode == .night
-        let showPluggedRender = store.state.isPluggedIn || store.state.isCharging || store.state.isChargePortOpen
-        let assetBase = showPluggedRender ? "zeekr7x-rear34-charging" : "zeekr7x-side"
+        let assetBase: String = {
+            if store.state.isCharging {
+                return "zeekr7x-rear34-charging"
+            } else if store.state.isPluggedIn {
+                return "zeekr7x-rear34-connected"
+            } else if store.state.isChargePortOpen {
+                return "zeekr7x-rear34-port-open"
+            } else {
+                return "zeekr7x-side"
+            }
+        }()
         let resolvedAsset = (isNight && NordicAssetImage.exists(named: "\(assetBase)-dark"))
             ? "\(assetBase)-dark"
             : assetBase
@@ -229,7 +242,7 @@ public struct ChargingView: View {
                     HStack(spacing: 5) {
                         Image(systemName: store.state.isCharging ? "bolt.fill" : "road.lanes")
                             .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(palette.accentPine)
+                            .foregroundStyle(store.state.isCharging ? palette.chargingBlue : palette.accentPine)
 
                         Text("\(store.state.estimatedRangeKm) km")
                             .font(.system(size: 17, weight: .semibold))
@@ -260,6 +273,23 @@ public struct ChargingView: View {
                 }
 
                 NordicAssetImage(resolvedAsset, contentMode: isNight ? .fill : .fit)
+                    .overlay {
+                        if assetBase != "zeekr7x-side" {
+                            ZStack {
+                                ElectricCableFlowOverlay(
+                                    angle: .rear34,
+                                    isActive: store.state.isCharging,
+                                    chargePowerKW: store.state.liveChargePowerKW,
+                                    isDarkMode: isNight
+                                )
+                                ChargePortStateAuraOverlay(
+                                    angle: .rear34,
+                                    chargingState: store.state.chargingState,
+                                    isChargePortOpen: store.state.isChargePortOpen
+                                )
+                            }
+                        }
+                    }
                     .frame(maxWidth: .infinity)
                     .frame(height: isNight ? 184 : 170)
                     .clipped()
@@ -311,12 +341,12 @@ public struct ChargingView: View {
                 HStack(spacing: 12) {
                     ZStack {
                         Circle()
-                            .fill(palette.accentPineSoft)
+                            .fill(palette.chargingBlueSoft)
                             .frame(width: 40, height: 40)
 
                         Image(systemName: "bolt.fill")
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(palette.accentPine)
+                            .foregroundStyle(palette.chargingBlue)
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
@@ -334,7 +364,7 @@ public struct ChargingView: View {
 
                 // Single Unified Telemetry Strip with Vertical Hairlines
                 HStack(spacing: 0) {
-                    liveStatColumn(label: "POWER", value: store.state.liveChargePowerLabel, accent: true)
+                    liveStatColumn(label: "POWER", value: store.state.liveChargePowerLabel, accent: true, accentColor: palette.chargingBlue)
                     verticalHairline
                     liveStatColumn(label: "VOLTAGE", value: store.state.liveChargeVoltageLabel, accent: false)
                     verticalHairline
@@ -427,7 +457,7 @@ public struct ChargingView: View {
             .background(cardSurface(cornerRadius: 20))
 
         case .unplugged:
-            // Compact Unplugged Pill Bar: "No Cable Connected" + Read-Only Port Status Capsule
+            // Compact Unplugged Pill Bar: "No Cable Connected" + Interactive Port Toggle Button
             let isPortOpen = store.state.isChargePortOpen
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -436,7 +466,7 @@ public struct ChargingView: View {
                         .foregroundStyle(palette.textPrimary)
                         .lineLimit(1)
 
-                    Text("Type 2 AC / CCS2 DC port")
+                    Text(isPortOpen ? "Charge port open · Type 2 / CCS2" : "Charge port closed · Type 2 / CCS2")
                         .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(palette.textSecondary)
                         .lineLimit(1)
@@ -444,23 +474,32 @@ public struct ChargingView: View {
 
                 Spacer(minLength: 8)
 
-                HStack(spacing: 6) {
-                    Image(systemName: "bolt.circle")
-                        .font(.system(size: 13.5, weight: .semibold))
-                    Text(isPortOpen ? "Port Open" : "Port Closed")
-                        .font(.system(size: 12.5, weight: .semibold))
+                Button {
+                    withAnimation(NordicAnimation.nordicEase(duration: 0.26)) {
+                        store.toggleChargePort()
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: isPortOpen ? "bolt.circle.fill" : "bolt.circle")
+                            .font(.system(size: 13.5, weight: .semibold))
+                        Text(isPortOpen ? "Close Port" : "Open Port")
+                            .font(.system(size: 12.5, weight: .semibold))
+                    }
+                    .foregroundStyle(isPortOpen ? palette.accentPine : palette.textPrimary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(isPortOpen ? palette.accentPineSoft : palette.bgSurface)
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(isPortOpen ? palette.accentPineBorder : palette.borderSubtle, lineWidth: 1)
+                    )
                 }
-                .foregroundStyle(isPortOpen ? palette.accentPine : palette.textSecondary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(isPortOpen ? palette.accentPineSoft : palette.bgSurface)
-                )
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(isPortOpen ? palette.accentPineBorder : palette.borderHairline, lineWidth: 1)
-                )
+                .buttonStyle(NordicPressScaleStyle())
+                .accessibilityLabel(isPortOpen ? "Close Charge Port" : "Open Charge Port")
+                .accessibilityHint("Double tap to toggle the charge port lid")
             }
             .padding(.leading, 16)
             .padding(.trailing, 10)
@@ -469,7 +508,7 @@ public struct ChargingView: View {
         }
     }
 
-    private func liveStatColumn(label: String, value: String, accent: Bool) -> some View {
+    private func liveStatColumn(label: String, value: String, accent: Bool, accentColor: Color? = nil) -> some View {
         VStack(spacing: 3) {
             Text(label)
                 .font(.system(size: 9.5, weight: .semibold))
@@ -478,7 +517,7 @@ public struct ChargingView: View {
             Text(value)
                 .font(.system(size: 15, weight: .semibold))
                 .nordicTabular()
-                .foregroundStyle(accent ? palette.accentPine : palette.textPrimary)
+                .foregroundStyle(accent ? (accentColor ?? palette.accentPine) : palette.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
