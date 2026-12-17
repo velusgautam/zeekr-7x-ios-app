@@ -40,6 +40,12 @@ public final class VehicleStore {
     public private(set) var futureTrips: [FutureTripSchedule] = []
     public var futureTripsMasterEnabled: Bool = true
 
+    // MARK: - Automations (Auto-Sentry & Cold-Weather Battery Preconditioning)
+
+    public private(set) var automationSettings: AutomationSettings
+    private var sentryLockEpisode: SentryLockEpisode?
+    private var isAutoArmingSentry: Bool = false
+
     public var isLiveCloudConnected: Bool {
         switch connectionProfile.mode {
         case .demo:
@@ -71,7 +77,10 @@ public final class VehicleStore {
     private var injectedClient: (any ZeekrAPIClientProtocol)?
     private var toastDismissTask: Task<Void, Never>?
     private var postCommandSyncTask: Task<Void, Never>?
+    private var geocodeTask: Task<Void, Never>?
+    private var resolvedLocalityCache: [String: String] = [:]
     private var commandSequence: UInt64 = 0
+    private var pendingAutoBatteryPreconditioning: Bool = false
 
     private static let maxDiagnosticsCount = 50
     private static let persistedThemeKey = "zeekr7x.selectedThemeMode"
@@ -144,10 +153,14 @@ public final class VehicleStore {
             self.activeSession = ZeekrKeychainStore.shared.loadSession()
             self.futureTripsMasterEnabled = UserDefaults.standard.object(forKey: Self.futureTripsMasterKey) as? Bool ?? true
             self.futureTrips = Self.loadAndPrunePersistedFutureTrips()
+            self.automationSettings = AutomationSettings.load()
+            self.sentryLockEpisode = SentryLockEpisode.load()
         } else {
             self.connectionProfile = ZeekrConnectionProfile(mode: .demo)
             self.activeSession = nil
             self.isInitialLoading = false
+            self.automationSettings = AutomationSettings()
+            self.sentryLockEpisode = nil
         }
 
         rebuildClients()
@@ -289,9 +302,16 @@ public final class VehicleStore {
         triggerLightHaptic()
         postCommandSyncTask?.cancel()
         postCommandSyncTask = nil
+        pendingAutoBatteryPreconditioning = false
+        geocodeTask?.cancel()
+        geocodeTask = nil
         activeSession = nil
         discoveredVehicles = []
         lastConnectionError = nil
+        sentryLockEpisode = nil
+        if injectedClient == nil {
+            SentryLockEpisode.save(nil)
+        }
         ZeekrKeychainStore.shared.clearSession()
         rebuildClients()
         showToast("Signed Out")
@@ -421,12 +441,14 @@ public final class VehicleStore {
         let syncTask = Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                let latest = try await self.fetchCurrentVehicleStatus(forceFresh: false)
+                var latest = try await self.fetchCurrentVehicleStatus(forceFresh: false)
+                self.applyCachedLocalityAndResolveIfNeeded(to: &latest)
                 let previous = self.state
                 self.state = latest
                 self.syncCameraAngleIfNeeded(for: latest, previous: previous)
                 self.lastSyncedAt = Date()
                 self.lastConnectionError = nil
+                self.evaluateAutoSentryIfNeeded(for: latest, hasFreshTelemetry: true)
             } catch {
                 self.lastConnectionError = error.localizedDescription
             }
@@ -466,12 +488,14 @@ public final class VehicleStore {
                         self.persistProfile(self.connectionProfile)
                     }
                 }
-                let latest = try await client.fetchVehicleStatus(vin: self.activeVIN, forceFresh: false)
+                var latest = try await client.fetchVehicleStatus(vin: self.activeVIN, forceFresh: false)
+                self.applyCachedLocalityAndResolveIfNeeded(to: &latest)
                 let previous = self.state
                 self.state = latest
                 self.syncCameraAngleIfNeeded(for: latest, previous: previous)
                 self.lastSyncedAt = Date()
                 self.lastConnectionError = nil
+                self.evaluateAutoSentryIfNeeded(for: latest, hasFreshTelemetry: true)
             } catch {
                 self.lastConnectionError = error.localizedDescription
             }
@@ -498,7 +522,8 @@ public final class VehicleStore {
             guard let self else { return }
             defer { self.isSyncing = false }
             do {
-                let latest = try await self.fetchCurrentVehicleStatus(forceFresh: shouldForceFresh)
+                var latest = try await self.fetchCurrentVehicleStatus(forceFresh: shouldForceFresh)
+                self.applyCachedLocalityAndResolveIfNeeded(to: &latest)
                 let previous = self.state
                 withAnimation(NordicAnimation.nordicEase(duration: 0.35)) {
                     self.state = latest
@@ -509,6 +534,7 @@ public final class VehicleStore {
                 if !silent {
                     self.showToast("Telemetry Synced")
                 }
+                self.evaluateAutoSentryIfNeeded(for: latest, hasFreshTelemetry: true)
             } catch {
                 switch self.connectionProfile.mode {
                 case .liveEU:
@@ -533,7 +559,8 @@ public final class VehicleStore {
         defer { isSyncing = false }
 
         do {
-            let latest = try await fetchCurrentVehicleStatus(forceFresh: forceFresh)
+            var latest = try await fetchCurrentVehicleStatus(forceFresh: forceFresh)
+            applyCachedLocalityAndResolveIfNeeded(to: &latest)
             let previous = state
             withAnimation(NordicAnimation.nordicEase(duration: 0.35)) {
                 state = latest
@@ -542,6 +569,7 @@ public final class VehicleStore {
             lastSyncedAt = Date()
             lastConnectionError = nil
             showToast("Telemetry Synced")
+            evaluateAutoSentryIfNeeded(for: latest, hasFreshTelemetry: true)
         } catch {
             if connectionProfile.mode != .demo {
                 lastConnectionError = error.localizedDescription
@@ -606,6 +634,11 @@ public final class VehicleStore {
 
     public func toggleSentry() {
         let nextArmed = !state.isSentryArmed
+        if nextArmed && !state.isLocked {
+            triggerLightHaptic()
+            showToast("Lock Zeekr 7X first to arm Sentry Mode")
+            return
+        }
         triggerMediumHaptic()
         focusCameraAngle(.front34)
 
@@ -617,18 +650,365 @@ public final class VehicleStore {
         }
     }
 
+    public func refreshLocationAddressIfNeeded() {
+        var current = state
+        applyCachedLocalityAndResolveIfNeeded(to: &current)
+        if current.location.locality != state.location.locality {
+            state.location.locality = current.location.locality
+        }
+    }
+
+    private func applyCachedLocalityAndResolveIfNeeded(to incoming: inout VehicleState) {
+        let lat = incoming.location.latitude
+        let lon = incoming.location.longitude
+        let key = VehicleLocationResolver.coordinateCacheKey(latitude: lat, longitude: lon)
+        if let cached = resolvedLocalityCache[key] {
+            incoming.location.locality = cached
+            return
+        }
+        guard injectedClient == nil,
+              connectionProfile.mode == .liveEU,
+              VehicleAutomationPolicy.isValidCoordinate(latitude: lat, longitude: lon)
+        else {
+            return
+        }
+        if incoming.location.locality.isEmpty {
+            incoming.location.locality = incoming.location.formattedCoordinates
+        }
+        geocodeTask?.cancel()
+        geocodeTask = Task { [weak self] in
+            let resolved = await VehicleLocationResolver.reverseGeocode(latitude: lat, longitude: lon)
+            guard !Task.isCancelled, let self, let resolved, !resolved.isEmpty else { return }
+            self.resolvedLocalityCache[key] = resolved
+            let currentKey = VehicleLocationResolver.coordinateCacheKey(
+                latitude: self.state.location.latitude,
+                longitude: self.state.location.longitude
+            )
+            if currentKey == key {
+                self.state.location.locality = resolved
+            }
+        }
+    }
+
+    // MARK: - Automations & Battery Preconditioning
+
+    public func setAutoSentryEnabled(_ enabled: Bool) {
+        automationSettings.autoSentryEnabled = enabled
+        persistAutomationSettingsIfNeeded()
+        triggerSelectionHaptic()
+        if enabled && automationSettings.notificationsEnabled {
+            Task { await AutomationNotifier.shared.requestAuthorizationIfNeeded() }
+        }
+        if enabled {
+            let hasFresh = (lastSyncedAt != nil || connectionProfile.mode == .demo || injectedClient != nil)
+            evaluateAutoSentryIfNeeded(for: state, hasFreshTelemetry: hasFresh)
+        }
+    }
+
+    public func addTrustedZone(
+        name: String,
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Double = TrustedZone.defaultRadiusMeters,
+        address: String? = nil
+    ) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let zone = TrustedZone(
+            name: trimmed.isEmpty ? "Trusted Zone" : trimmed,
+            latitude: latitude,
+            longitude: longitude,
+            radiusMeters: radiusMeters,
+            address: address
+        )
+        automationSettings.trustedZones.append(zone)
+        persistAutomationSettingsIfNeeded()
+        triggerLightHaptic()
+        showToast("Added \(zone.name)")
+        if zone.address == nil {
+            resolveAddressForTrustedZone(id: zone.id, latitude: zone.latitude, longitude: zone.longitude)
+        }
+    }
+
+    public func updateTrustedZone(
+        id: UUID,
+        name: String,
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Double,
+        address: String? = nil
+    ) {
+        guard let index = automationSettings.trustedZones.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let updated = TrustedZone(
+            id: id,
+            name: trimmed.isEmpty ? "Trusted Zone" : trimmed,
+            latitude: latitude,
+            longitude: longitude,
+            radiusMeters: radiusMeters,
+            address: address
+        )
+        automationSettings.trustedZones[index] = updated
+        persistAutomationSettingsIfNeeded()
+        triggerLightHaptic()
+        showToast("Updated \(updated.name)")
+        if updated.address == nil {
+            resolveAddressForTrustedZone(id: updated.id, latitude: updated.latitude, longitude: updated.longitude)
+        }
+    }
+
+    public func resolveMissingTrustedZoneAddresses() {
+        guard injectedClient == nil else { return }
+        for zone in automationSettings.trustedZones where zone.address == nil {
+            resolveAddressForTrustedZone(id: zone.id, latitude: zone.latitude, longitude: zone.longitude)
+        }
+    }
+
+    private func resolveAddressForTrustedZone(id: UUID, latitude: Double, longitude: Double) {
+        guard injectedClient == nil,
+              VehicleAutomationPolicy.isValidCoordinate(latitude: latitude, longitude: longitude)
+        else {
+            return
+        }
+        Task { [weak self] in
+            guard let resolved = await VehicleLocationResolver.reverseGeocode(
+                latitude: latitude,
+                longitude: longitude
+            ) else {
+                return
+            }
+            guard let self,
+                  let index = self.automationSettings.trustedZones.firstIndex(where: { $0.id == id })
+            else {
+                return
+            }
+            let current = self.automationSettings.trustedZones[index]
+            guard abs(current.latitude - latitude) < 1e-6,
+                  abs(current.longitude - longitude) < 1e-6,
+                  current.address == nil
+            else {
+                return
+            }
+            self.automationSettings.trustedZones[index].address = resolved
+            self.persistAutomationSettingsIfNeeded()
+        }
+    }
+
+    public func removeTrustedZone(id: UUID) {
+        automationSettings.trustedZones.removeAll { $0.id == id }
+        persistAutomationSettingsIfNeeded()
+        triggerLightHaptic()
+        showToast("Trusted Zone Removed")
+    }
+
+    public func setAutoBatteryPreconditioningEnabled(_ enabled: Bool) {
+        automationSettings.autoBatteryPreconditioningEnabled = enabled
+        persistAutomationSettingsIfNeeded()
+        triggerSelectionHaptic()
+        if enabled && automationSettings.notificationsEnabled {
+            Task { await AutomationNotifier.shared.requestAuthorizationIfNeeded() }
+        }
+    }
+
+    public func setBatteryPreconditioningThresholdC(_ celsius: Double) {
+        let clamped = min(15.0, max(0.0, celsius.rounded()))
+        automationSettings.batteryPreconditioningThresholdC = clamped
+        persistAutomationSettingsIfNeeded()
+        triggerSelectionHaptic()
+    }
+
+    public func setAutomationNotificationsEnabled(_ enabled: Bool) {
+        automationSettings.notificationsEnabled = enabled
+        persistAutomationSettingsIfNeeded()
+        triggerSelectionHaptic()
+        if enabled {
+            Task { await AutomationNotifier.shared.requestAuthorizationIfNeeded() }
+        }
+    }
+
+    public func toggleBatteryPreconditioning() {
+        let nextActive = !state.isBatteryPreconditioningActive
+        triggerMediumHaptic()
+
+        dispatch(
+            .setBatteryPreconditioning(nextActive),
+            optimisticToast: nextActive ? "Battery Preconditioning On" : "Battery Preconditioning Off"
+        ) { state in
+            state.isBatteryPreconditioningActive = nextActive
+        }
+    }
+
+    private func persistAutomationSettingsIfNeeded() {
+        guard injectedClient == nil else { return }
+        automationSettings.save()
+    }
+
+    private func persistSentryLockEpisodeIfNeeded(_ episode: SentryLockEpisode?) {
+        sentryLockEpisode = episode
+        guard injectedClient == nil else { return }
+        SentryLockEpisode.save(episode)
+    }
+
+    private func maybeAutoPreconditionBatteryAndNotify(
+        targetTempC: Double,
+        extraEnabledItems: [String] = []
+    ) {
+        let hasFresh = (lastSyncedAt != nil || connectionProfile.mode == .demo || injectedClient != nil)
+        let shouldPreheat = VehicleAutomationPolicy.shouldAutoPreconditionBattery(
+            state: state,
+            settings: automationSettings,
+            hasFreshTelemetry: hasFresh
+        )
+
+        var enabledItems: [String] = ["Cabin Climate (\(String(format: "%.1f", targetTempC))°C)"]
+        for item in extraEnabledItems where !enabledItems.contains(item) {
+            enabledItems.append(item)
+        }
+        if state.isDefrostActive && !enabledItems.contains("Front & Mirror Defrost") {
+            enabledItems.append("Front & Mirror Defrost")
+        }
+        if state.steeringWheelHeatLevel > 0 {
+            let wheelItem = "Steering Wheel Heat (L\(state.steeringWheelHeatLevel))"
+            if !enabledItems.contains(wheelItem) {
+                enabledItems.append(wheelItem)
+            }
+        }
+        for zone in SeatZone.allCases {
+            let comfort = state.seatComfort(for: zone)
+            if comfort != .off {
+                let seatItem = "\(zone.displayName) Seat (\(comfort.displayLabel))"
+                if !enabledItems.contains(seatItem) {
+                    enabledItems.append(seatItem)
+                }
+            }
+        }
+
+        if shouldPreheat {
+            let thresholdInt = Int(automationSettings.batteryPreconditioningThresholdC.rounded())
+            let outsideFormatted = String(format: "%.1f", state.exteriorTempC)
+            enabledItems.append("Battery Preconditioning (Outside \(outsideFormatted)°C < \(thresholdInt)°C)")
+            state.isBatteryPreconditioningActive = true
+            pendingAutoBatteryPreconditioning = true
+            showToast("Climate + Battery Preconditioning On")
+
+            let sequenceToken = commandSequence
+            let isAsyncCloudCar = (injectedClient == nil && connectionProfile.mode == .liveEU)
+            Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let result = try await self.activeClient.sendCommand(.setBatteryPreconditioning(true), vin: self.activeVIN)
+                    if !isAsyncCloudCar {
+                        self.state.isBatteryPreconditioningActive = result.state.isBatteryPreconditioningActive
+                    }
+                } catch {
+                    self.pendingAutoBatteryPreconditioning = false
+                    if self.commandSequence == sequenceToken {
+                        self.state.isBatteryPreconditioningActive = false
+                    }
+                    if self.connectionProfile.mode == .liveEU {
+                        self.lastConnectionError = error.localizedDescription
+                    }
+                }
+            }
+        }
+
+        if automationSettings.notificationsEnabled {
+            AutomationNotifier.shared.post(
+                title: shouldPreheat ? "Climate & Battery Preconditioning On" : "Zeekr 7X Climate Enabled",
+                lines: enabledItems,
+                identifier: "zeekr7x.climate.\(UUID().uuidString)"
+            )
+        }
+    }
+
+    private func evaluateAutoSentryIfNeeded(for latest: VehicleState, hasFreshTelemetry: Bool) {
+        if !latest.isLocked {
+            if sentryLockEpisode != nil {
+                persistSentryLockEpisodeIfNeeded(nil)
+            }
+            return
+        }
+        guard !isAutoArmingSentry else { return }
+
+        let decision = VehicleAutomationPolicy.evaluateAutoSentry(
+            state: latest,
+            settings: automationSettings,
+            previousEpisode: sentryLockEpisode,
+            hasFreshTelemetry: hasFreshTelemetry
+        )
+
+        if decision.consumesEpisode {
+            let episode = SentryLockEpisode(
+                latitude: latest.location.latitude,
+                longitude: latest.location.longitude
+            )
+            persistSentryLockEpisodeIfNeeded(episode)
+        }
+
+        guard decision == .arm else { return }
+
+        isAutoArmingSentry = true
+        state.isSentryArmed = true
+        showToast("Sentry Mode Auto-Armed")
+
+        let isAsyncCloudCar = (injectedClient == nil && connectionProfile.mode == .liveEU)
+        let locality = latest.location.locality
+        let notify = automationSettings.notificationsEnabled
+
+        Task { [weak self] in
+            guard let self else { return }
+            defer { self.isAutoArmingSentry = false }
+            do {
+                let result = try await self.activeClient.sendCommand(.setSentry(armed: true), vin: self.activeVIN)
+                if !isAsyncCloudCar {
+                    self.state.isSentryArmed = result.state.isSentryArmed
+                }
+                if notify {
+                    AutomationNotifier.shared.post(
+                        title: "Sentry Mode Auto-Armed",
+                        lines: [
+                            "Sentry Mode: Armed (360° Active)",
+                            "Vehicle: Parked & Locked",
+                            "Location: \(locality) (outside trusted zones)"
+                        ],
+                        identifier: "zeekr7x.sentry.\(UUID().uuidString)"
+                    )
+                }
+            } catch {
+                self.persistSentryLockEpisodeIfNeeded(nil)
+                self.state.isSentryArmed = false
+                if self.connectionProfile.mode == .liveEU {
+                    self.lastConnectionError = error.localizedDescription
+                }
+            }
+        }
+    }
+
     // MARK: - Climate & Cabin Comfort
 
     public func toggleClimate() {
         let nextActive = !state.isClimateActive
+        let targetTemp = min(28.0, max(16.0, (state.driverTempC * 2.0).rounded() / 2.0))
         triggerMediumHaptic()
         focusCameraAngle(.front34)
 
+        let command: VehicleCommand = nextActive
+            ? .setTargetTemperature(celsius: targetTemp)
+            : .setClimate(false)
+
         dispatch(
-            .setClimate(nextActive),
+            command,
             optimisticToast: nextActive ? "Climate Preconditioning Active" : "Climate Off"
         ) { state in
             state.isClimateActive = nextActive
+            if nextActive {
+                state.driverTempC = targetTemp
+                state.passengerTempC = targetTemp
+                state.rearTempC = targetTemp
+            }
+        }
+
+        if nextActive {
+            maybeAutoPreconditionBatteryAndNotify(targetTempC: targetTemp)
         }
     }
 
@@ -644,6 +1024,16 @@ public final class VehicleStore {
 
         triggerSelectionHaptic()
 
+        guard state.isClimateActive else {
+            withAnimation(NordicAnimation.nordicEase(duration: 0.2)) {
+                state.driverTempC = clamped
+                state.passengerTempC = clamped
+                state.rearTempC = clamped
+            }
+            showToast("Cabin Target \(formatted)°C")
+            return
+        }
+
         dispatch(
             .setTargetTemperature(celsius: clamped),
             optimisticToast: "Cabin Target \(formatted)°C"
@@ -651,7 +1041,6 @@ public final class VehicleStore {
             state.driverTempC = clamped
             state.passengerTempC = clamped
             state.rearTempC = clamped
-            state.isClimateActive = true
         }
     }
 
@@ -1115,6 +1504,7 @@ public final class VehicleStore {
         let sequenceToken = commandSequence
         postCommandSyncTask?.cancel()
         postCommandSyncTask = nil
+        pendingAutoBatteryPreconditioning = false
 
         withAnimation(animation) {
             optimisticMutation(&state)
@@ -1145,6 +1535,9 @@ public final class VehicleStore {
                     self.lastSyncedAt = Date()
                     if !result.receipt.message.isEmpty && result.receipt.message != optimisticToast {
                         self.showToast(result.receipt.message)
+                    }
+                    if command == .setLocked(true) || command == .setLocked(false) {
+                        self.evaluateAutoSentryIfNeeded(for: result.state, hasFreshTelemetry: true)
                     }
                 }
             } catch {
@@ -1196,18 +1589,23 @@ public final class VehicleStore {
                     continue
                 }
 
-                let converged = Self.stateMatchesCommand(latest, command: command)
+                let batteryConverged = !self.pendingAutoBatteryPreconditioning || latest.isBatteryPreconditioningActive
+                let converged = Self.stateMatchesCommand(latest, command: command) && batteryConverged
                 if converged || isFinalAttempt {
+                    self.pendingAutoBatteryPreconditioning = false
+                    var resolvedLatest = latest
+                    self.applyCachedLocalityAndResolveIfNeeded(to: &resolvedLatest)
                     let previous = self.state
                     withAnimation(animation) {
-                        self.state = latest
-                        self.syncCameraAngleIfNeeded(for: latest, previous: previous)
+                        self.state = resolvedLatest
+                        self.syncCameraAngleIfNeeded(for: resolvedLatest, previous: previous)
                     }
                     self.lastSyncedAt = Date()
                     self.lastConnectionError = nil
                     if converged {
                         self.showToast("Synced with Zeekr 7X")
                     }
+                    self.evaluateAutoSentryIfNeeded(for: resolvedLatest, hasFreshTelemetry: true)
                     return
                 }
             }
@@ -1307,6 +1705,8 @@ public final class VehicleStore {
             return state.isWindowsVented == vented
         case .setSentry(let armed):
             return state.isSentryArmed == armed
+        case .setBatteryPreconditioning(let active):
+            return state.isBatteryPreconditioningActive == active
         case .flashMatrixLEDs:
             return true
         }

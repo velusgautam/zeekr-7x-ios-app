@@ -36,10 +36,10 @@ public struct HeroStageView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: 248)
+            .frame(height: 240)
             #else
             studio2DStage(for: store.cameraAngle)
-                .frame(height: 248)
+                .frame(height: 240)
                 .gesture(
                     DragGesture(minimumDistance: 24)
                         .onEnded { value in
@@ -54,17 +54,26 @@ public struct HeroStageView: View {
                 )
             #endif
 
-            // Minimalist 3-dot swipe position indicator
-            HStack(spacing: 6) {
+            // Tappable 3-dot swipe position indicator
+            HStack(spacing: 4) {
                 ForEach(VehicleCameraAngle.allCases) { angle in
                     let isSelected = store.cameraAngle == angle
-                    Capsule(style: .continuous)
-                        .fill(isSelected ? palette.accentPine : palette.textTertiary.opacity(0.32))
-                        .frame(width: isSelected ? 16 : 5, height: 4)
-                        .animation(NordicAnimation.nordicEase(duration: 0.25), value: store.cameraAngle)
+                    Button {
+                        angleBinding.wrappedValue = angle
+                    } label: {
+                        Capsule(style: .continuous)
+                            .fill(isSelected ? palette.accentPine : palette.textTertiary.opacity(0.32))
+                            .frame(width: isSelected ? 16 : 5, height: 4)
+                            .animation(NordicAnimation.nordicEase(duration: 0.25), value: store.cameraAngle)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(angle.title) camera view")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
-            .accessibilityHidden(true)
         }
         .onChange(of: store.drlFlashCount) { _, _ in
             runDRLDoubleFlash()
@@ -74,7 +83,7 @@ public struct HeroStageView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(
-            "Zeekr 7X in Forest Green Metallic, \(store.cameraAngle.title) view"
+            "\(store.state.specs.modelName) in \(store.state.specs.paintName), \(store.cameraAngle.title) view"
         )
         .accessibilityHint("Swipe left or right to switch camera angle")
     }
@@ -86,7 +95,6 @@ public struct HeroStageView: View {
             isDarkMode: isNight,
             assetExists: NordicAssetImage.exists(named:)
         )
-        let suspensionOffsetPt: CGFloat = 0
 
         return ZStack {
             if !resolved.isFullDarkStudio {
@@ -142,7 +150,7 @@ public struct HeroStageView: View {
                 }
                 .allowsHitTesting(false)
 
-                // 3. Air-Suspension Ground Shadow
+                // 3. Ground Contact Shadow
                 VStack {
                     Spacer()
                     EllipticalGradient(
@@ -155,106 +163,123 @@ public struct HeroStageView: View {
                         startRadiusFraction: 0.0,
                         endRadiusFraction: 0.55
                     )
-                    .frame(height: 40)
-                    .padding(.horizontal, 30)
-                    .padding(.bottom, 22)
-                    .scaleEffect(x: store.state.suspensionHeight.floorShadowScale, y: store.state.suspensionHeight.floorShadowScale)
-                    .animation(NordicAnimation.suspensionShift, value: store.state.suspensionHeight)
+                    .frame(height: 36)
+                    .padding(.horizontal, 34)
+                    .padding(.bottom, 18)
                 }
                 .allowsHitTesting(false)
             }
 
-            // 4. 800V Charging Floor Breathing Aura
-            VStack {
-                Spacer()
-                ChargingFloorAuraOverlay(isActive: store.state.isCharging)
-                    .padding(.horizontal, 36)
-                    .padding(.bottom, 18)
-            }
-            .allowsHitTesting(false)
-
-            // 5. Full-Scene Studio Image + Synced Dynamic Overlays
-            GeometryReader { proxy in
-                let stageSize = proxy.size
-
-                ZStack {
-                    Group {
-                        if resolved.isFullDarkStudio {
-                            NordicAssetImage(resolved.name, contentMode: .fill)
-                                .frame(width: stageSize.width, height: 248)
-                                .clipped()
-                                .mask(
-                                    LinearGradient(
-                                        stops: [
-                                            .init(color: .clear, location: 0.0),
-                                            .init(color: .black, location: 0.12),
-                                            .init(color: .black, location: 0.86),
-                                            .init(color: .clear, location: 1.0)
-                                        ],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
+            // 4. Unified 16:9 Studio Vehicle + Image-Space Overlays (identical scale & framing in Light & Dark)
+            ZStack {
+                Group {
+                    if resolved.isFullDarkStudio {
+                        NordicAssetImage(resolved.name, contentMode: .fit)
+                            .mask(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0.0),
+                                        .init(color: .black, location: 0.09),
+                                        .init(color: .black, location: 0.90),
+                                        .init(color: .clear, location: 1.0)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
                                 )
-                                .mask(
-                                    LinearGradient(
-                                        stops: [
-                                            .init(color: .clear, location: 0.0),
-                                            .init(color: .black, location: 0.08),
-                                            .init(color: .black, location: 0.92),
-                                            .init(color: .clear, location: 1.0)
-                                        ],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
+                            )
+                            .mask(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0.0),
+                                        .init(color: .black, location: 0.06),
+                                        .init(color: .black, location: 0.94),
+                                        .init(color: .clear, location: 1.0)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
                                 )
-                        } else {
-                            NordicAssetImage(resolved.name)
-                                .frame(maxWidth: .infinity, maxHeight: 224)
-                                .brightness(isNight ? -0.03 : 0.0)
-                                .contrast(isNight ? 1.05 : 1.0)
-                                .shadow(color: Color.black.opacity(isNight ? 0.55 : 0.28), radius: 14, x: 0, y: 10)
-                        }
+                            )
+                            .overlay(
+                                EllipticalGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0.0),
+                                        .init(color: .clear, location: 0.50),
+                                        .init(color: palette.bgPrimary.opacity(0.62), location: 0.80),
+                                        .init(color: palette.bgPrimary, location: 0.99)
+                                    ],
+                                    center: UnitPoint(x: 0.5, y: 0.50),
+                                    startRadiusFraction: 0.0,
+                                    endRadiusFraction: 0.72
+                                )
+                                .allowsHitTesting(false)
+                            )
+                    } else {
+                        NordicAssetImage(resolved.name, contentMode: .fit)
+                            .brightness(isNight ? -0.03 : 0.0)
+                            .contrast(isNight ? 1.05 : 1.0)
+                            .background {
+                                if store.state.isSentryArmed && !resolved.name.contains("sentry") {
+                                    SentryFloorRingBackground(
+                                        angle: angle,
+                                        sentryRed: palette.sentryRed,
+                                        isDarkMode: isNight
+                                    )
+                                }
+                            }
                     }
-                    .id(resolved.name)
-                    .transition(.opacity)
-                    .offset(y: suspensionOffsetPt)
-                    .animation(NordicAnimation.suspensionShift, value: store.state.suspensionHeight)
-                    .animation(NordicAnimation.nordicEase(duration: 0.36), value: resolved.name)
-
-                    // Overlay 1: Matrix LED DRL Double-Pulse Flash
-                    drlOverlay(in: stageSize, angle: angle)
-                        .offset(y: suspensionOffsetPt)
-
-                    // Overlay 2: Climate Preconditioning Glasshouse Mist
-                    ClimateMistOverlay(
-                        isActive: store.state.isClimateActive,
-                        isHeating: store.state.isClimateHeatingMist,
-                        primaryColor: store.state.isClimateHeatingMist ? palette.heatMistPrimary : palette.coolMistPrimary,
-                        secondaryColor: store.state.isClimateHeatingMist ? palette.heatMistSecondary : palette.coolMistSecondary
-                    )
-                    .frame(width: stageSize.width * 0.50, height: stageSize.height * 0.36)
-                    .position(climateMistAnchor(in: stageSize, angle: angle))
-                    .offset(y: suspensionOffsetPt)
-
-                    // Overlay 3: 800V Charging Port Aura (only on Rear 3/4 where the rear-left port is visible)
-                    ChargePortAuraOverlay(
-                        isActive: angle == .rear34 && (store.state.isChargePortOpen || store.state.isCharging || store.state.isPluggedIn)
-                    )
-                    .position(chargePortAnchor(in: stageSize, angle: angle))
-                    .offset(y: suspensionOffsetPt)
-
-                    // Overlay 4: Sentry Mode Optical Indicator
-                    SentryEyeOverlay(
-                        isActive: store.state.isSentryArmed,
-                        sentryRed: palette.sentryRed
-                    )
-                    .position(sentryEyeAnchor(in: stageSize, angle: angle))
-                    .offset(y: suspensionOffsetPt)
                 }
-                .frame(width: stageSize.width, height: stageSize.height)
+                .id(resolved.name)
+                .transition(.opacity)
+                .animation(NordicAnimation.nordicEase(duration: 0.36), value: resolved.name)
+
+                // Image-Space Dynamic Overlays (outside .id(resolved.name) so state crossfades don't reset animations)
+                imageSpaceOverlays(for: angle, isDarkMode: isNight)
+
+                // Matrix LED DRL Flash & Climate Mist locked to 16:9 image bounds
+                GeometryReader { imgProxy in
+                    let imgSize = imgProxy.size
+                    ZStack {
+                        drlOverlay(in: imgSize, angle: angle)
+
+                        ClimateMistOverlay(
+                            isActive: store.state.isClimateActive,
+                            isHeating: store.state.isClimateHeatingMist,
+                            primaryColor: store.state.isClimateHeatingMist ? palette.heatMistPrimary : palette.coolMistPrimary,
+                            secondaryColor: store.state.isClimateHeatingMist ? palette.heatMistSecondary : palette.coolMistSecondary
+                        )
+                        .frame(width: imgSize.width * 0.50, height: imgSize.height * 0.36)
+                        .position(climateMistAnchor(in: imgSize, angle: angle))
+                    }
+                }
+                .allowsHitTesting(false)
             }
-            .padding(.horizontal, resolved.isFullDarkStudio ? 0 : 6)
+            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: 236)
         }
+    }
+
+    @ViewBuilder
+    private func imageSpaceOverlays(for angle: VehicleCameraAngle, isDarkMode: Bool) -> some View {
+        ZStack {
+            ElectricCableFlowOverlay(
+                angle: angle,
+                isActive: store.state.isCharging,
+                chargePowerKW: store.state.liveChargePowerKW,
+                isDarkMode: isDarkMode
+            )
+            ChargePortStateAuraOverlay(
+                angle: angle,
+                chargingState: store.state.chargingState,
+                isChargePortOpen: store.state.isChargePortOpen
+            )
+            SentryArmedOverlay(
+                angle: angle,
+                isActive: store.state.isSentryArmed,
+                sentryRed: palette.sentryRed,
+                isDarkMode: isDarkMode
+            )
+        }
+        .allowsHitTesting(false)
     }
 
     // MARK: - Matrix LED DRL Double Flash
@@ -360,43 +385,22 @@ public struct HeroStageView: View {
             return CGPoint(x: size.width * 0.50, y: size.height * 0.27)
         }
     }
-
-    private func chargePortAnchor(in size: CGSize, angle: VehicleCameraAngle) -> CGPoint {
-        switch angle {
-        case .front34:
-            return CGPoint(x: size.width * 0.84, y: size.height * 0.45)
-        case .side:
-            return CGPoint(x: size.width * 0.80, y: size.height * 0.44)
-        case .rear34:
-            return CGPoint(x: size.width * 0.55, y: size.height * 0.57)
-        }
-    }
-
-    private func sentryEyeAnchor(in size: CGSize, angle: VehicleCameraAngle) -> CGPoint {
-        switch angle {
-        case .front34:
-            return CGPoint(x: size.width * 0.44, y: size.height * 0.25)
-        case .side:
-            return CGPoint(x: size.width * 0.38, y: size.height * 0.28)
-        case .rear34:
-            return CGPoint(x: size.width * 0.54, y: size.height * 0.26)
-        }
-    }
 }
 
 // MARK: - Ambient Animated State Overlays
 
 private struct ClimateMistOverlay: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let isActive: Bool
     let isHeating: Bool
     let primaryColor: Color
     let secondaryColor: Color
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive)) { timeline in
-            let wave = sinePhase(date: timeline.date, period: 3.4)
-            let lift = -8.0 * wave
-            let scale = 1.0 + 0.05 * wave
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive || reduceMotion)) { timeline in
+            let wave = reduceMotion ? 0.5 : sinePhase(date: timeline.date, period: 3.4)
+            let lift = reduceMotion ? 0.0 : -8.0 * wave
+            let scale = reduceMotion ? 1.0 : (1.0 + 0.05 * wave)
 
             Ellipse()
                 .fill(
@@ -422,86 +426,435 @@ private struct ClimateMistOverlay: View {
     }
 }
 
-private struct ChargePortAuraOverlay: View {
+/// Live electric-blue cable energy flow (hairline core + traveling kW-scaled pulses + socket micro-sparks + floor ripple).
+internal struct ElectricCableFlowOverlay: View {
+    let angle: VehicleCameraAngle
     let isActive: Bool
+    let chargePowerKW: Double
+    let isDarkMode: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isSupportedAngle: Bool {
+        angle == .rear34 || angle == .front34
+    }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive)) { timeline in
-            let wave = sinePhase(date: timeline.date, period: 2.2)
-            let scale = 0.94 + 0.12 * wave
-            let pulseOpacity = 0.50 + 0.50 * wave
+        if isActive && isSupportedAngle {
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion)) { timeline in
+                Canvas { context, size in
+                    drawCableFlow(in: &context, size: size, elapsed: timeline.date.timeIntervalSinceReferenceDate)
+                }
+            }
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
+    }
 
-            Circle()
-                .fill(
-                    RadialGradient(
-                        stops: [
-                            .init(color: Color(hex: 0x34D399, alpha: 0.92), location: 0.0),
-                            .init(color: Color(hex: 0x34D399, alpha: 0.30), location: 0.45),
-                            .init(color: Color.clear, location: 0.74)
-                        ],
-                        center: .center,
-                        startRadius: 1,
-                        endRadius: 24
+    private func drawCableFlow(in context: inout GraphicsContext, size: CGSize, elapsed: TimeInterval) {
+        let w = size.width
+        let h = size.height
+        let path = cablePath(in: size)
+        let socketPt = socketAnchor(in: size)
+        let rippleCenter = floorRippleCenter(in: size)
+
+        let electricBlue = isDarkMode ? Color(hex: 0x38BDF8) : Color(hex: 0x0284C7)
+        let deepBlue = Color(hex: 0x0EA5E9)
+        let coreWhiteBlue = Color(hex: 0xE0F2FE)
+
+        // Layer D: Subtle concentric floor ripple + soft floor bounce beneath rear-left port
+        let breath = reduceMotion ? 0.6 : (0.5 - 0.5 * cos(elapsed * .pi * 0.9))
+        let bounceRect = CGRect(
+            x: rippleCenter.x - w * 0.068,
+            y: rippleCenter.y - w * 0.025,
+            width: w * 0.136,
+            height: w * 0.050
+        )
+        context.fill(
+            Path(ellipseIn: bounceRect),
+            with: .radialGradient(
+                Gradient(stops: [
+                    .init(color: electricBlue.opacity(0.20 + 0.12 * breath), location: 0.0),
+                    .init(color: deepBlue.opacity(0.08 + 0.05 * breath), location: 0.55),
+                    .init(color: .clear, location: 1.0)
+                ]),
+                center: rippleCenter,
+                startRadius: 1,
+                endRadius: w * 0.070
+            )
+        )
+
+        if !reduceMotion {
+            for rippleIdx in 0..<2 {
+                let phase = (elapsed * 0.42 + Double(rippleIdx) * 0.5).truncatingRemainder(dividingBy: 1.0)
+                let scale = 0.38 + 0.95 * phase
+                let rx = w * 0.058 * scale
+                let ry = w * 0.020 * scale
+                let ringAlpha = sin(phase * .pi) * (1.0 - phase * 0.45) * (isDarkMode ? 0.42 : 0.34)
+                let ringRect = CGRect(x: rippleCenter.x - rx, y: rippleCenter.y - ry, width: rx * 2, height: ry * 2)
+                context.stroke(
+                    Path(ellipseIn: ringRect),
+                    with: .color(electricBlue.opacity(ringAlpha)),
+                    style: StrokeStyle(lineWidth: 1.1)
+                )
+            }
+        }
+
+        // Layer A: Ultra-minimal hairline luminous streak along the cable
+        context.stroke(
+            path,
+            with: .color(deepBlue.opacity(isDarkMode ? 0.28 : 0.22)),
+            style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round)
+        )
+        context.stroke(
+            path,
+            with: .color(electricBlue.opacity(isDarkMode ? 0.52 : 0.62)),
+            style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round)
+        )
+
+        guard !reduceMotion else { return }
+
+        // Layer B: Traveling electric-blue pulses moving INTO the car (speed scaled by live kW)
+        let normalizedKW = min(1.0, max(0.0, (chargePowerKW - 7.0) / 143.0))
+        let cyclesPerSecond = 0.55 + 0.60 * normalizedKW
+
+        for idx in 0..<3 {
+            let t = (elapsed * cyclesPerSecond + Double(idx) / 3.0).truncatingRemainder(dividingBy: 1.0)
+            let fadeIn = min(1.0, t / 0.08)
+            let fadeOut = min(1.0, (1.0 - t) / 0.06)
+            let envelope = min(fadeIn, fadeOut)
+            guard envelope > 0.01 else { continue }
+
+            let tailStart = max(0.0, t - 0.16)
+            let pulseSeg = path.trimmedPath(from: tailStart, to: t)
+            let headSeg = path.trimmedPath(from: max(0.0, t - 0.055), to: t)
+
+            context.stroke(
+                pulseSeg,
+                with: .color(deepBlue.opacity(0.42 * envelope)),
+                style: StrokeStyle(lineWidth: 6.0, lineCap: .round, lineJoin: .round)
+            )
+            context.stroke(
+                pulseSeg,
+                with: .color(electricBlue.opacity(0.88 * envelope)),
+                style: StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round)
+            )
+            context.stroke(
+                headSeg,
+                with: .color(coreWhiteBlue.opacity(0.95 * envelope)),
+                style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round)
+            )
+
+            if let headPt = pulseSeg.currentPoint {
+                let orbRect = CGRect(x: headPt.x - 4.5, y: headPt.y - 4.5, width: 9.0, height: 9.0)
+                context.fill(
+                    Path(ellipseIn: orbRect),
+                    with: .radialGradient(
+                        Gradient(stops: [
+                            .init(color: coreWhiteBlue.opacity(0.95 * envelope), location: 0.0),
+                            .init(color: electricBlue.opacity(0.45 * envelope), location: 0.50),
+                            .init(color: .clear, location: 1.0)
+                        ]),
+                        center: headPt,
+                        startRadius: 0.5,
+                        endRadius: 4.5
                     )
                 )
-                .frame(width: 48, height: 48)
-                .blur(radius: 8)
-                .scaleEffect(isActive ? scale : 0.88)
-                .opacity(isActive ? pulseOpacity : 0.0)
-                .animation(.easeInOut(duration: 0.4), value: isActive)
+            }
         }
-        .allowsHitTesting(false)
+
+        // Layer C: Delicate upward-drifting socket micro-particles entering the socket ring
+        for p in 0..<6 {
+            let phase = (elapsed * 0.72 + Double(p) / 6.0).truncatingRemainder(dividingBy: 1.0)
+            let xSpread = (Double(p) - 2.5) * 3.4
+            let px = socketPt.x + (xSpread - 3.5) * (1.0 - phase) + sin(phase * .pi * 2.0 + Double(p)) * 1.6
+            let py = socketPt.y + 13.0 * (1.0 - phase)
+            let alpha = sin(phase * .pi) * 0.90
+            let radius = 1.0 + (1.0 - phase) * 0.9
+
+            let glowRect = CGRect(x: px - radius * 2.2, y: py - radius * 2.2, width: radius * 4.4, height: radius * 4.4)
+            context.fill(Path(ellipseIn: glowRect), with: .color(electricBlue.opacity(alpha * 0.40)))
+            let dotRect = CGRect(x: px - radius, y: py - radius, width: radius * 2.0, height: radius * 2.0)
+            context.fill(Path(ellipseIn: dotRect), with: .color(coreWhiteBlue.opacity(alpha)))
+        }
+
+        _ = h
+    }
+
+    private func socketAnchor(in size: CGSize) -> CGPoint {
+        switch angle {
+        case .rear34:
+            return CGPoint(x: size.width * 0.553, y: size.height * 0.576)
+        case .front34, .side:
+            return CGPoint(x: size.width * 0.813, y: size.height * 0.436)
+        }
+    }
+
+    private func floorRippleCenter(in size: CGSize) -> CGPoint {
+        switch angle {
+        case .rear34:
+            return CGPoint(x: size.width * 0.515, y: size.height * 0.90)
+        case .front34, .side:
+            return CGPoint(x: size.width * 0.835, y: size.height * 0.74)
+        }
+    }
+
+    private func cablePath(in size: CGSize) -> Path {
+        let w = size.width
+        let h = size.height
+        func pt(_ nx: CGFloat, _ ny: CGFloat) -> CGPoint {
+            CGPoint(x: w * nx, y: h * ny)
+        }
+
+        var path = Path()
+        switch angle {
+        case .rear34:
+            path.move(to: pt(0.620, 1.000))
+            path.addCurve(to: pt(0.506, 0.805), control1: pt(0.555, 0.955), control2: pt(0.512, 0.885))
+            path.addCurve(to: pt(0.553, 0.576), control1: pt(0.500, 0.720), control2: pt(0.525, 0.610))
+        case .front34, .side:
+            path.move(to: pt(1.000, 0.735))
+            path.addCurve(to: pt(0.862, 0.655), control1: pt(0.925, 0.730), control2: pt(0.880, 0.700))
+            path.addCurve(to: pt(0.813, 0.436), control1: pt(0.848, 0.595), control2: pt(0.832, 0.460))
+        }
+        return path
     }
 }
 
-private struct ChargingFloorAuraOverlay: View {
-    let isActive: Bool
+/// Port socket aura differentiating active blue charging, calm steady amber plugged-idle, and cool-white open lid.
+internal struct ChargePortStateAuraOverlay: View {
+    let angle: VehicleCameraAngle
+    let chargingState: ChargingConnectionState
+    let isChargePortOpen: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isVisible: Bool {
+        (angle == .rear34 || angle == .front34) && (chargingState.isCableConnected || isChargePortOpen)
+    }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive)) { timeline in
-            let wave = sinePhase(date: timeline.date, period: 2.2)
-            let scale = 0.96 + 0.08 * wave
-            let pulseOpacity = 0.45 + 0.55 * wave
+        if isVisible {
+            let isCharging = chargingState == .charging
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isCharging || reduceMotion)) { timeline in
+                GeometryReader { proxy in
+                    let wave = (isCharging && !reduceMotion)
+                        ? sinePhase(date: timeline.date, period: 2.1)
+                        : 0.5
+                    let anchor = socketAnchor(in: proxy.size)
+                    let baseSize = max(28.0, proxy.size.width * 0.082)
+                    let scale: CGFloat = isCharging ? (0.92 + 0.14 * wave) : 1.0
+                    let opacity: Double = {
+                        switch chargingState {
+                        case .charging:
+                            return 0.58 + 0.42 * wave
+                        case .connectedPaused, .completed:
+                            return 0.66
+                        case .unplugged:
+                            return 0.52
+                        }
+                    }()
 
-            EllipticalGradient(
-                stops: [
-                    .init(color: Color(hex: 0x34D399, alpha: 0.34), location: 0.0),
-                    .init(color: Color(hex: 0x34D399, alpha: 0.08), location: 0.55),
-                    .init(color: Color.clear, location: 0.82)
-                ],
-                center: .center,
-                startRadiusFraction: 0.0,
-                endRadiusFraction: 0.62
-            )
-            .frame(height: 36)
-            .scaleEffect(isActive ? scale : 0.92)
-            .opacity(isActive ? pulseOpacity : 0.0)
-            .animation(.easeInOut(duration: 0.5), value: isActive)
+                    Circle()
+                        .fill(auraGradient(radius: baseSize * 0.5))
+                        .frame(width: baseSize, height: baseSize)
+                        .blur(radius: 6)
+                        .scaleEffect(scale)
+                        .opacity(opacity)
+                        .position(anchor)
+                }
+            }
+            .allowsHitTesting(false)
+            .animation(.easeInOut(duration: 0.35), value: chargingState)
+            .animation(.easeInOut(duration: 0.35), value: isChargePortOpen)
         }
-        .allowsHitTesting(false)
+    }
+
+    private func socketAnchor(in size: CGSize) -> CGPoint {
+        switch angle {
+        case .rear34:
+            return CGPoint(x: size.width * 0.553, y: size.height * 0.576)
+        case .front34, .side:
+            return CGPoint(x: size.width * 0.813, y: size.height * 0.436)
+        }
+    }
+
+    private func auraGradient(radius: CGFloat) -> RadialGradient {
+        let stops: [Gradient.Stop]
+        switch chargingState {
+        case .charging:
+            stops = [
+                .init(color: Color(hex: 0xE0F2FE, alpha: 0.90), location: 0.0),
+                .init(color: Color(hex: 0x38BDF8, alpha: 0.52), location: 0.38),
+                .init(color: Color.clear, location: 0.78)
+            ]
+        case .connectedPaused, .completed:
+            stops = [
+                .init(color: Color(hex: 0xFCD34D, alpha: 0.82), location: 0.0),
+                .init(color: Color(hex: 0xF59E0B, alpha: 0.40), location: 0.42),
+                .init(color: Color.clear, location: 0.78)
+            ]
+        case .unplugged:
+            stops = [
+                .init(color: Color.white.opacity(0.75), location: 0.0),
+                .init(color: Color(hex: 0xE2E8F0, alpha: 0.30), location: 0.44),
+                .init(color: Color.clear, location: 0.78)
+            ]
+        }
+        return RadialGradient(stops: stops, center: .center, startRadius: 1, endRadius: radius)
     }
 }
 
-private struct SentryEyeOverlay: View {
+/// Occluded ground-plane crimson perimeter ring rendered behind transparent Light cutouts without baked-in sentry rings.
+internal struct SentryFloorRingBackground: View {
+    let angle: VehicleCameraAngle
+    let sentryRed: Color
+    let isDarkMode: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+            Canvas { context, size in
+                let w = size.width
+                let h = size.height
+                let elapsed = timeline.date.timeIntervalSinceReferenceDate
+                let breath = reduceMotion ? 0.65 : (0.5 - 0.5 * cos(elapsed * .pi * 0.85))
+
+                let ellipsePath: Path = {
+                    switch angle {
+                    case .side:
+                        let rect = CGRect(
+                            x: (0.51 - 0.45) * w,
+                            y: (0.71 - 0.085) * h,
+                            width: 0.90 * w,
+                            height: 0.17 * h
+                        )
+                        return Path(ellipseIn: rect)
+                    case .rear34:
+                        let cx = 0.505 * w
+                        let cy = 0.61 * h
+                        let rx = 0.48 * w
+                        let ry = 0.23 * h
+                        let raw = Path(ellipseIn: CGRect(x: -rx, y: -ry, width: rx * 2, height: ry * 2))
+                        var transform = CGAffineTransform.identity
+                        transform = transform.translatedBy(x: cx, y: cy)
+                        transform = transform.rotated(by: 22.0 * .pi / 180.0)
+                        return raw.applying(transform)
+                    case .front34:
+                        let rect = CGRect(
+                            x: (0.50 - 0.43) * w,
+                            y: (0.72 - 0.095) * h,
+                            width: 0.86 * w,
+                            height: 0.19 * h
+                        )
+                        return Path(ellipseIn: rect)
+                    }
+                }()
+
+                context.stroke(
+                    ellipsePath,
+                    with: .color(sentryRed.opacity((isDarkMode ? 0.22 : 0.16) + 0.10 * breath)),
+                    style: StrokeStyle(lineWidth: 6.0)
+                )
+                context.stroke(
+                    ellipsePath,
+                    with: .color(sentryRed.opacity((isDarkMode ? 0.55 : 0.48) + 0.22 * breath)),
+                    style: StrokeStyle(lineWidth: 1.5)
+                )
+            }
+        }
+        .allowsHitTesting(false)
+        .transition(.opacity)
+    }
+}
+
+/// Subtle armed Sentry accents on top of the studio image (lower DRL scan, wing-mirror camera glint, and rear light bar pulse).
+/// Perimeter floor rings are baked into Dark renders / `zeekr7x-hero-sentry` or placed behind transparent Light cutouts.
+internal struct SentryArmedOverlay: View {
+    let angle: VehicleCameraAngle
     let isActive: Bool
     let sentryRed: Color
+    let isDarkMode: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive)) { timeline in
-            let wave = sinePhase(date: timeline.date, period: 2.4)
-            let scale = 0.88 + 0.24 * wave
-            let pulseOpacity = 0.38 + 0.62 * wave
-
-            Circle()
-                .fill(sentryRed)
-                .frame(width: 10, height: 10)
-                .shadow(color: sentryRed.opacity(0.85), radius: 8, x: 0, y: 0)
-                .shadow(color: Color(hex: 0x34D399, alpha: 0.35), radius: 14, x: 0, y: 0)
-                .scaleEffect(isActive ? scale : 0.75)
-                .opacity(isActive ? pulseOpacity : 0.0)
-                .animation(.easeInOut(duration: 0.35), value: isActive)
+        if isActive {
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+                Canvas { context, size in
+                    drawSentry(in: &context, size: size, elapsed: timeline.date.timeIntervalSinceReferenceDate)
+                }
+            }
+            .allowsHitTesting(false)
+            .transition(.opacity)
         }
-        .allowsHitTesting(false)
+    }
+
+    private func drawSentry(in context: inout GraphicsContext, size: CGSize, elapsed: TimeInterval) {
+        let w = size.width
+        let h = size.height
+        let mirrorPulse = reduceMotion ? 0.7 : (0.5 - 0.5 * cos(elapsed * .pi * 1.4))
+
+        switch angle {
+        case .front34:
+            // Subtle crimson scanning pulse along ONLY the thin lower DRL strip (x: 0.140...0.328, y: 0.524)
+            if !reduceMotion {
+                let sweep = 0.5 - 0.5 * cos(elapsed * .pi * 0.95)
+                let minX = w * 0.140
+                let maxX = w * 0.328
+                let scanX = minX + (maxX - minX) * sweep
+                let scanY = h * 0.524
+                let halfSpan = w * 0.032
+                let segStart = max(minX, scanX - halfSpan)
+                let segEnd = min(maxX, scanX + halfSpan)
+
+                var scanPath = Path()
+                scanPath.move(to: CGPoint(x: segStart, y: scanY))
+                scanPath.addLine(to: CGPoint(x: segEnd, y: scanY))
+                context.stroke(
+                    scanPath,
+                    with: .linearGradient(
+                        Gradient(stops: [
+                            .init(color: .clear, location: 0.0),
+                            .init(color: sentryRed.opacity(isDarkMode ? 0.65 : 0.55), location: 0.30),
+                            .init(color: Color(hex: 0xFCA5A5, alpha: isDarkMode ? 0.85 : 0.75), location: 0.50),
+                            .init(color: sentryRed.opacity(isDarkMode ? 0.65 : 0.55), location: 0.70),
+                            .init(color: .clear, location: 1.0)
+                        ]),
+                        startPoint: CGPoint(x: segStart, y: scanY),
+                        endPoint: CGPoint(x: segEnd, y: scanY)
+                    ),
+                    style: StrokeStyle(lineWidth: 1.8, lineCap: .round)
+                )
+            }
+
+            drawCameraGlint(in: &context, at: CGPoint(x: w * 0.544, y: h * 0.410), pulse: mirrorPulse)
+
+        case .side:
+            drawCameraGlint(in: &context, at: CGPoint(x: w * 0.376, y: h * 0.420), pulse: mirrorPulse)
+
+        case .rear34:
+            break
+        }
+    }
+
+    private func drawCameraGlint(in context: inout GraphicsContext, at point: CGPoint, pulse: Double) {
+        let alphaScale = 0.55 + 0.45 * pulse
+        let glintRect = CGRect(x: point.x - 5.5, y: point.y - 5.5, width: 11, height: 11)
+        context.fill(
+            Path(ellipseIn: glintRect),
+            with: .radialGradient(
+                Gradient(stops: [
+                    .init(color: Color(hex: 0xFCA5A5, alpha: 0.92 * alphaScale), location: 0.0),
+                    .init(color: sentryRed.opacity(0.60 * alphaScale), location: 0.45),
+                    .init(color: .clear, location: 1.0)
+                ]),
+                center: point,
+                startRadius: 0.5,
+                endRadius: 5.5
+            )
+        )
     }
 }
 

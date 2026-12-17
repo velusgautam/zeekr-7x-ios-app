@@ -58,6 +58,27 @@ public struct NordicPalette: Equatable, Sendable {
     public let accentPineSoft: Color
     public let accentPineBorder: Color
 
+    // Active Charging Accent (Electric Nordic Blue)
+    public let chargingBlue: Color
+    public let chargingBlueSoft: Color
+    public let chargingBlueBorder: Color
+
+    // Thermal / Warning & On-Accent Tokens
+    public let heatAccent: Color
+    public let heatAccentSoft: Color
+    public let heatAccentBorder: Color
+    public let warningAmber: Color
+    public let textOnAccent: Color
+
+    // Elevation & Shadows
+    public let cardShadowColor: Color
+    public let toastShadowColor: Color
+
+    // Mode-Aware Charging Fill & Map Pin
+    public let chargeGradientStart: Color
+    public let chargeGradientEnd: Color
+    public let mapPinStroke: Color
+
     // Translucent Overlays & Map
     public let toolbarBg: Color
     public let mapBg: Color
@@ -75,6 +96,8 @@ public struct NordicPalette: Equatable, Sendable {
     public static let sentryRed = Color(hex: 0xEF4444)
     public static let chargeGradientStart = Color(hex: 0x166534)
     public static let chargeGradientEnd = Color(hex: 0x34D399)
+    public static let chargingBlueCore = Color(hex: 0xE0F2FE)
+    public static let chargingBlueDeep = Color(hex: 0x0EA5E9)
 
     public static let heatMistPrimary = Color(hex: 0xFB923C, alpha: 0.55)
     public static let heatMistSecondary = Color(hex: 0xF59E0B, alpha: 0.22)
@@ -92,8 +115,8 @@ public struct NordicPalette: Equatable, Sendable {
 
     // Instance accessors for ergonomic `palette.<token>` usage in views
     public var sentryRed: Color { Self.sentryRed }
-    public var chargeGradientStart: Color { Self.chargeGradientStart }
-    public var chargeGradientEnd: Color { Self.chargeGradientEnd }
+    public var chargingBlueCore: Color { Self.chargingBlueCore }
+    public var chargingBlueDeep: Color { Self.chargingBlueDeep }
     public var heatMistPrimary: Color { Self.heatMistPrimary }
     public var heatMistSecondary: Color { Self.heatMistSecondary }
     public var coolMistPrimary: Color { Self.coolMistPrimary }
@@ -104,7 +127,6 @@ public struct NordicPalette: Equatable, Sendable {
     public var blueprintDoorFill: Color { Self.blueprintDoorFill }
     public var blueprintAccent: Color { Self.blueprintAccent }
     public var mapPinDot: Color { Self.mapPinDot }
-    public var mapPinStroke: Color { Self.mapPinStroke }
 
     // MARK: Presets
 
@@ -119,10 +141,23 @@ public struct NordicPalette: Equatable, Sendable {
         borderSubtle: Color.white.opacity(0.13),
         textPrimary: Color(hex: 0xF4F6F5),
         textSecondary: Color(hex: 0x8E9893),
-        textTertiary: Color(hex: 0x5C6661),
+        textTertiary: Color(hex: 0x7A857F),
         accentPine: Color(hex: 0x34D399),
         accentPineSoft: Color(hex: 0x34D399, alpha: 0.14),
         accentPineBorder: Color(hex: 0x34D399, alpha: 0.38),
+        chargingBlue: Color(hex: 0x38BDF8),
+        chargingBlueSoft: Color(hex: 0x38BDF8, alpha: 0.16),
+        chargingBlueBorder: Color(hex: 0x38BDF8, alpha: 0.38),
+        heatAccent: Color(hex: 0xF97316),
+        heatAccentSoft: Color(hex: 0xF97316, alpha: 0.18),
+        heatAccentBorder: Color(hex: 0xF97316, alpha: 0.48),
+        warningAmber: Color(hex: 0xF59E0B),
+        textOnAccent: Color(hex: 0x06140E),
+        cardShadowColor: Color.clear,
+        toastShadowColor: Color.black.opacity(0.32),
+        chargeGradientStart: Color(hex: 0x166534),
+        chargeGradientEnd: Color(hex: 0x34D399),
+        mapPinStroke: Color(hex: 0x0B0D0C),
         toolbarBg: Color(hex: 0x141715, alpha: 0.85),
         mapBg: Color(hex: 0x111513),
         mapRoad: Color(hex: 0x202724),
@@ -144,10 +179,23 @@ public struct NordicPalette: Equatable, Sendable {
         borderSubtle: Color(hex: 0x0F1814, alpha: 0.12),
         textPrimary: Color(hex: 0x111614),
         textSecondary: Color(hex: 0x5B6660),
-        textTertiary: Color(hex: 0x8A958F),
+        textTertiary: Color(hex: 0x6B7670),
         accentPine: Color(hex: 0x1B5E42),
         accentPineSoft: Color(hex: 0x1B5E42, alpha: 0.11),
         accentPineBorder: Color(hex: 0x1B5E42, alpha: 0.32),
+        chargingBlue: Color(hex: 0x0284C7),
+        chargingBlueSoft: Color(hex: 0x0284C7, alpha: 0.11),
+        chargingBlueBorder: Color(hex: 0x0284C7, alpha: 0.32),
+        heatAccent: Color(hex: 0xC2410C),
+        heatAccentSoft: Color(hex: 0xC2410C, alpha: 0.12),
+        heatAccentBorder: Color(hex: 0xC2410C, alpha: 0.36),
+        warningAmber: Color(hex: 0xD97706),
+        textOnAccent: Color.white,
+        cardShadowColor: Color(hex: 0x0F1814, alpha: 0.05),
+        toastShadowColor: Color(hex: 0x0F1814, alpha: 0.14),
+        chargeGradientStart: Color(hex: 0x1B5E42),
+        chargeGradientEnd: Color(hex: 0x229968),
+        mapPinStroke: Color.white,
         toolbarBg: Color(hex: 0xFFFFFF, alpha: 0.86),
         mapBg: Color(hex: 0xE8ECE7),
         mapRoad: Color(hex: 0xFFFFFF),
@@ -168,6 +216,7 @@ public struct NordicPalette: Equatable, Sendable {
 public enum NordicSpacing {
     public static let xs: CGFloat = 4
     public static let sm: CGFloat = 8
+    public static let gridGap: CGFloat = 12
     public static let md: CGFloat = 16
     public static let lg: CGFloat = 24
     public static let xl: CGFloat = 32
@@ -196,6 +245,8 @@ public enum NordicAnimation {
     public static let doorSwing: Animation = nordicEase(duration: 0.65)
     public static let suspensionShift: Animation = nordicEase(duration: 0.65)
     public static let toastAppear: Animation = nordicEase(duration: 0.28)
+    public static let snappyEase: Animation = nordicEase(duration: 0.22)
+    public static let interactiveSpring: Animation = .spring(response: 0.22, dampingFraction: 0.74)
 }
 
 // MARK: - SwiftUI Environment & View Modifiers

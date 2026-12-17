@@ -13,36 +13,36 @@ public struct ControlsView: View {
     @State private var flashTask: Task<Void, Never>?
 
     private let twoColumnGrid = [
-        GridItem(.flexible(), spacing: NordicSpacing.sm + 4),
-        GridItem(.flexible(), spacing: NordicSpacing.sm + 4)
+        GridItem(.flexible(), spacing: NordicSpacing.gridGap),
+        GridItem(.flexible(), spacing: NordicSpacing.gridGap)
     ]
 
     public init() {}
 
     public var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 0) {
-                // Navigation Header (includes its own 24pt horizontal margins)
-                NordicNavHeader(title: "Controls") {
-                    EmptyView()
-                }
+        VStack(spacing: 0) {
+            NordicNavHeader(title: "Controls")
 
+            ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
                     // Swipeable Photorealistic 2D Studio Stage (auto-selects best angle per feature)
                     HeroStageView()
-                        .padding(.horizontal, -NordicSpacing.horizontalMargin)
                         .padding(.top, NordicSpacing.xs)
 
                     // Quick Exterior Cloud Controls Grid
                     exteriorControlsGrid
+                        .padding(.horizontal, NordicSpacing.horizontalMargin)
                         .padding(.top, NordicSpacing.lg)
 
                     // 2026 Chassis Spec Footer
                     chassisSpecFooter
+                        .padding(.horizontal, NordicSpacing.horizontalMargin)
                         .padding(.top, NordicSpacing.lg)
                         .padding(.bottom, NordicSpacing.bottomSafeScroll)
                 }
-                .padding(.horizontal, NordicSpacing.horizontalMargin)
+            }
+            .refreshable {
+                await store.refreshStatusAsync(forceFresh: true)
             }
         }
         .background(palette.bgPrimary.ignoresSafeArea())
@@ -56,7 +56,7 @@ public struct ControlsView: View {
     // MARK: - Quick Exterior Controls Grid
 
     private var exteriorControlsGrid: some View {
-        LazyVGrid(columns: twoColumnGrid, spacing: NordicSpacing.sm + 4) {
+        LazyVGrid(columns: twoColumnGrid, spacing: NordicSpacing.gridGap) {
             // 1. Windows
             ExteriorControlTile(
                 title: "Windows",
@@ -122,16 +122,20 @@ public struct ControlsView: View {
                 store.toggleFrunk()
             }
 
-            // 6. Charge Port Lid (Read-Only Telemetry)
-            let isPortOrCableOpen = store.state.isChargePortOpen || store.state.isPluggedIn || store.state.isCharging
+            // 6. Charge Port Lid (Interactive when unplugged)
+            let isCableConnected = store.state.isPluggedIn || store.state.isCharging
+            let isPortOrCableOpen = store.state.isChargePortOpen || isCableConnected
             ExteriorControlTile(
                 title: "Charge Port",
-                subtitle: (store.state.isPluggedIn || store.state.isCharging)
+                subtitle: isCableConnected
                     ? "Open · Cable Connected"
-                    : (store.state.isChargePortOpen ? "Open · Type 2 / CCS2" : "Closed · Type 2 / CCS2"),
+                    : (store.state.isChargePortOpen ? "Open · Tap to Close" : "Closed · Tap to Open"),
                 systemImage: "bolt.fill",
                 isActive: isPortOrCableOpen,
-                statusTag: isPortOrCableOpen ? "Open" : "Closed"
+                statusTag: isCableConnected ? "Cable" : (isPortOrCableOpen ? "Open" : "Closed"),
+                action: isCableConnected ? nil : {
+                    store.toggleChargePort()
+                }
             )
         }
     }
@@ -202,6 +206,7 @@ private struct ExteriorControlTile: View {
                 .buttonStyle(NordicPressScaleStyle())
             } else {
                 tileContent
+                    .opacity(0.85)
             }
         }
         .animation(NordicAnimation.nordicEase(duration: 0.25), value: isActive)
@@ -215,17 +220,20 @@ private struct ExteriorControlTile: View {
                 Image(systemName: systemImage)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(isActive ? palette.accentPine : palette.textSecondary)
+                    .frame(width: 20, height: 18, alignment: .leading)
 
                 Spacer(minLength: 4)
 
                 if let statusTag {
                     Text(statusTag)
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(isActive ? palette.accentPine : palette.textTertiary)
+                        .foregroundStyle(isActive ? palette.accentPine : palette.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2.5)
                         .background(
-                            isActive ? palette.accentPine.opacity(0.14) : palette.bgElevated.opacity(0.65),
+                            isActive ? palette.accentPine.opacity(0.14) : palette.bgSurface,
                             in: Capsule()
                         )
                 } else if isActive {
@@ -234,33 +242,29 @@ private struct ExteriorControlTile: View {
                         .frame(width: 6, height: 6)
                 }
             }
+            .frame(height: 22)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(isActive ? palette.accentPine : palette.textPrimary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
 
                 Text(subtitle)
                     .font(.system(size: 11, weight: .regular))
+                    .nordicTabular()
                     .foregroundStyle(palette.textSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 92, maxHeight: .infinity, alignment: .topLeading)
         .padding(.horizontal, 14)
         .padding(.vertical, 13)
-        .background(
-            isActive ? palette.accentPineSoft : palette.bgSurface,
-            in: RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
+        .nordicCard(
+            fill: isActive ? palette.accentPineSoft : nil,
+            borderColor: isActive ? palette.accentPineBorder : nil
         )
-        .overlay {
-            RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
-                .stroke(
-                    isActive ? palette.accentPineBorder : palette.borderHairline,
-                    lineWidth: 1
-                )
-        }
     }
 }

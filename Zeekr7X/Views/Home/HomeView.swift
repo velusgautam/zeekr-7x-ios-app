@@ -27,6 +27,7 @@ public struct HomeView: View {
             if seasonalAtmosphereEnabled {
                 NordicSeasonalAtmosphereView(season: activeSeason)
                     .frame(height: 360)
+                    .ignoresSafeArea(edges: .top)
                     .transition(.opacity)
             }
 
@@ -39,7 +40,7 @@ public struct HomeView: View {
                     specHeadlineRow
                         .padding(.bottom, NordicSpacing.lg)
                     quickActionBar
-                        .padding(.bottom, 28)
+                        .padding(.bottom, NordicSpacing.lg)
                     navigationList
                 }
                 .padding(.bottom, NordicSpacing.bottomSafeScroll)
@@ -54,19 +55,24 @@ public struct HomeView: View {
     // MARK: - Top Header
 
     private var headerSection: some View {
-        HStack(alignment: .top, spacing: NordicSpacing.md) {
+        HStack(alignment: .top, spacing: NordicSpacing.sm) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(store.state.specs.modelName)
                     .font(.system(size: 26, weight: .semibold))
                     .tracking(-0.78)
                     .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
 
                 Text(store.state.homeStatusSubtitle)
                     .font(.system(size: 13, weight: .regular))
+                    .nordicTabular()
                     .foregroundStyle(store.state.isCharging ? palette.accentPine : palette.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
 
-            Spacer(minLength: NordicSpacing.sm)
+            Spacer(minLength: 4)
 
             VStack(alignment: .trailing, spacing: 4) {
                 HStack(spacing: NordicSpacing.sm) {
@@ -76,6 +82,8 @@ public struct HomeView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(palette.textPrimary)
                         .nordicTabular()
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
 
                 Button {
@@ -94,6 +102,8 @@ public struct HomeView: View {
                         .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(palette.textSecondary)
                         .nordicTabular()
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .contentTransition(.numericText(value: Double(displayedKm)))
                 }
                 .buttonStyle(.plain)
@@ -143,13 +153,18 @@ public struct HomeView: View {
                         .font(.system(size: 10.5, weight: .semibold))
                         .nordicTabular()
                         .foregroundStyle(seasonalAtmosphereEnabled ? palette.textSecondary : palette.textTertiary)
+                        .lineLimit(1)
                 }
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3.5)
                 .background(Capsule().fill(palette.bgSurface))
                 .overlay(Capsule().strokeBorder(palette.borderHairline, lineWidth: 1))
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
             }
             .buttonStyle(NordicPressScaleStyle())
+            .padding(.vertical, -10)
             .accessibilityLabel("Exterior temperature \(Int(store.state.exteriorTempC.rounded())) degrees, \(activeSeason.displayName) particles \(seasonalAtmosphereEnabled ? "on" : "off"). Tap to toggle.")
         }
         .frame(maxWidth: .infinity, alignment: .center)
@@ -191,21 +206,21 @@ public struct HomeView: View {
             Spacer(minLength: 0)
 
             quickActionButton(
-                systemImage: "car.top.door.front.left.open",
-                label: "Frunk",
-                isActive: store.state.isFrunkOpen
+                systemImage: "suv.side.rear.open",
+                label: "Tailgate",
+                isActive: store.state.isTailgateOpen
             ) {
-                store.toggleFrunk()
+                store.toggleTailgate()
             }
 
             Spacer(minLength: 0)
 
             quickActionButton(
-                systemImage: store.state.isPanoramicSunshadeClosed ? "blinds.horizontal.closed" : "sun.max",
-                label: "Sunshade",
-                isActive: store.state.isPanoramicSunshadeClosed
+                systemImage: store.state.isSentryArmed ? "shield.fill" : "shield",
+                label: "Sentry",
+                isActive: store.state.isSentryArmed
             ) {
-                store.togglePanoramicSunshade()
+                store.toggleSentry()
             }
         }
         .padding(.horizontal, NordicSpacing.horizontalMargin)
@@ -240,15 +255,16 @@ public struct HomeView: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(palette.textSecondary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .frame(width: 58)
+        .frame(minWidth: 56, maxWidth: 64)
     }
 
     // MARK: - Full-Width Navigation List
 
     private var navigationList: some View {
         VStack(spacing: 0) {
-            hairlineDivider
+            NordicHairline()
 
             navigationRow(
                 systemImage: "slider.horizontal.3",
@@ -258,7 +274,7 @@ public struct HomeView: View {
                 onNavigate(.controls)
             }
 
-            hairlineDivider
+            NordicHairline()
 
             navigationRow(
                 systemImage: "thermometer.medium",
@@ -268,7 +284,7 @@ public struct HomeView: View {
                 onNavigate(.climate)
             }
 
-            hairlineDivider
+            NordicHairline()
 
             navigationRow(
                 systemImage: "bolt.fill",
@@ -278,7 +294,7 @@ public struct HomeView: View {
                 onNavigate(.charging)
             }
 
-            hairlineDivider
+            NordicHairline()
 
             navigationRow(
                 systemImage: "mappin.and.ellipse",
@@ -288,7 +304,7 @@ public struct HomeView: View {
                 onNavigate(.location)
             }
 
-            hairlineDivider
+            NordicHairline()
 
             navigationRow(
                 systemImage: "gearshape.fill",
@@ -298,7 +314,7 @@ public struct HomeView: View {
                 onNavigate(.settings)
             }
 
-            hairlineDivider
+            NordicHairline()
         }
     }
 
@@ -319,11 +335,14 @@ public struct HomeView: View {
                     Text(title)
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(palette.textPrimary)
+                        .lineLimit(1)
 
                     Text(subtitle)
                         .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(palette.textSecondary)
                         .nordicTabular()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
 
                 Spacer(minLength: NordicSpacing.sm)
@@ -337,21 +356,5 @@ public struct HomeView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(NordicRowButtonStyle(highlightColor: palette.bgSurface))
-    }
-
-    private var hairlineDivider: some View {
-        Rectangle()
-            .fill(palette.borderHairline)
-            .frame(height: 1)
-    }
-}
-
-private struct NordicRowButtonStyle: ButtonStyle {
-    let highlightColor: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(configuration.isPressed ? highlightColor : Color.clear)
-            .animation(.easeOut(duration: 0.16), value: configuration.isPressed)
     }
 }
