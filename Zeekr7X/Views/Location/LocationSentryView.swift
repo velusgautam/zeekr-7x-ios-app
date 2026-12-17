@@ -7,6 +7,7 @@ import UIKit
 public struct LocationSentryView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @AppStorage("zeekr7x.tirePressureUnit") private var tirePressureUnitRaw: String = TirePressureUnit.bar.rawValue
 
@@ -24,14 +25,14 @@ public struct LocationSentryView: View {
         #if canImport(UIKit)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         #endif
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(NordicAnimation.snappyEase) {
             tirePressureUnitRaw = tirePressureUnit.toggled.rawValue
         }
     }
 
     private let twoColumnGrid = [
-        GridItem(.flexible(), spacing: 10),
-        GridItem(.flexible(), spacing: 10)
+        GridItem(.flexible(), spacing: NordicSpacing.gridGap),
+        GridItem(.flexible(), spacing: NordicSpacing.gridGap)
     ]
 
     public init() {}
@@ -58,12 +59,17 @@ public struct LocationSentryView: View {
                 .padding(.top, NordicSpacing.xs)
                 .padding(.bottom, NordicSpacing.bottomSafeScroll)
             }
+            .refreshable {
+                await store.refreshStatusAsync(forceFresh: true)
+            }
         }
         .background(palette.bgPrimary.ignoresSafeArea())
         .nordicHideNavigationBar()
         .onAppear {
-            withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
-                haloPulse = true
+            if !reduceMotion {
+                withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
+                    haloPulse = true
+                }
             }
             updateSentryPulse(isArmed: store.state.isSentryArmed)
             store.refreshLocationAddressIfNeeded()
@@ -82,7 +88,7 @@ public struct LocationSentryView: View {
                 trustedZones: store.automationSettings.trustedZones,
                 isSentryArmed: store.state.isSentryArmed
             )
-            .environment(\.nordicPalette, palette)
+            .nordicTheme(palette.mode)
         }
         .sheet(item: $zoneEditorMode) { mode in
             TrustedZoneEditorSheet(
@@ -111,18 +117,18 @@ public struct LocationSentryView: View {
                     )
                 }
             }
-            .environment(\.nordicPalette, palette)
+            .nordicTheme(palette.mode)
         }
     }
 
     private func updateSentryPulse(isArmed: Bool) {
-        if isArmed {
+        if isArmed && !reduceMotion {
             withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
                 sentryEyePulse = true
             }
         } else {
-            withAnimation(.easeOut(duration: 0.2)) {
-                sentryEyePulse = false
+            withAnimation(NordicAnimation.snappyEase) {
+                sentryEyePulse = isArmed
             }
         }
     }
@@ -190,7 +196,12 @@ public struct LocationSentryView: View {
                         .foregroundStyle(palette.textPrimary)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(.ultraThinMaterial, in: Capsule())
+                        .background {
+                            ZStack {
+                                Capsule().fill(.ultraThinMaterial)
+                                Capsule().fill(palette.toolbarBg.opacity(0.75))
+                            }
+                        }
                         .overlay(Capsule().strokeBorder(palette.borderHairline, lineWidth: 1))
                     }
                     Spacer()
@@ -298,10 +309,12 @@ public struct LocationSentryView: View {
 
                     Text(isArmed ? "Disarm" : "Arm")
                         .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
                         .foregroundStyle(isArmed ? palette.accentPine : palette.textPrimary)
                 }
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 6.5)
+                .frame(minWidth: 78, minHeight: 32)
                 .background(
                     Capsule()
                         .fill(isArmed ? palette.accentPineSoft : palette.bgSurface)
@@ -315,17 +328,7 @@ public struct LocationSentryView: View {
                 )
             }
             .padding(NordicSpacing.md)
-            .background(
-                RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
-                    .fill(palette.bgElevated)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
-                    .strokeBorder(
-                        isArmed ? palette.accentPineBorder : palette.borderHairline,
-                        lineWidth: 1
-                    )
-            )
+            .nordicCard(borderColor: isArmed ? palette.accentPineBorder : palette.borderHairline)
         }
         .buttonStyle(NordicPressScaleStyle())
         .accessibilityLabel("Sentry Mode")
@@ -364,7 +367,7 @@ public struct LocationSentryView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
 
-                Divider().overlay(palette.borderHairline)
+                NordicHairline()
 
                 Toggle(isOn: notifyBinding) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -380,7 +383,7 @@ public struct LocationSentryView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
 
-                Divider().overlay(palette.borderHairline)
+                NordicHairline()
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -403,14 +406,19 @@ public struct LocationSentryView: View {
                                     .font(.system(size: 11, weight: .bold))
                                 Text("Add Zone")
                                     .font(.system(size: 11.5, weight: .semibold))
+                                    .lineLimit(1)
                             }
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(palette.accentPine)
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 5.5)
+                            .frame(minHeight: 30)
                             .background(Capsule().fill(palette.accentPineSoft))
                             .overlay(Capsule().strokeBorder(palette.accentPineBorder, lineWidth: 1))
+                            .padding(.vertical, 7)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(NordicPressScaleStyle())
+                        .padding(.vertical, -7)
                     }
 
                     if settings.trustedZones.isEmpty {
@@ -421,7 +429,7 @@ public struct LocationSentryView: View {
                     } else {
                         VStack(spacing: 8) {
                             ForEach(settings.trustedZones) { zone in
-                                HStack(spacing: 10) {
+                                HStack(spacing: 4) {
                                     Button {
                                         zoneEditorMode = .edit(zone)
                                     } label: {
@@ -448,6 +456,8 @@ public struct LocationSentryView: View {
                                                 .font(.system(size: 11, weight: .semibold))
                                                 .foregroundStyle(palette.textTertiary)
                                         }
+                                        .padding(.leading, 10)
+                                        .padding(.vertical, 8)
                                         .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
@@ -460,15 +470,14 @@ public struct LocationSentryView: View {
                                         Image(systemName: "trash")
                                             .font(.system(size: 12.5, weight: .medium))
                                             .foregroundStyle(palette.sentryRed)
-                                            .padding(6)
+                                            .frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("Remove \(zone.name)")
                                 }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 8)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                                         .fill(palette.bgSurface)
                                 )
                             }
@@ -489,14 +498,7 @@ public struct LocationSentryView: View {
                 }
                 .padding(14)
             }
-            .background(
-                RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
-                    .fill(palette.bgElevated)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
-                    .strokeBorder(palette.borderHairline, lineWidth: 1)
-            )
+            .nordicCard()
         }
     }
 
@@ -513,21 +515,26 @@ public struct LocationSentryView: View {
                 Button {
                     toggleTirePressureUnit()
                 } label: {
-                    Text(tirePressureUnit == .bar ? "BAR → PSI" : "PSI → BAR")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .nordicTabular()
-                        .foregroundStyle(palette.accentPine)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(palette.accentPineSoft))
-                        .overlay(Capsule().strokeBorder(palette.accentPineBorder, lineWidth: 1))
+                    HStack(spacing: 2) {
+                        unitSegmentLabel("BAR", isSelected: tirePressureUnit == .bar)
+                        unitSegmentLabel("PSI", isSelected: tirePressureUnit == .psi)
+                    }
+                    .padding(2)
+                    .frame(height: 28)
+                    .background(Capsule(style: .continuous).fill(palette.bgSurface))
+                    .overlay(Capsule(style: .continuous).strokeBorder(palette.borderHairline, lineWidth: 1))
+                    .fixedSize()
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(NordicPressScaleStyle())
-                .accessibilityLabel("Switch tire pressure unit")
+                .padding(.vertical, -8)
+                .accessibilityLabel("Tire pressure unit")
                 .accessibilityValue(tirePressureUnit.label)
+                .accessibilityHint("Double tap to switch between bar and psi")
             }
 
-            LazyVGrid(columns: twoColumnGrid, spacing: 10) {
+            LazyVGrid(columns: twoColumnGrid, spacing: NordicSpacing.gridGap) {
                 tireCard(corner: "Front Left", bar: pressures.frontLeftBar)
                 tireCard(corner: "Front Right", bar: pressures.frontRightBar)
                 tireCard(corner: "Rear Left", bar: pressures.rearLeftBar)
@@ -536,40 +543,57 @@ public struct LocationSentryView: View {
         }
     }
 
+    private func unitSegmentLabel(_ title: String, isSelected: Bool) -> some View {
+        Text(title)
+            .font(.system(size: 10.5, weight: .semibold))
+            .tracking(0.3)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .foregroundStyle(isSelected ? palette.accentPine : palette.textTertiary)
+            .frame(width: 36, height: 24)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(isSelected ? palette.accentPineSoft : Color.clear)
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(isSelected ? palette.accentPineBorder : Color.clear, lineWidth: 1)
+            )
+    }
+
     private func tireCard(corner: String, bar: Double) -> some View {
         let formattedPressure = tirePressureUnit.formattedValue(fromBar: bar)
         return Button {
             toggleTirePressureUnit()
         } label: {
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(corner)
-                        .font(.system(size: 12, weight: .regular))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+
+                    Spacer(minLength: 4)
 
                     Text("Nominal")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(palette.accentPine)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
 
-                Spacer(minLength: 4)
-
                 Text(formattedPressure)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .nordicTabular()
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
-                    .contentTransition(.numericText())
+                    .minimumScaleFactor(0.85)
             }
-            .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
-                    .fill(palette.bgElevated)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
-                    .strokeBorder(palette.borderHairline, lineWidth: 1)
-            )
+            .frame(maxWidth: .infinity, minHeight: 50, maxHeight: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .nordicCard()
         }
         .buttonStyle(NordicPressScaleStyle())
         .accessibilityElement(children: .combine)
@@ -605,14 +629,12 @@ public struct LocationSentryView: View {
                     )
                 }
 
-                Rectangle()
-                    .fill(palette.borderHairline)
-                    .frame(height: 1)
+                NordicHairline()
 
                 HStack(spacing: 0) {
                     specCell(
                         label: "WLTP Range",
-                        value: String(format: "%d km · %.1f kWh/100km", specs.wltpRangeKm, specs.wltpConsumptionKWhPer100Km)
+                        value: String(format: "%d km · %.1f kWh/100", specs.wltpRangeKm, specs.wltpConsumptionKWhPer100Km)
                     )
 
                     Rectangle()
@@ -621,19 +643,11 @@ public struct LocationSentryView: View {
 
                     specCell(
                         label: "Cargo / Tow",
-                        value: "\(specs.tailgateVolumeLiters) L + \(specs.frunkVolumeLiters) L · \(formattedTow) kg"
+                        value: "\(specs.tailgateVolumeLiters) + \(specs.frunkVolumeLiters) L · \(formattedTow) kg"
                     )
                 }
             }
-            .background(
-                RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
-                    .fill(palette.bgElevated)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
-                    .strokeBorder(palette.borderHairline, lineWidth: 1)
-            )
+            .nordicCard()
         }
     }
 
@@ -650,6 +664,7 @@ public struct LocationSentryView: View {
             Text(label)
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(palette.textTertiary)
+                .lineLimit(1)
 
             Text(value)
                 .font(.system(size: 12.5, weight: .semibold))
@@ -659,7 +674,7 @@ public struct LocationSentryView: View {
                 .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 12)
         .padding(.vertical, 12)
     }
 }
@@ -810,6 +825,9 @@ private struct TrustedZoneEditorSheet: View {
                         TextField("59.3293", text: $latitudeText)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 160)
+                            #if os(iOS)
+                            .keyboardType(.numbersAndPunctuation)
+                            #endif
                     }
                     HStack {
                         Text("Longitude")
@@ -817,6 +835,9 @@ private struct TrustedZoneEditorSheet: View {
                         TextField("18.0686", text: $longitudeText)
                             .multilineTextAlignment(.trailing)
                             .frame(maxWidth: 160)
+                            #if os(iOS)
+                            .keyboardType(.numbersAndPunctuation)
+                            #endif
                     }
                     Button("Use Current Car Location (\(localityHint))") {
                         latitudeText = String(format: "%.6f", carLatitude)
@@ -847,12 +868,13 @@ private struct TrustedZoneEditorSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        if let (lat, lon) = parsedCoordinates {
-                            onSave(name, lat, lon, radiusMeters, effectiveAddress(for: lat, lon: lon))
+                        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmedName.isEmpty, let (lat, lon) = parsedCoordinates {
+                            onSave(trimmedName, lat, lon, radiusMeters, effectiveAddress(for: lat, lon: lon))
                             dismiss()
                         }
                     }
-                    .disabled(parsedCoordinates == nil)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || parsedCoordinates == nil)
                 }
             }
         }
@@ -930,6 +952,7 @@ private struct VehicleMapPinView: View {
 private struct ExpandedVehicleMapView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.nordicPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let location: VehicleLocation
     let trustedZones: [TrustedZone]
@@ -991,7 +1014,6 @@ private struct ExpandedVehicleMapView: View {
             .mapStyle(useSatellite ? .hybrid(elevation: .realistic) : .standard(elevation: .realistic))
             .mapControls {
                 MapCompass()
-                MapScaleView()
             }
             .onMapCameraChange(frequency: .continuous) { context in
                 currentRegion = context.region
@@ -1007,7 +1029,7 @@ private struct ExpandedVehicleMapView: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(palette.textPrimary)
-                            .frame(width: 38, height: 38)
+                            .frame(width: 44, height: 44)
                             .background(.ultraThinMaterial, in: Circle())
                             .overlay(Circle().strokeBorder(palette.borderHairline, lineWidth: 1))
                     }
@@ -1026,15 +1048,15 @@ private struct ExpandedVehicleMapView: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                             .strokeBorder(palette.borderHairline, lineWidth: 1)
                     )
 
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, NordicSpacing.horizontalMargin)
                 .padding(.top, 8)
 
                 Spacer()
@@ -1112,8 +1134,10 @@ private struct ExpandedVehicleMapView: View {
             }
         }
         .onAppear {
-            withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
-                haloPulse = true
+            if !reduceMotion {
+                withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
+                    haloPulse = true
+                }
             }
         }
     }

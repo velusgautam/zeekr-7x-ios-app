@@ -36,10 +36,10 @@ public struct HeroStageView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: 248)
+            .frame(height: 240)
             #else
             studio2DStage(for: store.cameraAngle)
-                .frame(height: 248)
+                .frame(height: 240)
                 .gesture(
                     DragGesture(minimumDistance: 24)
                         .onEnded { value in
@@ -54,17 +54,26 @@ public struct HeroStageView: View {
                 )
             #endif
 
-            // Minimalist 3-dot swipe position indicator
-            HStack(spacing: 6) {
+            // Tappable 3-dot swipe position indicator
+            HStack(spacing: 4) {
                 ForEach(VehicleCameraAngle.allCases) { angle in
                     let isSelected = store.cameraAngle == angle
-                    Capsule(style: .continuous)
-                        .fill(isSelected ? palette.accentPine : palette.textTertiary.opacity(0.32))
-                        .frame(width: isSelected ? 16 : 5, height: 4)
-                        .animation(NordicAnimation.nordicEase(duration: 0.25), value: store.cameraAngle)
+                    Button {
+                        angleBinding.wrappedValue = angle
+                    } label: {
+                        Capsule(style: .continuous)
+                            .fill(isSelected ? palette.accentPine : palette.textTertiary.opacity(0.32))
+                            .frame(width: isSelected ? 16 : 5, height: 4)
+                            .animation(NordicAnimation.nordicEase(duration: 0.25), value: store.cameraAngle)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(angle.title) camera view")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
-            .accessibilityHidden(true)
         }
         .onChange(of: store.drlFlashCount) { _, _ in
             runDRLDoubleFlash()
@@ -74,7 +83,7 @@ public struct HeroStageView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(
-            "Zeekr 7X in Forest Green Metallic, \(store.cameraAngle.title) view"
+            "\(store.state.specs.modelName) in \(store.state.specs.paintName), \(store.cameraAngle.title) view"
         )
         .accessibilityHint("Swipe left or right to switch camera angle")
     }
@@ -86,7 +95,6 @@ public struct HeroStageView: View {
             isDarkMode: isNight,
             assetExists: NordicAssetImage.exists(named:)
         )
-        let suspensionOffsetPt: CGFloat = 0
 
         return ZStack {
             if !resolved.isFullDarkStudio {
@@ -142,7 +150,7 @@ public struct HeroStageView: View {
                 }
                 .allowsHitTesting(false)
 
-                // 3. Air-Suspension Ground Shadow
+                // 3. Ground Contact Shadow
                 VStack {
                     Spacer()
                     EllipticalGradient(
@@ -155,96 +163,98 @@ public struct HeroStageView: View {
                         startRadiusFraction: 0.0,
                         endRadiusFraction: 0.55
                     )
-                    .frame(height: 40)
-                    .padding(.horizontal, 30)
-                    .padding(.bottom, 22)
-                    .scaleEffect(x: store.state.suspensionHeight.floorShadowScale, y: store.state.suspensionHeight.floorShadowScale)
-                    .animation(NordicAnimation.suspensionShift, value: store.state.suspensionHeight)
+                    .frame(height: 36)
+                    .padding(.horizontal, 34)
+                    .padding(.bottom, 18)
                 }
                 .allowsHitTesting(false)
             }
 
-            // 4. Full-Scene Studio Image + Synced Image-Space Dynamic Overlays
-            GeometryReader { proxy in
-                let stageSize = proxy.size
-
-                ZStack {
-                    Group {
-                        if resolved.isFullDarkStudio {
-                            NordicAssetImage(resolved.name, contentMode: .fill)
-                                .overlay {
-                                    imageSpaceOverlays(for: angle, isDarkMode: isNight)
-                                }
-                                .frame(width: stageSize.width, height: 248)
-                                .clipped()
-                                .mask(
-                                    LinearGradient(
-                                        stops: [
-                                            .init(color: .clear, location: 0.0),
-                                            .init(color: .black, location: 0.12),
-                                            .init(color: .black, location: 0.86),
-                                            .init(color: .clear, location: 1.0)
-                                        ],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
+            // 4. Unified 16:9 Studio Vehicle + Image-Space Overlays (identical scale & framing in Light & Dark)
+            ZStack {
+                Group {
+                    if resolved.isFullDarkStudio {
+                        NordicAssetImage(resolved.name, contentMode: .fit)
+                            .mask(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0.0),
+                                        .init(color: .black, location: 0.09),
+                                        .init(color: .black, location: 0.90),
+                                        .init(color: .clear, location: 1.0)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
                                 )
-                                .mask(
-                                    LinearGradient(
-                                        stops: [
-                                            .init(color: .clear, location: 0.0),
-                                            .init(color: .black, location: 0.08),
-                                            .init(color: .black, location: 0.92),
-                                            .init(color: .clear, location: 1.0)
-                                        ],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
+                            )
+                            .mask(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0.0),
+                                        .init(color: .black, location: 0.06),
+                                        .init(color: .black, location: 0.94),
+                                        .init(color: .clear, location: 1.0)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
                                 )
-                        } else {
-                            NordicAssetImage(resolved.name)
-                                .brightness(isNight ? -0.03 : 0.0)
-                                .contrast(isNight ? 1.05 : 1.0)
-                                .shadow(color: Color.black.opacity(isNight ? 0.55 : 0.28), radius: 14, x: 0, y: 10)
-                                .background {
-                                    if store.state.isSentryArmed && !resolved.name.contains("sentry") {
-                                        SentryFloorRingBackground(
-                                            angle: angle,
-                                            sentryRed: palette.sentryRed,
-                                            isDarkMode: isNight
-                                        )
-                                    }
+                            )
+                            .overlay(
+                                EllipticalGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0.0),
+                                        .init(color: .clear, location: 0.50),
+                                        .init(color: palette.bgPrimary.opacity(0.62), location: 0.80),
+                                        .init(color: palette.bgPrimary, location: 0.99)
+                                    ],
+                                    center: UnitPoint(x: 0.5, y: 0.50),
+                                    startRadiusFraction: 0.0,
+                                    endRadiusFraction: 0.72
+                                )
+                                .allowsHitTesting(false)
+                            )
+                    } else {
+                        NordicAssetImage(resolved.name, contentMode: .fit)
+                            .brightness(isNight ? -0.03 : 0.0)
+                            .contrast(isNight ? 1.05 : 1.0)
+                            .background {
+                                if store.state.isSentryArmed && !resolved.name.contains("sentry") {
+                                    SentryFloorRingBackground(
+                                        angle: angle,
+                                        sentryRed: palette.sentryRed,
+                                        isDarkMode: isNight
+                                    )
                                 }
-                                .overlay {
-                                    imageSpaceOverlays(for: angle, isDarkMode: isNight)
-                                }
-                                .frame(maxWidth: .infinity, maxHeight: 224)
-                        }
+                            }
                     }
-                    .id(resolved.name)
-                    .transition(.opacity)
-                    .offset(y: suspensionOffsetPt)
-                    .animation(NordicAnimation.suspensionShift, value: store.state.suspensionHeight)
-                    .animation(NordicAnimation.nordicEase(duration: 0.36), value: resolved.name)
-
-                    // Overlay 1: Matrix LED DRL Double-Pulse Flash
-                    drlOverlay(in: stageSize, angle: angle)
-                        .offset(y: suspensionOffsetPt)
-
-                    // Overlay 2: Climate Preconditioning Glasshouse Mist
-                    ClimateMistOverlay(
-                        isActive: store.state.isClimateActive,
-                        isHeating: store.state.isClimateHeatingMist,
-                        primaryColor: store.state.isClimateHeatingMist ? palette.heatMistPrimary : palette.coolMistPrimary,
-                        secondaryColor: store.state.isClimateHeatingMist ? palette.heatMistSecondary : palette.coolMistSecondary
-                    )
-                    .frame(width: stageSize.width * 0.50, height: stageSize.height * 0.36)
-                    .position(climateMistAnchor(in: stageSize, angle: angle))
-                    .offset(y: suspensionOffsetPt)
                 }
-                .frame(width: stageSize.width, height: stageSize.height)
+                .id(resolved.name)
+                .transition(.opacity)
+                .animation(NordicAnimation.nordicEase(duration: 0.36), value: resolved.name)
+
+                // Image-Space Dynamic Overlays (outside .id(resolved.name) so state crossfades don't reset animations)
+                imageSpaceOverlays(for: angle, isDarkMode: isNight)
+
+                // Matrix LED DRL Flash & Climate Mist locked to 16:9 image bounds
+                GeometryReader { imgProxy in
+                    let imgSize = imgProxy.size
+                    ZStack {
+                        drlOverlay(in: imgSize, angle: angle)
+
+                        ClimateMistOverlay(
+                            isActive: store.state.isClimateActive,
+                            isHeating: store.state.isClimateHeatingMist,
+                            primaryColor: store.state.isClimateHeatingMist ? palette.heatMistPrimary : palette.coolMistPrimary,
+                            secondaryColor: store.state.isClimateHeatingMist ? palette.heatMistSecondary : palette.coolMistSecondary
+                        )
+                        .frame(width: imgSize.width * 0.50, height: imgSize.height * 0.36)
+                        .position(climateMistAnchor(in: imgSize, angle: angle))
+                    }
+                }
+                .allowsHitTesting(false)
             }
-            .padding(.horizontal, resolved.isFullDarkStudio ? 0 : 6)
+            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: 236)
         }
     }
 
@@ -380,16 +390,17 @@ public struct HeroStageView: View {
 // MARK: - Ambient Animated State Overlays
 
 private struct ClimateMistOverlay: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let isActive: Bool
     let isHeating: Bool
     let primaryColor: Color
     let secondaryColor: Color
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive)) { timeline in
-            let wave = sinePhase(date: timeline.date, period: 3.4)
-            let lift = -8.0 * wave
-            let scale = 1.0 + 0.05 * wave
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive || reduceMotion)) { timeline in
+            let wave = reduceMotion ? 0.5 : sinePhase(date: timeline.date, period: 3.4)
+            let lift = reduceMotion ? 0.0 : -8.0 * wave
+            let scale = reduceMotion ? 1.0 : (1.0 + 0.05 * wave)
 
             Ellipse()
                 .fill(
