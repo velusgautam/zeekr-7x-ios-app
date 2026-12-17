@@ -16,7 +16,6 @@ public enum AppRoute: Hashable, Sendable {
 public struct RootNavigationView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
-    @Environment(\.colorScheme) private var colorScheme
 
     @State private var path: [AppRoute] = []
 
@@ -38,7 +37,7 @@ public struct RootNavigationView: View {
 
             if let toast = store.activeToast, !store.isInitialLoading {
                 NordicToastView(toast: toast)
-                    .padding(.top, NordicSpacing.sm)
+                    .padding(.top, path.isEmpty ? NordicSpacing.sm : 56)
                     .transition(
                         .move(edge: .top)
                         .combined(with: .opacity)
@@ -57,11 +56,7 @@ public struct RootNavigationView: View {
         .animation(NordicAnimation.themeTransition, value: store.themeMode)
         .animation(NordicAnimation.nordicEase(duration: 0.48), value: store.isInitialLoading)
         .task {
-            store.syncSystemColorScheme(colorScheme)
             await store.performInitialLaunchLoad()
-        }
-        .onChange(of: colorScheme) { _, newScheme in
-            store.syncSystemColorScheme(newScheme)
         }
     }
 
@@ -130,6 +125,7 @@ private struct ZeekrPortalEmblem: Shape {
 
 private struct LaunchLoadingView: View {
     @Environment(\.nordicPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let statusText: String
 
@@ -265,13 +261,19 @@ private struct LaunchLoadingView: View {
         }
         .onAppear {
             appeared = true
-            withAnimation(.easeInOut(duration: 1.45).repeatForever(autoreverses: false)) {
-                shimmerPhase = 1.05
-            }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+            if reduceMotion {
+                shimmerPhase = 0.29
                 dotPulse = true
+                drlBloom = 0.4
+            } else {
+                withAnimation(.easeInOut(duration: 1.45).repeatForever(autoreverses: false)) {
+                    shimmerPhase = 1.05
+                }
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                    dotPulse = true
+                }
+                runWelcomeDRLPulse()
             }
-            runWelcomeDRLPulse()
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Loading Zeekr 7X. \(statusText)")
@@ -408,8 +410,6 @@ private struct LaunchLoadingView: View {
 
                 NordicAssetImage("zeekr7x-hero", contentMode: .fit)
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 12)
-                    .shadow(color: Color.black.opacity(0.18), radius: 14, x: 0, y: 8)
             }
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
             .frame(maxWidth: .infinity)

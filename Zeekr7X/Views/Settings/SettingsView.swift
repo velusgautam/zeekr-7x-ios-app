@@ -89,18 +89,21 @@ public struct SettingsView: View {
                         Text("\(specs.modelYear) \(specs.modelName) \(specs.trimName)")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(palette.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
 
                         Text(specs.paintName)
                             .font(.system(size: 11.5, weight: .regular))
                             .foregroundStyle(palette.textSecondary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                     }
 
                     Spacer(minLength: 4)
                 }
                 .padding(14)
 
-                hairline
+                NordicHairline(inset: 14)
 
                 // Interactive VIN Row (tap to copy)
                 Button {
@@ -111,6 +114,7 @@ public struct SettingsView: View {
                         Text("VIN")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
 
                         Spacer(minLength: 8)
 
@@ -118,50 +122,54 @@ public struct SettingsView: View {
                             .font(.system(size: 12, weight: .medium, design: .monospaced))
                             .foregroundStyle(palette.textPrimary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .truncationMode(.middle)
 
                         Image(systemName: "doc.on.doc")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(palette.textTertiary)
                     }
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NordicRowButtonStyle(highlightColor: palette.bgSurface))
 
                 if let plate = store.state.plateNumber, !plate.isEmpty {
-                    hairline
+                    NordicHairline(inset: 14)
                     infoRow(label: "License Plate", value: plate, monospaced: true)
                 }
 
-                hairline
+                NordicHairline(inset: 14)
                 infoRow(label: "Software", value: osLabel)
 
-                hairline
+                NordicHairline(inset: 14)
                 infoRow(label: "Odometer", value: formattedOdo, tabular: true)
 
-                hairline
+                NordicHairline(inset: 14)
                 infoRow(label: "12V Auxiliary Battery", value: formatted12V, tabular: true)
 
-                hairline
+                NordicHairline(inset: 14)
                 infoRow(
                     label: "Battery Pack",
-                    value: String(format: "%.0f kWh %@ (%.0f kWh usable)", specs.grossBatteryKWh, specs.batteryChemistry, specs.usableBatteryKWh)
+                    value: String(format: "%.0f kWh %@ (%.0f kWh usable)", specs.grossBatteryKWh, specs.batteryChemistry, specs.usableBatteryKWh),
+                    tabular: true
                 )
 
-                hairline
+                NordicHairline(inset: 14)
                 infoRow(
                     label: "Powertrain",
-                    value: "\(specs.maxPowerKW) kW (\(specs.maxHorsepower) hk) · \(specs.maxTorqueNm) Nm"
+                    value: "\(specs.maxPowerKW) kW (\(specs.maxHorsepower) hk) · \(specs.maxTorqueNm) Nm",
+                    tabular: true
                 )
 
-                hairline
-                infoRow(label: "Wheels & Tires", value: specs.tireSize)
+                NordicHairline(inset: 14)
+                infoRow(label: "Wheels & Tires", value: specs.tireSize, tabular: true)
 
-                hairline
+                NordicHairline(inset: 14)
                 infoRow(label: "Interior", value: specs.interiorName)
             }
-            .background(cardSurface)
+            .nordicCard()
         }
     }
 
@@ -173,7 +181,7 @@ public struct SettingsView: View {
             if store.activeSession?.isExpired == true || store.lastConnectionError != nil {
                 return palette.sentryRed
             }
-            return Color(hex: 0xF59E0B)
+            return palette.warningAmber
         }()
 
         return VStack(alignment: .leading, spacing: 10) {
@@ -197,6 +205,7 @@ public struct SettingsView: View {
                             Text("EU Cloud Connection")
                                 .font(.system(size: 14.5, weight: .semibold))
                                 .foregroundStyle(palette.textPrimary)
+                                .lineLimit(1)
 
                             HStack(spacing: 6) {
                                 Circle()
@@ -205,6 +214,8 @@ public struct SettingsView: View {
                                 Text(store.connectionStatusLabel)
                                     .font(.system(size: 12, weight: .regular))
                                     .foregroundStyle(palette.textSecondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
                             }
                         }
 
@@ -217,9 +228,9 @@ public struct SettingsView: View {
                     .padding(14)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NordicRowButtonStyle(highlightColor: palette.bgSurface))
 
-                hairline
+                NordicHairline(inset: 14)
 
                 // Manual Live Telemetry Sync Row
                 Button {
@@ -245,10 +256,14 @@ public struct SettingsView: View {
                             Text("Sync Vehicle Telemetry")
                                 .font(.system(size: 14.5, weight: .medium))
                                 .foregroundStyle(palette.textPrimary)
+                                .lineLimit(1)
 
                             Text(lastSyncSubtitle)
                                 .font(.system(size: 12, weight: .regular))
+                                .nordicTabular()
                                 .foregroundStyle(palette.textSecondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                         }
 
                         Spacer(minLength: 8)
@@ -256,14 +271,16 @@ public struct SettingsView: View {
                         Text(store.isSyncing ? "Syncing…" : "Sync Now")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(palette.accentPine)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .padding(14)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(NordicRowButtonStyle(highlightColor: palette.bgSurface))
                 .disabled(store.isSyncing)
             }
-            .background(cardSurface)
+            .nordicCard()
         }
     }
 
@@ -285,16 +302,17 @@ public struct SettingsView: View {
                                     .font(.system(size: 13, weight: .semibold))
                                 Text(mode.rawValue)
                                     .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
                             }
                             .foregroundStyle(isSelected ? palette.accentPine : palette.textSecondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 11)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                             .background(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                                     .fill(isSelected ? palette.accentPineSoft : palette.bgSurface)
                             )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                                     .strokeBorder(
                                         isSelected ? palette.accentPineBorder : palette.borderHairline,
                                         lineWidth: 1
@@ -312,7 +330,7 @@ public struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(14)
-            .background(cardSurface)
+            .nordicCard()
         }
     }
 
@@ -347,6 +365,8 @@ public struct SettingsView: View {
             Text(label)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(palette.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
 
             Spacer(minLength: 8)
 
@@ -366,28 +386,6 @@ public struct SettingsView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11.5)
-    }
-
-    private var hairline: some View {
-        Rectangle()
-            .fill(palette.borderHairline)
-            .frame(height: 1)
-            .padding(.horizontal, 14)
-    }
-
-    private var cardSurface: some View {
-        RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(palette.bgElevated)
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(palette.borderHairline, lineWidth: 1)
-            )
-            .shadow(
-                color: palette.mode == .frost ? Color.black.opacity(0.04) : Color.clear,
-                radius: 10,
-                x: 0,
-                y: 3
-            )
     }
 
     private func copyToClipboard(_ text: String) {

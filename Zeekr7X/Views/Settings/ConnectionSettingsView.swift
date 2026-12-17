@@ -36,6 +36,9 @@ public struct ConnectionSettingsView: View {
                 .padding(.top, NordicSpacing.xs)
                 .padding(.bottom, NordicSpacing.bottomSafeScroll)
             }
+            .refreshable {
+                await store.refreshStatusAsync(forceFresh: true)
+            }
         }
         .background(palette.bgPrimary.ignoresSafeArea())
         .nordicHideNavigationBar()
@@ -74,6 +77,8 @@ public struct ConnectionSettingsView: View {
                     if let session = store.activeSession {
                         Text(session.isExpired ? "Expired" : "Bearer Active")
                             .font(.system(size: 11, weight: .medium))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(session.isExpired ? palette.sentryRed : palette.accentPine)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
@@ -170,10 +175,11 @@ public struct ConnectionSettingsView: View {
 
                         Text(store.isAuthenticating ? "Authenticating EU Cloud…" : "Test Login & Fetch Vehicles")
                             .font(.system(size: 14, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                     }
                     .foregroundStyle(palette.accentPine)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .background(
                         Capsule(style: .continuous)
                             .fill(palette.accentPineSoft)
@@ -201,10 +207,10 @@ public struct ConnectionSettingsView: View {
                             }
                             Text("Refresh")
                                 .font(.system(size: 13, weight: .medium))
+                                .lineLimit(1)
                         }
                         .foregroundStyle(palette.textPrimary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(
                             Capsule(style: .continuous)
                                 .fill(palette.bgSurface)
@@ -226,10 +232,10 @@ public struct ConnectionSettingsView: View {
                                     .font(.system(size: 12, weight: .semibold))
                                 Text("Sign Out")
                                     .font(.system(size: 13, weight: .medium))
+                                    .lineLimit(1)
                             }
                             .foregroundStyle(palette.sentryRed)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, minHeight: 44)
                             .background(
                                 Capsule(style: .continuous)
                                     .fill(palette.sentryRed.opacity(0.10))
@@ -245,7 +251,7 @@ public struct ConnectionSettingsView: View {
             }
         }
         .padding(NordicSpacing.md)
-        .background(nordicCardBackground)
+        .nordicCard()
     }
 
     private var statusIndicatorColor: Color {
@@ -255,7 +261,7 @@ public struct ConnectionSettingsView: View {
         if store.activeSession?.isExpired == true || store.lastConnectionError != nil {
             return palette.sentryRed
         }
-        return Color(hex: 0xF59E0B)
+        return palette.warningAmber
     }
 
     private var activeAuthDisplayHost: String {
@@ -331,10 +337,7 @@ public struct ConnectionSettingsView: View {
 
                 if !store.discoveredVehicles.isEmpty {
                     VStack(alignment: .leading, spacing: NordicSpacing.sm) {
-                        Text("DISCOVERED VEHICLES")
-                            .font(.system(size: 10, weight: .semibold))
-                            .tracking(0.8)
-                            .foregroundStyle(palette.textTertiary)
+                        NordicSectionHeader(title: "DISCOVERED VEHICLES")
 
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: NordicSpacing.sm) {
@@ -347,7 +350,7 @@ public struct ConnectionSettingsView: View {
                 }
             }
             .padding(NordicSpacing.md)
-            .background(nordicCardBackground)
+            .nordicCard()
         }
     }
 
@@ -469,10 +472,11 @@ public struct ConnectionSettingsView: View {
                                 .font(.system(size: 12, weight: .semibold))
                             Text("Save to Keychain")
                                 .font(.system(size: 13, weight: .semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                         }
                         .foregroundStyle(palette.accentPine)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(
                             Capsule(style: .continuous)
                                 .fill(palette.accentPineSoft)
@@ -494,10 +498,11 @@ public struct ConnectionSettingsView: View {
                                 .font(.system(size: 12, weight: .semibold))
                             Text("Load xcconfig")
                                 .font(.system(size: 13, weight: .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                         }
                         .foregroundStyle(palette.textPrimary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background(
                             Capsule(style: .continuous)
                                 .fill(palette.bgSurface)
@@ -512,7 +517,7 @@ public struct ConnectionSettingsView: View {
                 .padding(.top, NordicSpacing.xs)
             }
             .padding(NordicSpacing.md)
-            .background(nordicCardBackground)
+            .nordicCard()
         }
     }
 
@@ -535,6 +540,8 @@ public struct ConnectionSettingsView: View {
                     } label: {
                         Text("Clear")
                             .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(palette.textSecondary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
@@ -546,8 +553,11 @@ public struct ConnectionSettingsView: View {
                                 Capsule(style: .continuous)
                                     .strokeBorder(palette.borderHairline, lineWidth: 1)
                             )
+                            .padding(.vertical, 10)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(NordicPressScaleStyle())
+                    .padding(.vertical, -10)
                     .accessibilityLabel("Clear API diagnostics")
                 }
             }
@@ -571,21 +581,18 @@ public struct ConnectionSettingsView: View {
                 }
                 .padding(NordicSpacing.md)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(nordicCardBackground)
+                .nordicCard()
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(store.diagnostics.enumerated()), id: \.element.id) { index, entry in
                         diagnosticRow(entry)
 
                         if index < store.diagnostics.count - 1 {
-                            Rectangle()
-                                .fill(palette.borderHairline)
-                                .frame(height: 1)
+                            NordicHairline()
                         }
                     }
                 }
-                .background(nordicCardBackground)
-                .clipShape(RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous))
+                .nordicCard()
             }
         }
     }
@@ -611,6 +618,8 @@ public struct ConnectionSettingsView: View {
                     HStack(spacing: NordicSpacing.sm) {
                         Text(statusText)
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(pillColor)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
@@ -625,13 +634,17 @@ public struct ConnectionSettingsView: View {
 
                         Text(entry.method.uppercased())
                             .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(palette.textPrimary)
 
-                        Text(entry.path)
-                            .font(.system(size: 11, weight: .regular, design: .monospaced))
-                            .foregroundStyle(palette.textSecondary)
-                            .lineLimit(isExpanded ? nil : 1)
-                            .truncationMode(.middle)
+                        if !isExpanded {
+                            Text(entry.path)
+                                .font(.system(size: 11, weight: .regular, design: .monospaced))
+                                .foregroundStyle(palette.textSecondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
 
                         Spacer(minLength: 4)
 
@@ -639,6 +652,16 @@ public struct ConnectionSettingsView: View {
                             .font(.system(size: 11, weight: .medium, design: .monospaced))
                             .foregroundStyle(palette.textTertiary)
                             .nordicTabular()
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+
+                    if isExpanded {
+                        Text(entry.path)
+                            .font(.system(size: 11, weight: .regular, design: .monospaced))
+                            .foregroundStyle(palette.textSecondary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     HStack(spacing: NordicSpacing.sm) {
@@ -654,6 +677,8 @@ public struct ConnectionSettingsView: View {
                             .font(.system(size: 10, weight: .regular, design: .monospaced))
                             .foregroundStyle(palette.textTertiary)
                             .nordicTabular()
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
 
                         Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                             .font(.system(size: 10, weight: .semibold))
@@ -694,10 +719,12 @@ public struct ConnectionSettingsView: View {
                                     .font(.system(size: 11, weight: .medium))
                                 Text("Copy")
                                     .font(.system(size: 11, weight: .semibold))
+                                    .lineLimit(1)
                             }
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(palette.accentPine)
                             .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
+                            .frame(minHeight: 30)
                             .background(
                                 Capsule(style: .continuous)
                                     .fill(palette.accentPineSoft)
@@ -706,8 +733,11 @@ public struct ConnectionSettingsView: View {
                                 Capsule(style: .continuous)
                                     .strokeBorder(palette.accentPineBorder, lineWidth: 1)
                             )
+                            .padding(.vertical, 7)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(NordicPressScaleStyle())
+                        .padding(.vertical, -7)
                     }
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -717,15 +747,6 @@ public struct ConnectionSettingsView: View {
     }
 
     // MARK: - Helpers
-
-    private var nordicCardBackground: some View {
-        RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
-            .fill(palette.bgElevated)
-            .overlay(
-                RoundedRectangle(cornerRadius: NordicRadii.card, style: .continuous)
-                    .strokeBorder(palette.borderHairline, lineWidth: 1)
-            )
-    }
 
     private func copyDiagnostic(_ entry: APIDiagnosticEntry) {
         let status = entry.statusCode.map(String.init) ?? "ERR"
@@ -844,10 +865,12 @@ private struct NordicSecureFieldRow: View {
                     Image(systemName: isRevealed ? "eye.slash.fill" : "eye.fill")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(palette.textTertiary)
-                        .frame(width: 24, height: 24)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padding(.vertical, -10)
+                .padding(.trailing, -10)
                 .accessibilityLabel(isRevealed ? "Hide \(label)" : "Show \(label)")
             }
             .padding(.horizontal, 12)
