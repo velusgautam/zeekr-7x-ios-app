@@ -3,11 +3,7 @@ import SwiftUI
 import UIKit
 #endif
 
-#if canImport(UIKit)
-import UIKit
-#endif
-
-// MARK: - Press Scale Button Style
+// MARK: - Press Scale & Row Button Styles
 
 public struct NordicPressScaleStyle: ButtonStyle {
     public init() {}
@@ -15,7 +11,151 @@ public struct NordicPressScaleStyle: ButtonStyle {
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
-            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: configuration.isPressed)
+            .animation(NordicAnimation.interactiveSpring, value: configuration.isPressed)
+    }
+}
+
+public struct NordicRowButtonStyle: ButtonStyle {
+    public let highlightColor: Color
+
+    public init(highlightColor: Color) {
+        self.highlightColor = highlightColor
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? highlightColor : Color.clear)
+            .animation(NordicAnimation.snappyEase, value: configuration.isPressed)
+    }
+}
+
+// MARK: - Shared Card Surface & Hairline
+
+public struct NordicCardModifier: ViewModifier {
+    @Environment(\.nordicPalette) private var palette
+
+    public let cornerRadius: CGFloat
+    public let fill: Color?
+    public let borderColor: Color?
+    public let borderWidth: CGFloat
+
+    public init(
+        cornerRadius: CGFloat = NordicRadii.card,
+        fill: Color? = nil,
+        borderColor: Color? = nil,
+        borderWidth: CGFloat = 1
+    ) {
+        self.cornerRadius = cornerRadius
+        self.fill = fill
+        self.borderColor = borderColor
+        self.borderWidth = borderWidth
+    }
+
+    public func body(content: Content) -> some View {
+        content
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(fill ?? palette.bgElevated)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(borderColor ?? palette.borderHairline, lineWidth: borderWidth)
+            )
+            .shadow(color: palette.cardShadowColor, radius: 12, x: 0, y: 4)
+    }
+}
+
+public extension View {
+    func nordicCard(
+        cornerRadius: CGFloat = NordicRadii.card,
+        fill: Color? = nil,
+        borderColor: Color? = nil,
+        borderWidth: CGFloat = 1
+    ) -> some View {
+        modifier(
+            NordicCardModifier(
+                cornerRadius: cornerRadius,
+                fill: fill,
+                borderColor: borderColor,
+                borderWidth: borderWidth
+            )
+        )
+    }
+}
+
+public struct NordicHairline: View {
+    @Environment(\.nordicPalette) private var palette
+    public let inset: CGFloat
+
+    public init(inset: CGFloat = 0) {
+        self.inset = inset
+    }
+
+    public var body: some View {
+        Rectangle()
+            .fill(palette.borderHairline)
+            .frame(height: 1)
+            .padding(.horizontal, inset)
+    }
+}
+
+// MARK: - Status Pill
+
+public struct NordicStatusPill: View {
+    @Environment(\.nordicPalette) private var palette
+
+    public let text: String
+    public let tint: Color
+    public let isHighlighted: Bool
+    public let showDot: Bool
+    public let softBackground: Color?
+    public let borderTint: Color?
+
+    public init(
+        text: String,
+        tint: Color,
+        isHighlighted: Bool,
+        showDot: Bool = true,
+        softBackground: Color? = nil,
+        borderTint: Color? = nil
+    ) {
+        self.text = text
+        self.tint = tint
+        self.isHighlighted = isHighlighted
+        self.showDot = showDot
+        self.softBackground = softBackground
+        self.borderTint = borderTint
+    }
+
+    public var body: some View {
+        HStack(spacing: 5) {
+            if showDot {
+                Circle()
+                    .fill(isHighlighted ? tint : palette.textTertiary)
+                    .frame(width: 6, height: 6)
+            }
+
+            Text(text)
+                .font(.system(size: 11.5, weight: .semibold))
+                .nordicTabular()
+                .foregroundStyle(isHighlighted ? tint : palette.textSecondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(
+            Capsule(style: .continuous)
+                .fill(isHighlighted ? (softBackground ?? tint.opacity(0.14)) : palette.bgSurface)
+        )
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(
+                    isHighlighted ? (borderTint ?? tint.opacity(0.32)) : palette.borderHairline,
+                    lineWidth: 1
+                )
+        )
     }
 }
 
@@ -45,6 +185,8 @@ public struct NordicNavHeader<Trailing: View>: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .padding(.horizontal, 78)
 
             HStack {
                 Button {
@@ -55,8 +197,10 @@ public struct NordicNavHeader<Trailing: View>: View {
                             .font(.system(size: 15, weight: .semibold))
                         Text(backTitle)
                             .font(.system(size: 15, weight: .medium))
+                            .lineLimit(1)
                     }
                     .foregroundStyle(palette.accentPine)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(NordicPressScaleStyle())
@@ -68,8 +212,8 @@ public struct NordicNavHeader<Trailing: View>: View {
             }
         }
         .padding(.horizontal, NordicSpacing.horizontalMargin)
-        .padding(.top, 12)
-        .padding(.bottom, 12)
+        .padding(.top, 4)
+        .padding(.bottom, 4)
     }
 }
 
@@ -141,14 +285,18 @@ public struct NordicSectionHeader: View {
                 .font(.system(size: 11, weight: .medium))
                 .tracking(0.88)
                 .foregroundStyle(palette.textTertiary)
-
-            Spacer(minLength: 8)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
 
             if let trailing {
+                Spacer(minLength: 8)
+
                 Text(trailing)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(palette.textSecondary)
                     .nordicTabular()
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
     }
@@ -170,6 +318,7 @@ public struct NordicToastView: View {
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(palette.textPrimary)
             .lineLimit(1)
+            .minimumScaleFactor(0.85)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .background(
@@ -180,7 +329,7 @@ public struct NordicToastView: View {
                 Capsule(style: .continuous)
                     .strokeBorder(palette.borderSubtle, lineWidth: 1)
             )
-            .shadow(color: Color.black.opacity(0.28), radius: 14, x: 0, y: 8)
+            .shadow(color: palette.toastShadowColor, radius: 14, x: 0, y: 8)
             .accessibilityLabel(toast.message)
     }
 }
@@ -194,6 +343,7 @@ public extension View {
         self
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden, for: .navigationBar)
+            .background(NordicInteractivePopGestureEnabler())
         #else
         self
             .navigationBarBackButtonHidden(true)
@@ -201,6 +351,38 @@ public extension View {
         #endif
     }
 }
+
+#if os(iOS)
+private struct NordicInteractivePopGestureEnabler: UIViewControllerRepresentable {
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        let controller = UIViewController()
+        controller.view.isUserInteractionEnabled = false
+        controller.view.backgroundColor = .clear
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
+        DispatchQueue.main.async {
+            guard let navController = uiViewController.navigationController else { return }
+            context.coordinator.navigationController = navController
+            navController.interactivePopGestureRecognizer?.isEnabled = true
+            navController.interactivePopGestureRecognizer?.delegate = context.coordinator
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        weak var navigationController: UINavigationController?
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
+        }
+    }
+}
+#endif
 
 // MARK: - Asset Catalog Image Loader (iOS Bundle + macOS Local Preview)
 
@@ -266,6 +448,7 @@ public struct NordicAssetImage: View {
 
 public struct NordicSeasonalAtmosphereView: View {
     @Environment(\.nordicPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     public let season: NordicSeason
 
     private struct ParticleSeed {
@@ -328,7 +511,7 @@ public struct NordicSeasonalAtmosphereView: View {
                 )
             }
 
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 Canvas { context, size in
                     for seed in Self.seeds {
@@ -364,7 +547,8 @@ public struct NordicSeasonalAtmosphereView: View {
         .mask(
             LinearGradient(
                 stops: [
-                    .init(color: .black, location: 0.0),
+                    .init(color: .clear, location: 0.0),
+                    .init(color: .black, location: 0.12),
                     .init(color: .black, location: 0.62),
                     .init(color: .clear, location: 1.0)
                 ],
