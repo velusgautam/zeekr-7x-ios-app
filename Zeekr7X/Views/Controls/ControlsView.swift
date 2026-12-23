@@ -8,9 +8,12 @@ import SwiftUI
 public struct ControlsView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var isFlashingMatrixLEDs = false
     @State private var flashTask: Task<Void, Never>?
+    @State private var showOpenTailgateConfirmation = false
+    @State private var showOpenFrunkConfirmation = false
 
     private let twoColumnGrid = [
         GridItem(.flexible(), spacing: NordicSpacing.gridGap),
@@ -40,6 +43,7 @@ public struct ControlsView: View {
                         .padding(.top, NordicSpacing.lg)
                         .padding(.bottom, NordicSpacing.bottomSafeScroll)
                 }
+                .nordicReadableWidth()
             }
             .refreshable {
                 await store.refreshStatusAsync(forceFresh: true)
@@ -50,6 +54,31 @@ public struct ControlsView: View {
         .onDisappear {
             flashTask?.cancel()
             flashTask = nil
+            isFlashingMatrixLEDs = false
+        }
+        .confirmationDialog(
+            "Open 539 L Power Tailgate?",
+            isPresented: $showOpenTailgateConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Open Tailgate", role: .destructive) {
+                store.toggleTailgate()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Ensure adequate overhead and rear clearance before opening.")
+        }
+        .confirmationDialog(
+            "Unlatch 42 L Frunk?",
+            isPresented: $showOpenFrunkConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Unlatch Frunk", role: .destructive) {
+                store.toggleFrunk()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The front trunk hood cannot be closed remotely once unlatched.")
         }
     }
 
@@ -106,7 +135,11 @@ public struct ControlsView: View {
                 isActive: store.state.isTailgateOpen,
                 statusTag: store.state.isTailgateOpen ? "Open" : "Closed"
             ) {
-                store.toggleTailgate()
+                if store.state.isTailgateOpen {
+                    store.toggleTailgate()
+                } else {
+                    showOpenTailgateConfirmation = true
+                }
             }
 
             // 5. Frunk (42 L)
@@ -119,7 +152,11 @@ public struct ControlsView: View {
                 isActive: store.state.isFrunkOpen,
                 statusTag: store.state.isFrunkOpen ? "Open" : "Closed"
             ) {
-                store.toggleFrunk()
+                if store.state.isFrunkOpen {
+                    store.toggleFrunk()
+                } else {
+                    showOpenFrunkConfirmation = true
+                }
             }
 
             // 6. Charge Port Lid (Interactive when unplugged)
@@ -146,7 +183,7 @@ public struct ControlsView: View {
         let specs = store.state.specs
 
         return Text("\(specs.tireSize) · \(specs.minGroundClearanceMm) mm Min Clearance · 6 Drive Modes incl. Off-Road")
-            .font(.system(size: 11, weight: .regular))
+            .font(NordicFont.scaled(.caption2, weight: .regular))
             .foregroundStyle(palette.textTertiary)
             .multilineTextAlignment(.center)
             .nordicTabular()
@@ -159,6 +196,10 @@ public struct ControlsView: View {
         store.flashMatrixLEDs()
 
         flashTask?.cancel()
+        guard !reduceMotion else {
+            isFlashingMatrixLEDs = false
+            return
+        }
         flashTask = Task {
             withAnimation(.easeOut(duration: 0.16)) {
                 isFlashingMatrixLEDs = true
@@ -210,8 +251,10 @@ private struct ExteriorControlTile: View {
             }
         }
         .animation(NordicAnimation.nordicEase(duration: 0.25), value: isActive)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(subtitle)
+        .accessibilityAddTraits(action != nil ? .isButton : [])
     }
 
     private var tileContent: some View {
@@ -246,17 +289,17 @@ private struct ExteriorControlTile: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(NordicFont.scaled(.footnote, weight: .semibold))
                     .foregroundStyle(isActive ? palette.accentPine : palette.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
 
                 Text(subtitle)
-                    .font(.system(size: 11, weight: .regular))
+                    .font(NordicFont.scaled(.caption2, weight: .regular))
                     .nordicTabular()
                     .foregroundStyle(palette.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.82)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 92, maxHeight: .infinity, alignment: .topLeading)

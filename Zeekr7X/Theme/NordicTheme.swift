@@ -74,7 +74,8 @@ public struct NordicPalette: Equatable, Sendable {
     public let cardShadowColor: Color
     public let toastShadowColor: Color
 
-    // Mode-Aware Charging Fill & Map Pin
+    // Mode-Aware Charging Fill, Status & Map Pin
+    public let sentryRed: Color
     public let chargeGradientStart: Color
     public let chargeGradientEnd: Color
     public let mapPinStroke: Color
@@ -93,9 +94,6 @@ public struct NordicPalette: Equatable, Sendable {
 
     // MARK: Functional Constants (Theme-Invariant)
 
-    public static let sentryRed = Color(hex: 0xEF4444)
-    public static let chargeGradientStart = Color(hex: 0x166534)
-    public static let chargeGradientEnd = Color(hex: 0x34D399)
     public static let chargingBlueCore = Color(hex: 0xE0F2FE)
     public static let chargingBlueDeep = Color(hex: 0x0EA5E9)
 
@@ -111,10 +109,8 @@ public struct NordicPalette: Equatable, Sendable {
     public static let blueprintAccent = Color(hex: 0x34D399)
 
     public static let mapPinDot = Color(hex: 0x34D399)
-    public static let mapPinStroke = Color(hex: 0x0B0D0C)
 
     // Instance accessors for ergonomic `palette.<token>` usage in views
-    public var sentryRed: Color { Self.sentryRed }
     public var chargingBlueCore: Color { Self.chargingBlueCore }
     public var chargingBlueDeep: Color { Self.chargingBlueDeep }
     public var heatMistPrimary: Color { Self.heatMistPrimary }
@@ -141,7 +137,7 @@ public struct NordicPalette: Equatable, Sendable {
         borderSubtle: Color.white.opacity(0.13),
         textPrimary: Color(hex: 0xF4F6F5),
         textSecondary: Color(hex: 0x8E9893),
-        textTertiary: Color(hex: 0x7A857F),
+        textTertiary: Color(hex: 0x85918B),
         accentPine: Color(hex: 0x34D399),
         accentPineSoft: Color(hex: 0x34D399, alpha: 0.14),
         accentPineBorder: Color(hex: 0x34D399, alpha: 0.38),
@@ -155,6 +151,7 @@ public struct NordicPalette: Equatable, Sendable {
         textOnAccent: Color(hex: 0x06140E),
         cardShadowColor: Color.clear,
         toastShadowColor: Color.black.opacity(0.32),
+        sentryRed: Color(hex: 0xEF4444),
         chargeGradientStart: Color(hex: 0x166534),
         chargeGradientEnd: Color(hex: 0x34D399),
         mapPinStroke: Color(hex: 0x0B0D0C),
@@ -179,7 +176,7 @@ public struct NordicPalette: Equatable, Sendable {
         borderSubtle: Color(hex: 0x0F1814, alpha: 0.12),
         textPrimary: Color(hex: 0x111614),
         textSecondary: Color(hex: 0x5B6660),
-        textTertiary: Color(hex: 0x6B7670),
+        textTertiary: Color(hex: 0x56615B),
         accentPine: Color(hex: 0x1B5E42),
         accentPineSoft: Color(hex: 0x1B5E42, alpha: 0.11),
         accentPineBorder: Color(hex: 0x1B5E42, alpha: 0.32),
@@ -193,6 +190,7 @@ public struct NordicPalette: Equatable, Sendable {
         textOnAccent: Color.white,
         cardShadowColor: Color(hex: 0x0F1814, alpha: 0.05),
         toastShadowColor: Color(hex: 0x0F1814, alpha: 0.14),
+        sentryRed: Color(hex: 0xB91C1C),
         chargeGradientStart: Color(hex: 0x1B5E42),
         chargeGradientEnd: Color(hex: 0x229968),
         mapPinStroke: Color.white,
@@ -276,6 +274,12 @@ public struct NordicThemeModifier: ViewModifier {
     }
 }
 
+public enum NordicFont {
+    public static func scaled(_ style: Font.TextStyle, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
+        Font.system(style, design: design, weight: weight)
+    }
+}
+
 public extension View {
     func nordicTheme(_ mode: NordicThemeMode) -> some View {
         modifier(NordicThemeModifier(mode: mode))
@@ -283,6 +287,11 @@ public extension View {
 
     func nordicTabular() -> some View {
         monospacedDigit()
+    }
+
+    func nordicReadableWidth(maxWidth: CGFloat = 680) -> some View {
+        frame(maxWidth: maxWidth)
+            .frame(maxWidth: .infinity)
     }
 }
 

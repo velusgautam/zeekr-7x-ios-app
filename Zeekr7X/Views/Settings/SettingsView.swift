@@ -1,11 +1,5 @@
 import SwiftUI
 
-#if canImport(UIKit)
-import UIKit
-#elseif canImport(AppKit)
-import AppKit
-#endif
-
 // MARK: - Settings Hub Screen
 
 /// Centralized Settings screen housing live Vehicle Info & 2026 Privilege AWD specs,
@@ -34,6 +28,7 @@ public struct SettingsView: View {
 
                     appFooter
                 }
+                .nordicReadableWidth()
                 .padding(.horizontal, NordicSpacing.horizontalMargin)
                 .padding(.top, NordicSpacing.xs)
                 .padding(.bottom, NordicSpacing.bottomSafeScroll)
@@ -52,7 +47,7 @@ public struct SettingsView: View {
         let specs = store.state.specs
         let formattedOdo: String = {
             if let odo = store.state.odometerKm {
-                let num = odo.formatted(.number.grouping(.automatic).locale(Locale(identifier: "en_US")))
+                let num = odo.formatted(.number.grouping(.automatic))
                 return "\(num) km"
             }
             return "—"
@@ -64,10 +59,10 @@ public struct SettingsView: View {
             return "—"
         }()
         let osLabel: String = {
-            if let os = store.state.osVersion, !os.isEmpty {
+            if let os = store.state.osVersion?.trimmingCharacters(in: .whitespacesAndNewlines), !os.isEmpty {
                 return os.lowercased().contains("zeekr") ? os : "Zeekr OS \(os)"
             }
-            return "Zeekr OS 2.2"
+            return "—"
         }()
 
         return VStack(alignment: .leading, spacing: 10) {
@@ -87,13 +82,13 @@ public struct SettingsView: View {
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(specs.modelYear) \(specs.modelName) \(specs.trimName)")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(NordicFont.scaled(.subheadline, weight: .semibold))
                             .foregroundStyle(palette.textPrimary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
 
                         Text(specs.paintName)
-                            .font(.system(size: 11.5, weight: .regular))
+                            .font(NordicFont.scaled(.caption, weight: .regular))
                             .foregroundStyle(palette.textSecondary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
@@ -107,7 +102,7 @@ public struct SettingsView: View {
 
                 // Interactive VIN Row (tap to copy)
                 Button {
-                    copyToClipboard(store.activeVIN)
+                    NordicPasteboard.copy(store.activeVIN, localOnly: true)
                     store.showToast("VIN Copied")
                 } label: {
                     HStack(spacing: 10) {
@@ -254,12 +249,12 @@ public struct SettingsView: View {
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Sync Vehicle Telemetry")
-                                .font(.system(size: 14.5, weight: .medium))
+                                .font(NordicFont.scaled(.subheadline, weight: .medium))
                                 .foregroundStyle(palette.textPrimary)
                                 .lineLimit(1)
 
-                            Text(lastSyncSubtitle)
-                                .font(.system(size: 12, weight: .regular))
+                            lastSyncSubtitleView
+                                .font(NordicFont.scaled(.caption, weight: .regular))
                                 .nordicTabular()
                                 .foregroundStyle(palette.textSecondary)
                                 .lineLimit(1)
@@ -346,13 +341,13 @@ public struct SettingsView: View {
 
     // MARK: - Helpers
 
-    private var lastSyncSubtitle: String {
-        guard let synced = store.lastSyncedAt else {
-            return "Pull fresh live state from EU cloud"
+    @ViewBuilder
+    private var lastSyncSubtitleView: some View {
+        if let synced = store.lastSyncedAt {
+            Text("Last synced \(synced, style: .relative)")
+        } else {
+            Text("Pull fresh live state from EU cloud")
         }
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .short
-        return "Last synced \(formatter.localizedString(for: synced, relativeTo: Date()))"
     }
 
     private func infoRow(
@@ -363,7 +358,7 @@ public struct SettingsView: View {
     ) -> some View {
         HStack(spacing: 10) {
             Text(label)
-                .font(.system(size: 13, weight: .medium))
+                .font(NordicFont.scaled(.footnote, weight: .medium))
                 .foregroundStyle(palette.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
@@ -373,10 +368,10 @@ public struct SettingsView: View {
             Group {
                 if monospaced {
                     Text(value)
-                        .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                        .font(NordicFont.scaled(.caption, weight: .semibold, design: .monospaced))
                 } else {
                     Text(value)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(NordicFont.scaled(.footnote, weight: .medium))
                 }
             }
             .foregroundStyle(palette.textPrimary)
@@ -386,15 +381,6 @@ public struct SettingsView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11.5)
-    }
-
-    private func copyToClipboard(_ text: String) {
-        #if canImport(UIKit)
-        UIPasteboard.general.string = text
-        #elseif canImport(AppKit)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        #endif
     }
 }
 

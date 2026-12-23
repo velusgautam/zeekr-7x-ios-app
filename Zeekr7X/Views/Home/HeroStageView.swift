@@ -5,10 +5,13 @@ import SwiftUI
 public struct HeroStageView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var drlOpacity: Double = 0
     @State private var drlScale: CGFloat = 1.0
     @State private var drlFlashTask: Task<Void, Never>?
+    @State private var isStageVisible = false
 
     public init() {}
 
@@ -20,10 +23,6 @@ public struct HeroStageView: View {
                 withAnimation(NordicAnimation.nordicEase(duration: 0.30)) {
                     store.cameraAngle = newAngle
                 }
-                #if canImport(UIKit)
-                let generator = UISelectionFeedbackGenerator()
-                generator.selectionChanged()
-                #endif
             }
         )
 
@@ -40,9 +39,12 @@ public struct HeroStageView: View {
             #else
             studio2DStage(for: store.cameraAngle)
                 .frame(height: 240)
-                .gesture(
+                .simultaneousGesture(
                     DragGesture(minimumDistance: 24)
                         .onEnded { value in
+                            guard abs(value.translation.width) > abs(value.translation.height) * 1.25 else {
+                                return
+                            }
                             let angles = VehicleCameraAngle.allCases
                             guard let idx = angles.firstIndex(of: store.cameraAngle) else { return }
                             if value.translation.width < -24, idx + 1 < angles.count {
@@ -55,7 +57,7 @@ public struct HeroStageView: View {
             #endif
 
             // Tappable 3-dot swipe position indicator
-            HStack(spacing: 4) {
+            HStack(spacing: 2) {
                 ForEach(VehicleCameraAngle.allCases) { angle in
                     let isSelected = store.cameraAngle == angle
                     Button {
@@ -65,27 +67,44 @@ public struct HeroStageView: View {
                             .fill(isSelected ? palette.accentPine : palette.textTertiary.opacity(0.32))
                             .frame(width: isSelected ? 16 : 5, height: 4)
                             .animation(NordicAnimation.nordicEase(duration: 0.25), value: store.cameraAngle)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 8)
+                            .frame(minWidth: 28, minHeight: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .padding(.vertical, -12)
                     .accessibilityLabel("\(angle.title) camera view")
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }
+        .sensoryFeedback(.selection, trigger: store.cameraAngle)
         .onChange(of: store.drlFlashCount) { _, _ in
             runDRLDoubleFlash()
         }
+        .onAppear {
+            isStageVisible = true
+        }
         .onDisappear {
+            isStageVisible = false
             drlFlashTask?.cancel()
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(
             "\(store.state.specs.modelName) in \(store.state.specs.paintName), \(store.cameraAngle.title) view"
         )
-        .accessibilityHint("Swipe left or right to switch camera angle")
+        .accessibilityValue(store.cameraAngle.title)
+        .accessibilityAdjustableAction { direction in
+            let angles = VehicleCameraAngle.allCases
+            guard let idx = angles.firstIndex(of: store.cameraAngle) else { return }
+            switch direction {
+            case .increment:
+                if idx + 1 < angles.count { angleBinding.wrappedValue = angles[idx + 1] }
+            case .decrement:
+                if idx - 1 >= 0 { angleBinding.wrappedValue = angles[idx - 1] }
+            @unknown default:
+                break
+            }
+        }
     }
 
     private func studio2DStage(for angle: VehicleCameraAngle) -> some View {
@@ -222,7 +241,8 @@ public struct HeroStageView: View {
                                     SentryFloorRingBackground(
                                         angle: angle,
                                         sentryRed: palette.sentryRed,
-                                        isDarkMode: isNight
+                                        isDarkMode: isNight,
+                                        isAnimating: isAngleAnimating(angle)
                                     )
                                 }
                             }
@@ -244,6 +264,7 @@ public struct HeroStageView: View {
                         ClimateMistOverlay(
                             isActive: store.state.isClimateActive,
                             isHeating: store.state.isClimateHeatingMist,
+                            isAnimating: isAngleAnimating(angle),
                             primaryColor: store.state.isClimateHeatingMist ? palette.heatMistPrimary : palette.coolMistPrimary,
                             secondaryColor: store.state.isClimateHeatingMist ? palette.heatMistSecondary : palette.coolMistSecondary
                         )
@@ -258,26 +279,42 @@ public struct HeroStageView: View {
         }
     }
 
+    private func isAngleAnimating(_ angle: VehicleCameraAngle) -> Bool {
+        store.cameraAngle == angle && isStageVisible && scenePhase == .active && !reduceMotion
+    }
+
     @ViewBuilder
     private func imageSpaceOverlays(for angle: VehicleCameraAngle, isDarkMode: Bool) -> some View {
+        let canAnimate = isAngleAnimating(angle)
         ZStack {
             ElectricCableFlowOverlay(
                 angle: angle,
                 isActive: store.state.isCharging,
+                isAnimating: canAnimate,
                 chargePowerKW: store.state.liveChargePowerKW,
-                isDarkMode: isDarkMode
+                isDarkMode: isDarkMode,
+                electricBlue: palette.chargingBlue,
+                deepBlue: palette.chargingBlueDeep,
+                coreWhiteBlue: palette.chargingBlueCore
             )
             ChargePortStateAuraOverlay(
                 angle: angle,
                 chargingState: store.state.chargingState,
-                isChargePortOpen: store.state.isChargePortOpen
+                isChargePortOpen: store.state.isChargePortOpen,
+                isAnimating: canAnimate,
+                electricBlue: palette.chargingBlue,
+                coreWhiteBlue: palette.chargingBlueCore,
+                warningAmber: palette.warningAmber
             )
-            SentryArmedOverlay(
-                angle: angle,
-                isActive: store.state.isSentryArmed,
-                sentryRed: palette.sentryRed,
-                isDarkMode: isDarkMode
-            )
+            if angle != .rear34 {
+                SentryArmedOverlay(
+                    angle: angle,
+                    isActive: store.state.isSentryArmed,
+                    isAnimating: canAnimate,
+                    sentryRed: palette.sentryRed,
+                    isDarkMode: isDarkMode
+                )
+            }
         }
         .allowsHitTesting(false)
     }
@@ -318,6 +355,11 @@ public struct HeroStageView: View {
 
     private func runDRLDoubleFlash() {
         drlFlashTask?.cancel()
+        guard !reduceMotion else {
+            drlOpacity = 0.0
+            drlScale = 1.0
+            return
+        }
         drlFlashTask = Task { @MainActor in
             drlOpacity = 0.0
             drlScale = 0.92
@@ -393,29 +435,30 @@ private struct ClimateMistOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let isActive: Bool
     let isHeating: Bool
+    let isAnimating: Bool
     let primaryColor: Color
     let secondaryColor: Color
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive || reduceMotion)) { timeline in
-            let wave = reduceMotion ? 0.5 : sinePhase(date: timeline.date, period: 3.4)
-            let lift = reduceMotion ? 0.0 : -8.0 * wave
-            let scale = reduceMotion ? 1.0 : (1.0 + 0.05 * wave)
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive || !isAnimating || reduceMotion)) { timeline in
+            let wave = (!isAnimating || reduceMotion) ? 0.5 : sinePhase(date: timeline.date, period: 3.4)
+            let lift = (!isAnimating || reduceMotion) ? 0.0 : -8.0 * wave
+            let scale = (!isAnimating || reduceMotion) ? 1.0 : (1.0 + 0.05 * wave)
 
             Ellipse()
                 .fill(
                     RadialGradient(
                         stops: [
-                            .init(color: primaryColor, location: 0.0),
-                            .init(color: secondaryColor, location: 0.50),
-                            .init(color: Color.clear, location: 0.80)
+                            .init(color: primaryColor.opacity(0.85), location: 0.0),
+                            .init(color: secondaryColor.opacity(0.55), location: 0.42),
+                            .init(color: secondaryColor.opacity(0.18), location: 0.70),
+                            .init(color: Color.clear, location: 1.0)
                         ],
                         center: UnitPoint(x: 0.5, y: 0.65),
                         startRadius: 2,
-                        endRadius: 96
+                        endRadius: 112
                     )
                 )
-                .blur(radius: 18)
                 .scaleEffect(isActive ? scale : 0.96)
                 .offset(y: isActive ? lift : 0)
                 .opacity(isActive ? 0.68 : 0.0)
@@ -430,8 +473,12 @@ private struct ClimateMistOverlay: View {
 internal struct ElectricCableFlowOverlay: View {
     let angle: VehicleCameraAngle
     let isActive: Bool
+    let isAnimating: Bool
     let chargePowerKW: Double
     let isDarkMode: Bool
+    let electricBlue: Color
+    let deepBlue: Color
+    let coreWhiteBlue: Color
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -441,7 +488,7 @@ internal struct ElectricCableFlowOverlay: View {
 
     var body: some View {
         if isActive && isSupportedAngle {
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isAnimating || reduceMotion)) { timeline in
                 Canvas { context, size in
                     drawCableFlow(in: &context, size: size, elapsed: timeline.date.timeIntervalSinceReferenceDate)
                 }
@@ -453,14 +500,9 @@ internal struct ElectricCableFlowOverlay: View {
 
     private func drawCableFlow(in context: inout GraphicsContext, size: CGSize, elapsed: TimeInterval) {
         let w = size.width
-        let h = size.height
         let path = cablePath(in: size)
-        let socketPt = socketAnchor(in: size)
+        let socketPt = angle.chargeSocketAnchor(in: size)
         let rippleCenter = floorRippleCenter(in: size)
-
-        let electricBlue = isDarkMode ? Color(hex: 0x38BDF8) : Color(hex: 0x0284C7)
-        let deepBlue = Color(hex: 0x0EA5E9)
-        let coreWhiteBlue = Color(hex: 0xE0F2FE)
 
         // Layer D: Subtle concentric floor ripple + soft floor bounce beneath rear-left port
         let breath = reduceMotion ? 0.6 : (0.5 - 0.5 * cos(elapsed * .pi * 0.9))
@@ -577,17 +619,6 @@ internal struct ElectricCableFlowOverlay: View {
             let dotRect = CGRect(x: px - radius, y: py - radius, width: radius * 2.0, height: radius * 2.0)
             context.fill(Path(ellipseIn: dotRect), with: .color(coreWhiteBlue.opacity(alpha)))
         }
-
-        _ = h
-    }
-
-    private func socketAnchor(in size: CGSize) -> CGPoint {
-        switch angle {
-        case .rear34:
-            return CGPoint(x: size.width * 0.553, y: size.height * 0.576)
-        case .front34, .side:
-            return CGPoint(x: size.width * 0.813, y: size.height * 0.436)
-        }
     }
 
     private func floorRippleCenter(in size: CGSize) -> CGPoint {
@@ -626,6 +657,10 @@ internal struct ChargePortStateAuraOverlay: View {
     let angle: VehicleCameraAngle
     let chargingState: ChargingConnectionState
     let isChargePortOpen: Bool
+    let isAnimating: Bool
+    let electricBlue: Color
+    let coreWhiteBlue: Color
+    let warningAmber: Color
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -636,13 +671,13 @@ internal struct ChargePortStateAuraOverlay: View {
     var body: some View {
         if isVisible {
             let isCharging = chargingState == .charging
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isCharging || reduceMotion)) { timeline in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isCharging || !isAnimating || reduceMotion)) { timeline in
                 GeometryReader { proxy in
-                    let wave = (isCharging && !reduceMotion)
+                    let wave = (isCharging && isAnimating && !reduceMotion)
                         ? sinePhase(date: timeline.date, period: 2.1)
                         : 0.5
-                    let anchor = socketAnchor(in: proxy.size)
-                    let baseSize = max(28.0, proxy.size.width * 0.082)
+                    let anchor = angle.chargeSocketAnchor(in: proxy.size)
+                    let baseSize = max(32.0, proxy.size.width * 0.092)
                     let scale: CGFloat = isCharging ? (0.92 + 0.14 * wave) : 1.0
                     let opacity: Double = {
                         switch chargingState {
@@ -658,7 +693,6 @@ internal struct ChargePortStateAuraOverlay: View {
                     Circle()
                         .fill(auraGradient(radius: baseSize * 0.5))
                         .frame(width: baseSize, height: baseSize)
-                        .blur(radius: 6)
                         .scaleEffect(scale)
                         .opacity(opacity)
                         .position(anchor)
@@ -670,35 +704,27 @@ internal struct ChargePortStateAuraOverlay: View {
         }
     }
 
-    private func socketAnchor(in size: CGSize) -> CGPoint {
-        switch angle {
-        case .rear34:
-            return CGPoint(x: size.width * 0.553, y: size.height * 0.576)
-        case .front34, .side:
-            return CGPoint(x: size.width * 0.813, y: size.height * 0.436)
-        }
-    }
-
     private func auraGradient(radius: CGFloat) -> RadialGradient {
         let stops: [Gradient.Stop]
         switch chargingState {
         case .charging:
             stops = [
-                .init(color: Color(hex: 0xE0F2FE, alpha: 0.90), location: 0.0),
-                .init(color: Color(hex: 0x38BDF8, alpha: 0.52), location: 0.38),
-                .init(color: Color.clear, location: 0.78)
+                .init(color: coreWhiteBlue.opacity(0.90), location: 0.0),
+                .init(color: electricBlue.opacity(0.46), location: 0.38),
+                .init(color: electricBlue.opacity(0.14), location: 0.68),
+                .init(color: Color.clear, location: 1.0)
             ]
         case .connectedPaused, .completed:
             stops = [
-                .init(color: Color(hex: 0xFCD34D, alpha: 0.82), location: 0.0),
-                .init(color: Color(hex: 0xF59E0B, alpha: 0.40), location: 0.42),
-                .init(color: Color.clear, location: 0.78)
+                .init(color: warningAmber.opacity(0.82), location: 0.0),
+                .init(color: warningAmber.opacity(0.36), location: 0.42),
+                .init(color: Color.clear, location: 1.0)
             ]
         case .unplugged:
             stops = [
                 .init(color: Color.white.opacity(0.75), location: 0.0),
-                .init(color: Color(hex: 0xE2E8F0, alpha: 0.30), location: 0.44),
-                .init(color: Color.clear, location: 0.78)
+                .init(color: Color.white.opacity(0.24), location: 0.44),
+                .init(color: Color.clear, location: 1.0)
             ]
         }
         return RadialGradient(stops: stops, center: .center, startRadius: 1, endRadius: radius)
@@ -710,11 +736,12 @@ internal struct SentryFloorRingBackground: View {
     let angle: VehicleCameraAngle
     let sentryRed: Color
     let isDarkMode: Bool
+    let isAnimating: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isAnimating || reduceMotion)) { timeline in
             Canvas { context, size in
                 let w = size.width
                 let h = size.height
@@ -774,14 +801,15 @@ internal struct SentryFloorRingBackground: View {
 internal struct SentryArmedOverlay: View {
     let angle: VehicleCameraAngle
     let isActive: Bool
+    let isAnimating: Bool
     let sentryRed: Color
     let isDarkMode: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if isActive {
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+        if isActive && angle != .rear34 {
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isAnimating || reduceMotion)) { timeline in
                 Canvas { context, size in
                     drawSentry(in: &context, size: size, elapsed: timeline.date.timeIntervalSinceReferenceDate)
                 }
@@ -860,4 +888,15 @@ internal struct SentryArmedOverlay: View {
 
 private func sinePhase(date: Date, period: Double) -> Double {
     0.5 - 0.5 * cos(date.timeIntervalSinceReferenceDate * 2.0 * .pi / period)
+}
+
+private extension VehicleCameraAngle {
+    func chargeSocketAnchor(in size: CGSize) -> CGPoint {
+        switch self {
+        case .rear34:
+            return CGPoint(x: size.width * 0.553, y: size.height * 0.576)
+        case .front34, .side:
+            return CGPoint(x: size.width * 0.813, y: size.height * 0.436)
+        }
+    }
 }

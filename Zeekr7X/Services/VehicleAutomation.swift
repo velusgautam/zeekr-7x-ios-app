@@ -35,6 +35,23 @@ public struct TrustedZone: Codable, Equatable, Identifiable, Sendable {
         self.address = (trimmedAddress?.isEmpty == false) ? trimmedAddress : nil
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case id, name, latitude, longitude, radiusMeters, address
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.name = try container.decodeIfPresent(String.self, forKey: .name) ?? "Trusted Zone"
+        self.latitude = try container.decodeIfPresent(Double.self, forKey: .latitude) ?? 0
+        self.longitude = try container.decodeIfPresent(Double.self, forKey: .longitude) ?? 0
+        let rawRadius = try container.decodeIfPresent(Double.self, forKey: .radiusMeters) ?? Self.defaultRadiusMeters
+        self.radiusMeters = min(Self.radiusRange.upperBound, max(Self.radiusRange.lowerBound, rawRadius))
+        let decodedAddress = try container.decodeIfPresent(String.self, forKey: .address)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        self.address = (decodedAddress?.isEmpty == false) ? decodedAddress : nil
+    }
+
     public func distanceMeters(toLatitude lat: Double, longitude lon: Double) -> Double {
         CLLocation(latitude: latitude, longitude: longitude)
             .distance(from: CLLocation(latitude: lat, longitude: lon))
@@ -72,6 +89,23 @@ public struct AutomationSettings: Codable, Equatable, Sendable {
         self.notificationsEnabled = notificationsEnabled
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case autoSentryEnabled
+        case trustedZones
+        case autoBatteryPreconditioningEnabled
+        case batteryPreconditioningThresholdC
+        case notificationsEnabled
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.autoSentryEnabled = try container.decodeIfPresent(Bool.self, forKey: .autoSentryEnabled) ?? false
+        self.trustedZones = try container.decodeIfPresent([TrustedZone].self, forKey: .trustedZones) ?? []
+        self.autoBatteryPreconditioningEnabled = try container.decodeIfPresent(Bool.self, forKey: .autoBatteryPreconditioningEnabled) ?? true
+        self.batteryPreconditioningThresholdC = try container.decodeIfPresent(Double.self, forKey: .batteryPreconditioningThresholdC) ?? 5.0
+        self.notificationsEnabled = try container.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? true
+    }
+
     static let storageKey = "zeekr7x.automationSettings"
 
     public static func load(from defaults: UserDefaults = .standard) -> AutomationSettings {
@@ -97,11 +131,18 @@ public struct AutomationSettings: Codable, Equatable, Sendable {
 public struct SentryLockEpisode: Codable, Equatable, Sendable {
     public var latitude: Double
     public var longitude: Double
+    public var odometerKm: Int?
     public var handledAt: Date
 
-    public init(latitude: Double, longitude: Double, handledAt: Date = Date()) {
+    public init(
+        latitude: Double,
+        longitude: Double,
+        odometerKm: Int? = nil,
+        handledAt: Date = Date()
+    ) {
         self.latitude = latitude
         self.longitude = longitude
+        self.odometerKm = odometerKm
         self.handledAt = handledAt
     }
 
@@ -147,6 +188,7 @@ public enum AutoSentryDecision: Equatable, Sendable {
 public enum VehicleAutomationPolicy {
     /// Distance the car must move before a still-locked car counts as a new parking episode.
     public static let newEpisodeDistanceMeters: Double = 200
+    public static let episodeTTLSeconds: TimeInterval = 12 * 3600
 
     public static func isValidCoordinate(latitude: Double, longitude: Double) -> Bool {
         guard latitude.isFinite, longitude.isFinite else { return false }
@@ -162,8 +204,18 @@ public enum VehicleAutomationPolicy {
         zones.first { $0.contains(latitude: latitude, longitude: longitude) }
     }
 
-    public static func isNewLockEpisode(state: VehicleState, previous: SentryLockEpisode?) -> Bool {
+    public static func isNewLockEpisode(
+        state: VehicleState,
+        previous: SentryLockEpisode?,
+        now: Date = Date()
+    ) -> Bool {
         guard let previous else { return true }
+        if abs(now.timeIntervalSince(previous.handledAt)) > episodeTTLSeconds {
+            return true
+        }
+        if let prevOdo = previous.odometerKm, let currOdo = state.odometerKm, currOdo != prevOdo {
+            return true
+        }
         let moved = CLLocation(latitude: previous.latitude, longitude: previous.longitude)
             .distance(from: CLLocation(latitude: state.location.latitude, longitude: state.location.longitude))
         return moved > newEpisodeDistanceMeters
@@ -182,6 +234,8 @@ public enum VehicleAutomationPolicy {
         guard settings.autoSentryEnabled else { return .skipDisabled }
         guard state.isLocked else { return .skipUnlocked }
         guard hasFreshTelemetry,
+              state.isFreshTelemetry,
+              state.hasConfirmedLocation,
               isValidCoordinate(latitude: state.location.latitude, longitude: state.location.longitude)
         else {
             return .skipLocationUnavailable
@@ -377,9 +431,11 @@ public final class AddressSearchCompleter: NSObject, MKLocalSearchCompleterDeleg
             if trimmed.isEmpty {
                 isSearching = false
                 results = []
+                lastError = nil
                 completer.cancel()
             } else {
                 isSearching = true
+                lastError = nil
                 completer.queryFragment = trimmed
             }
         }
@@ -387,6 +443,7 @@ public final class AddressSearchCompleter: NSObject, MKLocalSearchCompleterDeleg
 
     public private(set) var results: [MKLocalSearchCompletion] = []
     public private(set) var isSearching: Bool = false
+    public private(set) var lastError: String?
 
     private let completer: MKLocalSearchCompleter
 
@@ -402,6 +459,7 @@ public final class AddressSearchCompleter: NSObject, MKLocalSearchCompleterDeleg
         query = ""
         results = []
         isSearching = false
+        lastError = nil
         completer.cancel()
     }
 
@@ -429,16 +487,26 @@ public final class AddressSearchCompleter: NSObject, MKLocalSearchCompleterDeleg
     }
 
     nonisolated public func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        let snapshot = Array(completer.results.prefix(5))
         Task { @MainActor [weak self] in
             guard let self else { return }
-            self.results = Array(completer.results.prefix(5))
+            guard !self.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return
+            }
+            self.results = snapshot
+            self.lastError = nil
             self.isSearching = false
         }
     }
 
     nonisolated public func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
+        let message = error.localizedDescription
         Task { @MainActor [weak self] in
-            self?.isSearching = false
+            guard let self else { return }
+            self.isSearching = false
+            if !self.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                self.lastError = message
+            }
         }
     }
 }

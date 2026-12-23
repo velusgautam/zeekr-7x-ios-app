@@ -2,6 +2,36 @@ import SwiftUI
 #if canImport(UIKit)
 import UIKit
 #endif
+#if canImport(UniformTypeIdentifiers)
+import UniformTypeIdentifiers
+#endif
+#if os(macOS)
+import AppKit
+#endif
+
+// MARK: - Secure Pasteboard Helper
+
+public enum NordicPasteboard {
+    public static func copy(_ text: String, localOnly: Bool = false, expiresAfter: TimeInterval? = nil) {
+        #if os(iOS)
+        if localOnly || expiresAfter != nil {
+            var options: [UIPasteboard.OptionsKey: Any] = [:]
+            if localOnly {
+                options[.localOnly] = true
+            }
+            if let expiresAfter {
+                options[.expirationDate] = Date().addingTimeInterval(expiresAfter)
+            }
+            UIPasteboard.general.setItems([[UTType.plainText.identifier: text]], options: options)
+        } else {
+            UIPasteboard.general.string = text
+        }
+        #elseif os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #endif
+    }
+}
 
 // MARK: - Press Scale & Row Button Styles
 
@@ -137,7 +167,7 @@ public struct NordicStatusPill: View {
             }
 
             Text(text)
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(NordicFont.scaled(.caption2, weight: .semibold))
                 .nordicTabular()
                 .foregroundStyle(isHighlighted ? tint : palette.textSecondary)
                 .lineLimit(1)
@@ -180,36 +210,40 @@ public struct NordicNavHeader<Trailing: View>: View {
     }
 
     public var body: some View {
-        ZStack {
+        HStack(spacing: 8) {
+            Button {
+                dismiss()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                        .font(NordicFont.scaled(.subheadline, weight: .semibold))
+                    Text(backTitle)
+                        .font(NordicFont.scaled(.subheadline, weight: .medium))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(palette.accentPine)
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(NordicPressScaleStyle())
+            .accessibilityLabel("Back to \(backTitle)")
+
+            Spacer(minLength: 4)
+
             Text(title)
-                .font(.system(size: 16, weight: .semibold))
+                .font(NordicFont.scaled(.callout, weight: .semibold))
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.85)
-                .padding(.horizontal, 78)
+                .minimumScaleFactor(0.8)
+                .layoutPriority(1)
+
+            Spacer(minLength: 4)
 
             HStack {
-                Button {
-                    dismiss()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 15, weight: .semibold))
-                        Text(backTitle)
-                            .font(.system(size: 15, weight: .medium))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(palette.accentPine)
-                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(NordicPressScaleStyle())
-                .accessibilityLabel("Back to \(backTitle)")
-
-                Spacer(minLength: 16)
-
+                Spacer(minLength: 0)
                 trailing
             }
+            .frame(minWidth: 44, alignment: .trailing)
         }
         .padding(.horizontal, NordicSpacing.horizontalMargin)
         .padding(.top, 4)
@@ -248,10 +282,12 @@ public struct NordicBatteryGlyph: View {
 
                 GeometryReader { proxy in
                     let innerWidth = max(0, proxy.size.width)
-                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                        .fill(palette.accentPine)
-                        .frame(width: max(2, innerWidth * clampedFraction))
-                        .animation(NordicAnimation.nordicEase(duration: 0.45), value: socPercent)
+                    if clampedFraction > 0 {
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                            .fill(palette.accentPine)
+                            .frame(width: max(2, innerWidth * clampedFraction))
+                            .animation(NordicAnimation.nordicEase(duration: 0.45), value: socPercent)
+                    }
                 }
                 .padding(2)
             }
@@ -282,17 +318,18 @@ public struct NordicSectionHeader: View {
     public var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title.uppercased())
-                .font(.system(size: 11, weight: .medium))
+                .font(NordicFont.scaled(.caption2, weight: .medium))
                 .tracking(0.88)
                 .foregroundStyle(palette.textTertiary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
+                .accessibilityAddTraits(.isHeader)
 
             if let trailing {
                 Spacer(minLength: 8)
 
                 Text(trailing)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(NordicFont.scaled(.caption2, weight: .medium))
                     .foregroundStyle(palette.textSecondary)
                     .nordicTabular()
                     .lineLimit(1)
@@ -315,9 +352,10 @@ public struct NordicToastView: View {
 
     public var body: some View {
         Text(toast.message)
-            .font(.system(size: 12, weight: .medium))
+            .font(NordicFont.scaled(.caption, weight: .medium))
             .foregroundStyle(palette.textPrimary)
-            .lineLimit(1)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
             .minimumScaleFactor(0.85)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -343,11 +381,19 @@ public extension View {
         self
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden, for: .navigationBar)
-            .background(NordicInteractivePopGestureEnabler())
         #else
         self
             .navigationBarBackButtonHidden(true)
             .toolbar(.hidden, for: .automatic)
+        #endif
+    }
+
+    @ViewBuilder
+    func nordicEnableInteractivePopGesture() -> some View {
+        #if os(iOS)
+        self.background(NordicInteractivePopGestureEnabler())
+        #else
+        self
         #endif
     }
 }
@@ -378,7 +424,8 @@ private struct NordicInteractivePopGestureEnabler: UIViewControllerRepresentable
         weak var navigationController: UINavigationController?
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            (navigationController?.viewControllers.count ?? 0) > 1
+            guard let navController = navigationController else { return false }
+            return navController.viewControllers.count > 1 && navController.transitionCoordinator == nil
         }
     }
 }
@@ -424,22 +471,48 @@ public struct NordicAssetImage: View {
     }
 
     #if os(macOS)
+    private static let macCacheLock = NSLock()
+    private nonisolated(unsafe) static var macImageCache: [String: NSImage] = [:]
+    private nonisolated(unsafe) static var macMissingImages: Set<String> = []
+
     private static func loadMacImage(named name: String) -> NSImage? {
-        if let bundleImage = NSImage(named: name) {
-            return bundleImage
+        macCacheLock.lock()
+        if let cached = macImageCache[name] {
+            macCacheLock.unlock()
+            return cached
         }
-        let relativePath = "Zeekr7X/Resources/Assets.xcassets/\(name).imageset/\(name).png"
-        let candidates: [String] = [
-            FileManager.default.currentDirectoryPath + "/" + relativePath,
-            (Bundle.main.resourcePath ?? "") + "/Assets.xcassets/\(name).imageset/\(name).png",
-            (Bundle.main.resourcePath ?? "") + "/\(name).png"
-        ]
-        for path in candidates where FileManager.default.fileExists(atPath: path) {
-            if let image = NSImage(contentsOfFile: path) {
-                return image
+        if macMissingImages.contains(name) {
+            macCacheLock.unlock()
+            return nil
+        }
+        macCacheLock.unlock()
+
+        var resolved: NSImage?
+        if let bundleImage = NSImage(named: name) {
+            resolved = bundleImage
+        } else {
+            let relativePath = "Zeekr7X/Resources/Assets.xcassets/\(name).imageset/\(name).png"
+            let candidates: [String] = [
+                FileManager.default.currentDirectoryPath + "/" + relativePath,
+                (Bundle.main.resourcePath ?? "") + "/Assets.xcassets/\(name).imageset/\(name).png",
+                (Bundle.main.resourcePath ?? "") + "/\(name).png"
+            ]
+            for path in candidates where FileManager.default.fileExists(atPath: path) {
+                if let image = NSImage(contentsOfFile: path) {
+                    resolved = image
+                    break
+                }
             }
         }
-        return nil
+
+        macCacheLock.lock()
+        if let resolved {
+            macImageCache[name] = resolved
+        } else {
+            macMissingImages.insert(name)
+        }
+        macCacheLock.unlock()
+        return resolved
     }
     #endif
 }
@@ -449,6 +522,8 @@ public struct NordicAssetImage: View {
 public struct NordicSeasonalAtmosphereView: View {
     @Environment(\.nordicPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var isVisible = false
     public let season: NordicSeason
 
     private struct ParticleSeed {
@@ -511,7 +586,8 @@ public struct NordicSeasonalAtmosphereView: View {
                 )
             }
 
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+            let paletteColors = Self.particleColors(for: season, isNight: isNight)
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion || !isVisible || scenePhase != .active)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 Canvas { context, size in
                     for seed in Self.seeds {
@@ -526,7 +602,13 @@ public struct NordicSeasonalAtmosphereView: View {
                         let px = seed.x * size.width + sin(t * seed.swayFreq + seed.phase) * seed.swayAmp
                         let py = progress * size.height
                         let alpha = seed.opacity * (isNight ? 0.88 : 0.65)
-                        let color = particleColor(index: seed.colorIndex, isNight: isNight).opacity(alpha)
+                        let baseColor: Color
+                        switch seed.colorIndex {
+                        case 0: baseColor = paletteColors.0
+                        case 1: baseColor = paletteColors.1
+                        default: baseColor = paletteColors.2
+                        }
+                        let color = baseColor.opacity(alpha)
 
                         if season == .autumn {
                             // Delicate tilted autumn micro-leaf ellipse
@@ -544,6 +626,8 @@ public struct NordicSeasonalAtmosphereView: View {
                 }
             }
         }
+        .onAppear { isVisible = true }
+        .onDisappear { isVisible = false }
         .mask(
             LinearGradient(
                 stops: [
@@ -560,24 +644,25 @@ public struct NordicSeasonalAtmosphereView: View {
         .accessibilityHidden(true)
     }
 
-    private func particleColor(index: Int, isNight: Bool) -> Color {
+    private static let winterNightColors = (Color(hex: 0xF8FAFC), Color(hex: 0xDBEAFE), Color(hex: 0xCBD5E1))
+    private static let winterFrostColors = (Color(hex: 0x7DD3FC), Color(hex: 0x93C5FD), Color(hex: 0x64748B))
+    private static let springNightColors = (Color(hex: 0xD1FAE5), Color(hex: 0xECFDF5), Color(hex: 0xFDE2E4))
+    private static let springFrostColors = (Color(hex: 0x34D399), Color(hex: 0xF9A8D4), Color(hex: 0x6EE7B7))
+    private static let summerNightColors = (Color(hex: 0xFDE68A), Color(hex: 0xFEF3C7), Color(hex: 0xFCD34D))
+    private static let summerFrostColors = (Color(hex: 0xF59E0B), Color(hex: 0xFBBF24), Color(hex: 0xD97706))
+    private static let autumnNightColors = (Color(hex: 0xFB923C), Color(hex: 0xF59E0B), Color(hex: 0xEA580C))
+    private static let autumnFrostColors = (Color(hex: 0xEA580C), Color(hex: 0xD97706), Color(hex: 0xB45309))
+
+    private static func particleColors(for season: NordicSeason, isNight: Bool) -> (Color, Color, Color) {
         switch (season, isNight) {
-        case (.winter, true):
-            [Color(hex: 0xF8FAFC), Color(hex: 0xDBEAFE), Color(hex: 0xCBD5E1)][index]
-        case (.winter, false):
-            [Color(hex: 0x7DD3FC), Color(hex: 0x93C5FD), Color(hex: 0x64748B)][index]
-        case (.spring, true):
-            [Color(hex: 0xD1FAE5), Color(hex: 0xECFDF5), Color(hex: 0xFDE2E4)][index]
-        case (.spring, false):
-            [Color(hex: 0x34D399), Color(hex: 0xF9A8D4), Color(hex: 0x6EE7B7)][index]
-        case (.summer, true):
-            [Color(hex: 0xFDE68A), Color(hex: 0xFEF3C7), Color(hex: 0xFCD34D)][index]
-        case (.summer, false):
-            [Color(hex: 0xF59E0B), Color(hex: 0xFBBF24), Color(hex: 0xD97706)][index]
-        case (.autumn, true):
-            [Color(hex: 0xFB923C), Color(hex: 0xF59E0B), Color(hex: 0xEA580C)][index]
-        case (.autumn, false):
-            [Color(hex: 0xEA580C), Color(hex: 0xD97706), Color(hex: 0xB45309)][index]
+        case (.winter, true): winterNightColors
+        case (.winter, false): winterFrostColors
+        case (.spring, true): springNightColors
+        case (.spring, false): springFrostColors
+        case (.summer, true): summerNightColors
+        case (.summer, false): summerFrostColors
+        case (.autumn, true): autumnNightColors
+        case (.autumn, false): autumnFrostColors
         }
     }
 }

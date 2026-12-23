@@ -8,11 +8,15 @@ public struct LocationSentryView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @AppStorage("zeekr7x.tirePressureUnit") private var tirePressureUnitRaw: String = TirePressureUnit.bar.rawValue
 
     @State private var haloPulse = false
     @State private var sentryEyePulse = false
+    @State private var isVisible = false
+    @State private var showDisarmSentryConfirmation = false
+    @State private var zonePendingDeletion: TrustedZone?
     @State private var zoneEditorMode: TrustedZoneEditorMode?
     @State private var isShowingExpandedMap = false
     @State private var inlineMapPosition: MapCameraPosition = .automatic
@@ -22,10 +26,7 @@ public struct LocationSentryView: View {
     }
 
     private func toggleTirePressureUnit() {
-        #if canImport(UIKit)
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        #endif
-        withAnimation(NordicAnimation.snappyEase) {
+        withAnimation(reduceMotion ? nil : NordicAnimation.snappyEase) {
             tirePressureUnitRaw = tirePressureUnit.toggled.rawValue
         }
     }
@@ -55,28 +56,75 @@ public struct LocationSentryView: View {
 
                     privilegeSpecsSection
                 }
+                .nordicReadableWidth()
                 .padding(.horizontal, NordicSpacing.horizontalMargin)
                 .padding(.top, NordicSpacing.xs)
                 .padding(.bottom, NordicSpacing.bottomSafeScroll)
             }
+            .frame(maxWidth: .infinity)
             .refreshable {
                 await store.refreshStatusAsync(forceFresh: true)
             }
         }
         .background(palette.bgPrimary.ignoresSafeArea())
         .nordicHideNavigationBar()
-        .onAppear {
-            if !reduceMotion {
-                withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
-                    haloPulse = true
+        .sensoryFeedback(.selection, trigger: tirePressureUnitRaw)
+        .confirmationDialog(
+            "Disarm Sentry Mode?",
+            isPresented: $showDisarmSentryConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Disarm Sentry Mode", role: .destructive) {
+                store.toggleSentry()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This will stop 360° perimeter monitoring while your vehicle is parked.")
+        }
+        .confirmationDialog(
+            "Remove Trusted Area?",
+            isPresented: Binding(
+                get: { zonePendingDeletion != nil },
+                set: { if !$0 { zonePendingDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let zone = zonePendingDeletion {
+                Button("Remove \(zone.name)", role: .destructive) {
+                    store.removeTrustedZone(id: zone.id)
+                    zonePendingDeletion = nil
                 }
             }
+            Button("Cancel", role: .cancel) {
+                zonePendingDeletion = nil
+            }
+        } message: {
+            if let zone = zonePendingDeletion {
+                Text("Auto-Sentry will trigger notifications normally when parked near \(zone.name).")
+            }
+        }
+        .onAppear {
+            isVisible = true
+            updateHaloPulse()
             updateSentryPulse(isArmed: store.state.isSentryArmed)
             store.refreshLocationAddressIfNeeded()
             store.resolveMissingTrustedZoneAddresses()
             syncInlineMapCamera()
         }
-        .onChange(of: store.state.location) { _, _ in
+        .onDisappear {
+            isVisible = false
+            haloPulse = false
+            sentryEyePulse = false
+        }
+        .onChange(of: scenePhase) { _, _ in
+            updateHaloPulse()
+            updateSentryPulse(isArmed: store.state.isSentryArmed)
+        }
+        .onChange(of: reduceMotion) { _, _ in
+            updateHaloPulse()
+            updateSentryPulse(isArmed: store.state.isSentryArmed)
+        }
+        .onChange(of: [store.state.location.latitude, store.state.location.longitude]) { _, _ in
             syncInlineMapCamera()
         }
         .onChange(of: store.state.isSentryArmed) { _, isArmed in
@@ -85,6 +133,7 @@ public struct LocationSentryView: View {
         .fullScreenCover(isPresented: $isShowingExpandedMap) {
             ExpandedVehicleMapView(
                 location: store.state.location,
+                modelName: store.state.specs.modelName,
                 trustedZones: store.automationSettings.trustedZones,
                 isSentryArmed: store.state.isSentryArmed
             )
@@ -121,13 +170,25 @@ public struct LocationSentryView: View {
         }
     }
 
+    private func updateHaloPulse() {
+        if isVisible && scenePhase == .active && !reduceMotion {
+            withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
+                haloPulse = true
+            }
+        } else {
+            withAnimation(reduceMotion ? nil : NordicAnimation.snappyEase) {
+                haloPulse = false
+            }
+        }
+    }
+
     private func updateSentryPulse(isArmed: Bool) {
-        if isArmed && !reduceMotion {
+        if isArmed && isVisible && scenePhase == .active && !reduceMotion {
             withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
                 sentryEyePulse = true
             }
         } else {
-            withAnimation(NordicAnimation.snappyEase) {
+            withAnimation(reduceMotion ? nil : NordicAnimation.snappyEase) {
                 sentryEyePulse = isArmed
             }
         }
@@ -182,6 +243,7 @@ public struct LocationSentryView: View {
                 }
                 .mapStyle(.standard(elevation: .flat, emphasis: .muted))
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
 
                 // Top-right Expand Pill
                 VStack {
@@ -225,14 +287,14 @@ public struct LocationSentryView: View {
 
                     Spacer(minLength: 8)
 
-                    Text("Parked")
+                    Text(store.state.isCharging ? "Charging" : "Parked")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(palette.accentPine)
+                        .foregroundStyle(store.state.isCharging ? palette.chargingBlue : palette.accentPine)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(
                             Capsule()
-                                .fill(palette.accentPineSoft)
+                                .fill(store.state.isCharging ? palette.chargingBlueSoft : palette.accentPineSoft)
                         )
                 }
                 .padding(.horizontal, 14)
@@ -261,7 +323,7 @@ public struct LocationSentryView: View {
         }
         .buttonStyle(NordicPressScaleStyle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Vehicle Location: \(store.state.location.locality), Parked")
+        .accessibilityLabel("Vehicle Location: \(store.state.location.locality), \(store.state.isCharging ? "Charging" : "Parked")")
         .accessibilityHint("Double tap to expand interactive map")
     }
 
@@ -270,8 +332,13 @@ public struct LocationSentryView: View {
     private var sentryModeCard: some View {
         let isArmed = store.state.isSentryArmed
         let isLocked = store.state.isLocked
+        let canToggle = isArmed || isLocked
         return Button {
-            store.toggleSentry()
+            if isArmed {
+                showDisarmSentryConfirmation = true
+            } else {
+                store.toggleSentry()
+            }
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -326,14 +393,16 @@ public struct LocationSentryView: View {
                             lineWidth: 1
                         )
                 )
+                .opacity(canToggle ? 1.0 : 0.5)
             }
             .padding(NordicSpacing.md)
             .nordicCard(borderColor: isArmed ? palette.accentPineBorder : palette.borderHairline)
         }
         .buttonStyle(NordicPressScaleStyle())
+        .disabled(!canToggle)
         .accessibilityLabel("Sentry Mode")
         .accessibilityValue(isArmed ? "Armed" : "Standby")
-        .accessibilityHint("Double tap to toggle Sentry Mode")
+        .accessibilityHint(canToggle ? "Double tap to toggle Sentry Mode" : "Lock vehicle to arm Sentry Mode")
     }
 
     // MARK: - Auto-Sentry & Trusted Areas
@@ -465,7 +534,7 @@ public struct LocationSentryView: View {
                                     .accessibilityValue(trustedZoneSubtitle(for: zone))
 
                                     Button {
-                                        store.removeTrustedZone(id: zone.id)
+                                        zonePendingDeletion = zone
                                     } label: {
                                         Image(systemName: "trash")
                                             .font(.system(size: 12.5, weight: .medium))
@@ -508,7 +577,7 @@ public struct LocationSentryView: View {
         let pressures = store.state.tirePressures
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 8) {
-                NordicSectionHeader(title: #"TIRE PRESSURE (21" 265/40R21)"#)
+                NordicSectionHeader(title: "TIRE PRESSURE")
 
                 Spacer(minLength: 8)
 
@@ -524,11 +593,10 @@ public struct LocationSentryView: View {
                     .background(Capsule(style: .continuous).fill(palette.bgSurface))
                     .overlay(Capsule(style: .continuous).strokeBorder(palette.borderHairline, lineWidth: 1))
                     .fixedSize()
-                    .padding(.vertical, 8)
-                    .contentShape(Rectangle())
+                    .frame(minHeight: 44)
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(NordicPressScaleStyle())
-                .padding(.vertical, -8)
                 .accessibilityLabel("Tire pressure unit")
                 .accessibilityValue(tirePressureUnit.label)
                 .accessibilityHint("Double tap to switch between bar and psi")
@@ -563,6 +631,16 @@ public struct LocationSentryView: View {
 
     private func tireCard(corner: String, bar: Double) -> some View {
         let formattedPressure = tirePressureUnit.formattedValue(fromBar: bar)
+        let status = TirePressureStatus.from(bar: bar)
+        let statusColor: Color = {
+            switch status {
+            case .unavailable: return palette.textTertiary
+            case .low: return palette.sentryRed
+            case .nominal: return palette.accentPine
+            case .high: return palette.warningAmber
+            }
+        }()
+        let statusDisplay = status == .unavailable ? "—" : status.label
         return Button {
             toggleTirePressureUnit()
         } label: {
@@ -576,9 +654,9 @@ public struct LocationSentryView: View {
 
                     Spacer(minLength: 4)
 
-                    Text("Nominal")
+                    Text(statusDisplay)
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(palette.accentPine)
+                        .foregroundStyle(statusColor)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                 }
@@ -586,31 +664,29 @@ public struct LocationSentryView: View {
                 Text(formattedPressure)
                     .font(.system(size: 17, weight: .semibold))
                     .nordicTabular()
-                    .foregroundStyle(palette.textPrimary)
+                    .foregroundStyle(status == .unavailable ? palette.textTertiary : palette.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
             .frame(maxWidth: .infinity, minHeight: 50, maxHeight: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .nordicCard()
+            .nordicCard(borderColor: status == .low ? palette.sentryRed.opacity(0.45) : palette.borderHairline)
         }
         .buttonStyle(NordicPressScaleStyle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(corner) tire pressure \(formattedPressure), Nominal")
+        .accessibilityLabel("\(corner) tire pressure \(formattedPressure), \(status.label)")
         .accessibilityHint("Tap to switch between bar and psi")
     }
 
-    // MARK: - 2026 Privilege AWD Specs Summary Card
+    // MARK: - Vehicle Specs Summary Card
 
     private var privilegeSpecsSection: some View {
         let specs = store.state.specs
-        let formattedTow = specs.brakedTowingKg.formatted(
-            .number.grouping(.automatic).locale(Locale(identifier: "en_US"))
-        )
+        let formattedTow = specs.brakedTowingKg.formatted(.number.grouping(.automatic))
 
         return VStack(alignment: .leading, spacing: 10) {
-            NordicSectionHeader(title: "2026 PRIVILEGE AWD TELEMETRY")
+            NordicSectionHeader(title: "\(specs.modelName.uppercased()) TELEMETRY")
 
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -703,14 +779,53 @@ private struct TrustedZoneEditorSheet: View {
     let localityHint: String
     let onSave: (String, Double, Double, Double, String?) -> Void
 
-    @State private var name: String = "Home"
-    @State private var latitudeText: String = ""
-    @State private var longitudeText: String = ""
-    @State private var radiusMeters: Double = TrustedZone.defaultRadiusMeters
+    @State private var name: String
+    @State private var latitudeText: String
+    @State private var longitudeText: String
+    @State private var radiusMeters: Double
     @State private var searchCompleter = AddressSearchCompleter()
     @State private var selectedAddressNote: String?
     @State private var addressCoordinates: (Double, Double)?
+    @State private var addressResolutionError: String?
     @State private var isResolvingAddress = false
+    @State private var addressResolutionTask: Task<Void, Never>?
+    @State private var addressResolutionToken: UInt64 = 0
+
+    init(
+        mode: TrustedZoneEditorMode,
+        carLatitude: Double,
+        carLongitude: Double,
+        localityHint: String,
+        onSave: @escaping (String, Double, Double, Double, String?) -> Void
+    ) {
+        self.mode = mode
+        self.carLatitude = carLatitude
+        self.carLongitude = carLongitude
+        self.localityHint = localityHint
+        self.onSave = onSave
+
+        switch mode {
+        case .add:
+            let hasValidCar = VehicleAutomationPolicy.isValidCoordinate(latitude: carLatitude, longitude: carLongitude)
+            _name = State(initialValue: "Home")
+            _latitudeText = State(initialValue: hasValidCar ? String(format: "%.6f", carLatitude) : "")
+            _longitudeText = State(initialValue: hasValidCar ? String(format: "%.6f", carLongitude) : "")
+            _radiusMeters = State(initialValue: TrustedZone.defaultRadiusMeters)
+            _selectedAddressNote = State(initialValue: hasValidCar ? Self.usableAddressHint(localityHint) : nil)
+            _addressCoordinates = State(initialValue: hasValidCar ? (carLatitude, carLongitude) : nil)
+        case .edit(let zone):
+            _name = State(initialValue: zone.name)
+            _latitudeText = State(initialValue: String(format: "%.6f", zone.latitude))
+            _longitudeText = State(initialValue: String(format: "%.6f", zone.longitude))
+            _radiusMeters = State(initialValue: zone.radiusMeters)
+            _selectedAddressNote = State(initialValue: zone.address)
+            _addressCoordinates = State(initialValue: (zone.latitude, zone.longitude))
+        }
+    }
+
+    private var hasValidCarLocation: Bool {
+        VehicleAutomationPolicy.isValidCoordinate(latitude: carLatitude, longitude: carLongitude)
+    }
 
     private var isEditing: Bool {
         if case .edit = mode { return true }
@@ -727,7 +842,7 @@ private struct TrustedZoneEditorSheet: View {
         return (lat, lon)
     }
 
-    private func usableAddressHint(_ candidate: String) -> String? {
+    private static func usableAddressHint(_ candidate: String) -> String? {
         let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !trimmed.contains("°") else { return nil }
         return trimmed
@@ -774,16 +889,20 @@ private struct TrustedZoneEditorSheet: View {
                                 .controlSize(.small)
                         } else if !searchCompleter.query.isEmpty {
                             Button {
+                                addressResolutionError = nil
                                 searchCompleter.clear()
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .foregroundStyle(palette.textTertiary)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("Clear search")
                         }
                     }
 
-                    ForEach(Array(searchCompleter.results.enumerated()), id: \.offset) { _, completion in
+                    ForEach(searchCompleter.results, id: \.self) { completion in
                         Button {
                             selectAddressCompletion(completion)
                         } label: {
@@ -803,7 +922,15 @@ private struct TrustedZoneEditorSheet: View {
                         .buttonStyle(.plain)
                     }
 
-                    if let selectedAddressNote, !selectedAddressNote.isEmpty {
+                    if let searchError = searchCompleter.lastError ?? addressResolutionError {
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(palette.sentryRed)
+                            Text(searchError)
+                                .font(.system(size: 12))
+                                .foregroundStyle(palette.sentryRed)
+                        }
+                    } else if let selectedAddressNote, !selectedAddressNote.isEmpty {
                         HStack(spacing: 6) {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundStyle(palette.accentPine)
@@ -839,13 +966,16 @@ private struct TrustedZoneEditorSheet: View {
                             .keyboardType(.numbersAndPunctuation)
                             #endif
                     }
-                    Button("Use Current Car Location (\(localityHint))") {
+                    Button(hasValidCarLocation ? "Use Current Car Location (\(localityHint))" : "Use Current Car Location (Unavailable)") {
+                        cancelPendingAddressResolution()
+                        addressResolutionError = nil
                         latitudeText = String(format: "%.6f", carLatitude)
                         longitudeText = String(format: "%.6f", carLongitude)
-                        selectedAddressNote = usableAddressHint(localityHint)
+                        selectedAddressNote = Self.usableAddressHint(localityHint)
                         addressCoordinates = (carLatitude, carLongitude)
                     }
-                    .foregroundStyle(palette.accentPine)
+                    .foregroundStyle(hasValidCarLocation ? palette.accentPine : palette.textTertiary)
+                    .disabled(!hasValidCarLocation)
                 } header: {
                     Text("Coordinates")
                 } footer: {
@@ -874,37 +1004,47 @@ private struct TrustedZoneEditorSheet: View {
                             dismiss()
                         }
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || parsedCoordinates == nil)
+                    .disabled(isResolvingAddress || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || parsedCoordinates == nil)
                 }
             }
         }
-        .onAppear {
-            switch mode {
-            case .add:
-                name = "Home"
-                latitudeText = String(format: "%.6f", carLatitude)
-                longitudeText = String(format: "%.6f", carLongitude)
-                radiusMeters = TrustedZone.defaultRadiusMeters
-                selectedAddressNote = usableAddressHint(localityHint)
-                addressCoordinates = (carLatitude, carLongitude)
-            case .edit(let zone):
-                name = zone.name
-                latitudeText = String(format: "%.6f", zone.latitude)
-                longitudeText = String(format: "%.6f", zone.longitude)
-                radiusMeters = zone.radiusMeters
-                selectedAddressNote = zone.address
-                addressCoordinates = (zone.latitude, zone.longitude)
+        .onChange(of: latitudeText) { _, _ in
+            if isResolvingAddress {
+                cancelPendingAddressResolution()
             }
+        }
+        .onChange(of: longitudeText) { _, _ in
+            if isResolvingAddress {
+                cancelPendingAddressResolution()
+            }
+        }
+        .onDisappear {
+            cancelPendingAddressResolution()
         }
     }
 
+    private func cancelPendingAddressResolution() {
+        addressResolutionToken &+= 1
+        addressResolutionTask?.cancel()
+        addressResolutionTask = nil
+        isResolvingAddress = false
+    }
+
     private func selectAddressCompletion(_ completion: MKLocalSearchCompletion) {
+        cancelPendingAddressResolution()
+        addressResolutionError = nil
+        let token = addressResolutionToken
         isResolvingAddress = true
         let suggestedTitle = completion.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        Task {
+        addressResolutionTask = Task {
             let resolved = await searchCompleter.resolve(completion)
+            guard !Task.isCancelled, token == addressResolutionToken else { return }
             isResolvingAddress = false
-            guard let resolved else { return }
+            addressResolutionTask = nil
+            guard let resolved else {
+                addressResolutionError = "Could not resolve coordinates for \"\(completion.title)\". Try another result or enter coordinates manually."
+                return
+            }
             latitudeText = String(format: "%.6f", resolved.latitude)
             longitudeText = String(format: "%.6f", resolved.longitude)
             selectedAddressNote = resolved.address
@@ -953,41 +1093,64 @@ private struct ExpandedVehicleMapView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.nordicPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     let location: VehicleLocation
+    let modelName: String
     let trustedZones: [TrustedZone]
     let isSentryArmed: Bool
 
     @State private var cameraPosition: MapCameraPosition
-    @State private var currentRegion: MKCoordinateRegion
+    @State private var currentRegion: MKCoordinateRegion?
     @State private var useSatellite = false
     @State private var haloPulse = false
+    @State private var isVisible = false
 
-    init(location: VehicleLocation, trustedZones: [TrustedZone], isSentryArmed: Bool) {
+    init(location: VehicleLocation, modelName: String, trustedZones: [TrustedZone], isSentryArmed: Bool) {
         self.location = location
+        self.modelName = modelName
         self.trustedZones = trustedZones
         self.isSentryArmed = isSentryArmed
-        let initialRegion = MKCoordinateRegion(
-            center: CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude),
-            latitudinalMeters: 600,
-            longitudinalMeters: 600
-        )
-        _cameraPosition = State(initialValue: .region(initialRegion))
-        _currentRegion = State(initialValue: initialRegion)
+
+        if VehicleAutomationPolicy.isValidCoordinate(latitude: location.latitude, longitude: location.longitude) {
+            let initialRegion = MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude),
+                latitudinalMeters: 600,
+                longitudinalMeters: 600
+            )
+            _cameraPosition = State(initialValue: .region(initialRegion))
+            _currentRegion = State(initialValue: initialRegion)
+        } else if let firstZone = trustedZones.first,
+                  VehicleAutomationPolicy.isValidCoordinate(latitude: firstZone.latitude, longitude: firstZone.longitude) {
+            let zoneRegion = MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: firstZone.latitude, longitude: firstZone.longitude),
+                latitudinalMeters: 800,
+                longitudinalMeters: 800
+            )
+            _cameraPosition = State(initialValue: .region(zoneRegion))
+            _currentRegion = State(initialValue: zoneRegion)
+        } else {
+            _cameraPosition = State(initialValue: .automatic)
+            _currentRegion = State(initialValue: nil)
+        }
     }
 
     private var vehicleCoordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: location.latitude, longitude: location.longitude)
     }
 
+    private var hasValidVehicleCoordinate: Bool {
+        VehicleAutomationPolicy.isValidCoordinate(
+            latitude: vehicleCoordinate.latitude,
+            longitude: vehicleCoordinate.longitude
+        )
+    }
+
     var body: some View {
         ZStack {
             Map(position: $cameraPosition, interactionModes: .all) {
-                if VehicleAutomationPolicy.isValidCoordinate(
-                    latitude: vehicleCoordinate.latitude,
-                    longitude: vehicleCoordinate.longitude
-                ) {
-                    Annotation("Zeekr 7X", coordinate: vehicleCoordinate) {
+                if hasValidVehicleCoordinate {
+                    Annotation(modelName, coordinate: vehicleCoordinate) {
                         VehicleMapPinView(haloPulse: haloPulse, isSentryArmed: isSentryArmed)
                     }
                 }
@@ -1015,9 +1178,10 @@ private struct ExpandedVehicleMapView: View {
             .mapControls {
                 MapCompass()
             }
-            .onMapCameraChange(frequency: .continuous) { context in
+            .onMapCameraChange(frequency: .onEnd) { context in
                 currentRegion = context.region
             }
+            .safeAreaPadding(.top, 60)
             .ignoresSafeArea()
 
             VStack {
@@ -1118,7 +1282,7 @@ private struct ExpandedVehicleMapView: View {
                         } label: {
                             Image(systemName: "location.fill")
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(palette.accentPine)
+                                .foregroundStyle(hasValidVehicleCoordinate ? palette.accentPine : palette.textTertiary)
                                 .frame(width: 44, height: 44)
                                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(
@@ -1126,6 +1290,7 @@ private struct ExpandedVehicleMapView: View {
                                         .strokeBorder(palette.borderHairline, lineWidth: 1)
                                 )
                         }
+                        .disabled(!hasValidVehicleCoordinate)
                         .accessibilityLabel("Recenter on vehicle")
                     }
                     .padding(.trailing, 16)
@@ -1134,21 +1299,41 @@ private struct ExpandedVehicleMapView: View {
             }
         }
         .onAppear {
-            if !reduceMotion {
-                withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
-                    haloPulse = true
-                }
+            isVisible = true
+            updateExpandedHaloPulse()
+        }
+        .onDisappear {
+            isVisible = false
+            haloPulse = false
+        }
+        .onChange(of: scenePhase) { _, _ in
+            updateExpandedHaloPulse()
+        }
+        .onChange(of: reduceMotion) { _, _ in
+            updateExpandedHaloPulse()
+        }
+    }
+
+    private func updateExpandedHaloPulse() {
+        if isVisible && scenePhase == .active && !reduceMotion {
+            withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
+                haloPulse = true
+            }
+        } else {
+            withAnimation(reduceMotion ? nil : NordicAnimation.snappyEase) {
+                haloPulse = false
             }
         }
     }
 
     private func zoom(by factor: Double) {
+        guard let region = currentRegion else { return }
         let minDelta = 0.0008
         let maxDelta = 60.0
-        let nextLat = min(maxDelta, max(minDelta, currentRegion.span.latitudeDelta * factor))
-        let nextLon = min(maxDelta, max(minDelta, currentRegion.span.longitudeDelta * factor))
+        let nextLat = min(maxDelta, max(minDelta, region.span.latitudeDelta * factor))
+        let nextLon = min(maxDelta, max(minDelta, region.span.longitudeDelta * factor))
         let nextRegion = MKCoordinateRegion(
-            center: currentRegion.center,
+            center: region.center,
             span: MKCoordinateSpan(latitudeDelta: nextLat, longitudeDelta: nextLon)
         )
         withAnimation(.easeInOut(duration: 0.25)) {
@@ -1157,6 +1342,7 @@ private struct ExpandedVehicleMapView: View {
     }
 
     private func recenter() {
+        guard hasValidVehicleCoordinate else { return }
         let region = MKCoordinateRegion(
             center: vehicleCoordinate,
             latitudinalMeters: 550,

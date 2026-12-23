@@ -1,11 +1,5 @@
 import SwiftUI
 
-#if canImport(UIKit)
-import UIKit
-#elseif canImport(AppKit)
-import AppKit
-#endif
-
 // MARK: - EU Cloud & API Diagnostics Screen
 
 public struct ConnectionSettingsView: View {
@@ -15,12 +9,33 @@ public struct ConnectionSettingsView: View {
     @State private var draftProfile = ZeekrConnectionProfile(mode: .liveEU)
     @State private var hasLoadedProfile = false
     @State private var expandedDiagnosticIDs: Set<UUID> = []
+    @State private var showSignOutConfirmation = false
+    @State private var showOverwriteSecretsConfirmation = false
+
+    private var hasUnsavedChanges: Bool {
+        guard hasLoadedProfile else { return false }
+        var normalizedStore = store.connectionProfile
+        normalizedStore.mode = .liveEU
+        var normalizedDraft = draftProfile
+        normalizedDraft.mode = .liveEU
+        return normalizedDraft != normalizedStore
+    }
 
     public init() {}
 
     public var body: some View {
         VStack(spacing: 0) {
-            NordicNavHeader(title: "EU Cloud", backTitle: "Settings")
+            NordicNavHeader(title: "EU Cloud", backTitle: "Settings") {
+                if hasUnsavedChanges {
+                    Button("Save") {
+                        store.saveConnectionProfile(draftProfile)
+                    }
+                    .font(NordicFont.scaled(.subheadline, weight: .semibold))
+                    .foregroundStyle(palette.accentPine)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+            }
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: NordicSpacing.lg) {
@@ -32,6 +47,7 @@ public struct ConnectionSettingsView: View {
 
                     diagnosticsSection
                 }
+                .nordicReadableWidth()
                 .padding(.horizontal, NordicSpacing.horizontalMargin)
                 .padding(.top, NordicSpacing.xs)
                 .padding(.bottom, NordicSpacing.bottomSafeScroll)
@@ -50,10 +66,44 @@ public struct ConnectionSettingsView: View {
                 hasLoadedProfile = true
             }
         }
-        .onChange(of: store.connectionProfile) { _, updated in
+        .onChange(of: store.connectionProfile) { oldValue, updated in
+            var normalizedOld = oldValue
+            normalizedOld.mode = .liveEU
+            var normalizedDraft = draftProfile
+            normalizedDraft.mode = .liveEU
+            // Only auto-sync if the user has no unsaved edits relative to the prior store snapshot.
+            guard normalizedDraft == normalizedOld else { return }
             var normalized = updated
             normalized.mode = .liveEU
             draftProfile = normalized
+        }
+        .confirmationDialog(
+            "Sign Out of Zeekr EU Cloud?",
+            isPresented: $showSignOutConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Sign Out", role: .destructive) {
+                store.signOut()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This clears your active bearer session and discovered vehicles. Saved credentials in Keychain stay intact.")
+        }
+        .confirmationDialog(
+            "Overwrite Existing Signing Keys?",
+            isPresented: $showOverwriteSecretsConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Overwrite Keys", role: .destructive) {
+                if store.importSecretsFromBundle() {
+                    var imported = store.connectionProfile
+                    imported.mode = .liveEU
+                    draftProfile = imported
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Loading keys from xcconfig/bundle will replace the HMAC and encryption keys currently saved in Keychain.")
         }
     }
 
@@ -225,7 +275,7 @@ public struct ConnectionSettingsView: View {
 
                     if store.activeSession != nil {
                         Button {
-                            store.signOut()
+                            showSignOutConfirmation = true
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "rectangle.portrait.and.arrow.right")
@@ -297,7 +347,8 @@ public struct ConnectionSettingsView: View {
                 NordicSecureFieldRow(
                     label: "Password",
                     placeholder: "Secondary account password",
-                    text: $draftProfile.password
+                    text: $draftProfile.password,
+                    isPassword: true
                 )
 
                 HStack(spacing: NordicSpacing.sm) {
@@ -447,21 +498,19 @@ public struct ConnectionSettingsView: View {
                     isMonospaced: true
                 )
 
-                HStack(spacing: NordicSpacing.sm) {
-                    NordicSecureFieldRow(
-                        label: "VIN AES Key",
-                        placeholder: "16/32-byte key",
-                        text: $draftProfile.vinKey,
-                        isMonospaced: true
-                    )
+                NordicSecureFieldRow(
+                    label: "VIN AES Key",
+                    placeholder: "16/32-byte key",
+                    text: $draftProfile.vinKey,
+                    isMonospaced: true
+                )
 
-                    NordicSecureFieldRow(
-                        label: "VIN AES IV",
-                        placeholder: "16-byte IV",
-                        text: $draftProfile.vinIV,
-                        isMonospaced: true
-                    )
-                }
+                NordicSecureFieldRow(
+                    label: "VIN AES IV",
+                    placeholder: "16-byte IV",
+                    text: $draftProfile.vinIV,
+                    isMonospaced: true
+                )
 
                 HStack(spacing: NordicSpacing.sm) {
                     Button {
@@ -470,8 +519,8 @@ public struct ConnectionSettingsView: View {
                         HStack(spacing: 6) {
                             Image(systemName: "key.fill")
                                 .font(.system(size: 12, weight: .semibold))
-                            Text("Save to Keychain")
-                                .font(.system(size: 13, weight: .semibold))
+                            Text(hasUnsavedChanges ? "Save Changes" : "Save to Keychain")
+                                .font(NordicFont.scaled(.footnote, weight: .semibold))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.85)
                         }
@@ -489,8 +538,12 @@ public struct ConnectionSettingsView: View {
                     .buttonStyle(NordicPressScaleStyle())
 
                     Button {
-                        if store.importSecretsFromBundle() {
-                            draftProfile = store.connectionProfile
+                        if draftProfile.hasSigningKeys {
+                            showOverwriteSecretsConfirmation = true
+                        } else if store.importSecretsFromBundle() {
+                            var imported = store.connectionProfile
+                            imported.mode = .liveEU
+                            draftProfile = imported
                         }
                     } label: {
                         HStack(spacing: 6) {
@@ -584,10 +637,11 @@ public struct ConnectionSettingsView: View {
                 .nordicCard()
             } else {
                 VStack(spacing: 0) {
-                    ForEach(Array(store.diagnostics.enumerated()), id: \.element.id) { index, entry in
+                    let lastID = store.diagnostics.last?.id
+                    ForEach(store.diagnostics) { entry in
                         diagnosticRow(entry)
 
-                        if index < store.diagnostics.count - 1 {
+                        if entry.id != lastID {
                             NordicHairline()
                         }
                     }
@@ -673,7 +727,7 @@ public struct ConnectionSettingsView: View {
 
                         Spacer(minLength: 4)
 
-                        Text(Self.timestampFormatter.string(from: entry.timestamp))
+                        Text(formattedTimestamp(entry.timestamp))
                             .font(.system(size: 10, weight: .regular, design: .monospaced))
                             .foregroundStyle(palette.textTertiary)
                             .nordicTabular()
@@ -748,29 +802,22 @@ public struct ConnectionSettingsView: View {
 
     // MARK: - Helpers
 
+    private func formattedTimestamp(_ date: Date) -> String {
+        date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute().second())
+    }
+
     private func copyDiagnostic(_ entry: APIDiagnosticEntry) {
         let status = entry.statusCode.map(String.init) ?? "ERR"
         let payload = """
-        [\(Self.timestampFormatter.string(from: entry.timestamp))] \(entry.method.uppercased()) \(entry.path)
+        [\(formattedTimestamp(entry.timestamp))] \(entry.method.uppercased()) \(entry.path)
         Status: \(status) · Duration: \(entry.durationMs) ms
         Summary: \(entry.summary)
 
         \(entry.responsePreview)
         """
-        #if canImport(UIKit)
-        UIPasteboard.general.string = payload
-        #elseif canImport(AppKit)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(payload, forType: .string)
-        #endif
-        store.showToast("Diagnostic Copied")
+        NordicPasteboard.copy(payload, localOnly: true, expiresAfter: 120)
+        store.showToast("Diagnostic Copied (Local · 2 min)")
     }
-
-    private static let timestampFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm:ss"
-        return formatter
-    }()
 }
 
 // MARK: - Nordic Form Input Components
@@ -820,6 +867,7 @@ private struct NordicTextFieldRow: View {
         TextField(placeholder, text: $text)
             .keyboardType(isURL ? .URL : (isEmail ? .emailAddress : .asciiCapable))
             .textInputAutocapitalization(isUppercase ? .characters : .never)
+            .textContentType(isEmail ? .emailAddress : (isURL ? .URL : nil))
         #else
         TextField(placeholder, text: $text)
         #endif
@@ -828,11 +876,13 @@ private struct NordicTextFieldRow: View {
 
 private struct NordicSecureFieldRow: View {
     @Environment(\.nordicPalette) private var palette
+    @Environment(\.scenePhase) private var scenePhase
 
     let label: String
     let placeholder: String
     @Binding var text: String
     var isMonospaced: Bool = false
+    var isPassword: Bool = false
 
     @State private var isRevealed = false
 
@@ -846,8 +896,9 @@ private struct NordicSecureFieldRow: View {
                 Group {
                     if isRevealed {
                         plainInput
+                            .privacySensitive()
                     } else {
-                        SecureField(placeholder, text: $text)
+                        secureInput
                     }
                 }
                 .font(
@@ -884,6 +935,24 @@ private struct NordicSecureFieldRow: View {
                     .strokeBorder(palette.borderHairline, lineWidth: 1)
             )
         }
+        .onDisappear {
+            isRevealed = false
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase != .active {
+                isRevealed = false
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var secureInput: some View {
+        #if os(iOS)
+        SecureField(placeholder, text: $text)
+            .textContentType(isPassword ? .password : nil)
+        #else
+        SecureField(placeholder, text: $text)
+        #endif
     }
 
     @ViewBuilder
@@ -891,6 +960,7 @@ private struct NordicSecureFieldRow: View {
         #if os(iOS)
         TextField(placeholder, text: $text)
             .textInputAutocapitalization(.never)
+            .textContentType(isPassword ? .password : nil)
         #else
         TextField(placeholder, text: $text)
         #endif

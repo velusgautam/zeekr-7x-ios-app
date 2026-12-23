@@ -1,9 +1,5 @@
 import SwiftUI
 
-#if canImport(UIKit)
-import UIKit
-#endif
-
 // MARK: - Home Screen
 
 public struct HomeView: View {
@@ -11,6 +7,9 @@ public struct HomeView: View {
     @Environment(\.nordicPalette) private var palette
     @AppStorage("zeekr7x.showWLTPRange") private var showWLTPRange = false
     @AppStorage("zeekr7x.seasonalAtmosphereEnabled") private var seasonalAtmosphereEnabled = true
+
+    @State private var showUnlockConfirmation = false
+    @State private var showTailgateConfirmation = false
 
     private var activeSeason: NordicSeason {
         NordicSeason.resolve(exteriorTempC: store.state.exteriorTempC)
@@ -43,6 +42,7 @@ public struct HomeView: View {
                         .padding(.bottom, NordicSpacing.lg)
                     navigationList
                 }
+                .nordicReadableWidth()
                 .padding(.bottom, NordicSpacing.bottomSafeScroll)
             }
             .refreshable {
@@ -50,6 +50,32 @@ public struct HomeView: View {
             }
         }
         .background(palette.bgPrimary.ignoresSafeArea())
+        .sensoryFeedback(.selection, trigger: showWLTPRange)
+        .sensoryFeedback(.selection, trigger: seasonalAtmosphereEnabled)
+        .confirmationDialog(
+            "Unlock Zeekr 7X?",
+            isPresented: $showUnlockConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Unlock Vehicle", role: .destructive) {
+                store.toggleLock()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This will remotely unlock all doors on your Zeekr 7X.")
+        }
+        .confirmationDialog(
+            "Open 539 L Power Tailgate?",
+            isPresented: $showTailgateConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Open Tailgate", role: .destructive) {
+                store.toggleTailgate()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Ensure adequate overhead and rear clearance before opening.")
+        }
     }
 
     // MARK: - Top Header
@@ -58,14 +84,14 @@ public struct HomeView: View {
         HStack(alignment: .top, spacing: NordicSpacing.sm) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(store.state.specs.modelName)
-                    .font(.system(size: 26, weight: .semibold))
+                    .font(NordicFont.scaled(.title2, weight: .semibold))
                     .tracking(-0.78)
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
 
                 Text(store.state.homeStatusSubtitle)
-                    .font(.system(size: 13, weight: .regular))
+                    .font(NordicFont.scaled(.footnote, weight: .regular))
                     .nordicTabular()
                     .foregroundStyle(store.state.isCharging ? palette.accentPine : palette.textSecondary)
                     .lineLimit(1)
@@ -79,7 +105,7 @@ public struct HomeView: View {
                     NordicBatteryGlyph(socPercent: store.state.stateOfChargePercent)
 
                     Text("\(store.state.stateOfChargePercent)%")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(NordicFont.scaled(.callout, weight: .semibold))
                         .foregroundStyle(palette.textPrimary)
                         .nordicTabular()
                         .lineLimit(1)
@@ -90,23 +116,22 @@ public struct HomeView: View {
                     withAnimation(NordicAnimation.nordicEase(duration: 0.2)) {
                         showWLTPRange.toggle()
                     }
-                    #if canImport(UIKit)
-                    let generator = UISelectionFeedbackGenerator()
-                    generator.selectionChanged()
-                    #endif
                 } label: {
                     let displayedKm = showWLTPRange
                         ? store.state.wltpEstimatedRangeKm
                         : store.state.estimatedRangeKm
                     Text(showWLTPRange ? "\(displayedKm) km WLTP" : "\(displayedKm) km")
-                        .font(.system(size: 12, weight: .regular))
+                        .font(NordicFont.scaled(.caption, weight: .regular))
                         .foregroundStyle(palette.textSecondary)
                         .nordicTabular()
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .contentTransition(.numericText(value: Double(displayedKm)))
+                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .padding(.vertical, -12)
                 .accessibilityLabel(
                     showWLTPRange
                         ? "\(store.state.wltpEstimatedRangeKm) kilometers WLTP range. Tap for dynamic range."
@@ -134,10 +159,6 @@ public struct HomeView: View {
                 withAnimation(NordicAnimation.nordicEase(duration: 0.35)) {
                     seasonalAtmosphereEnabled.toggle()
                 }
-                #if canImport(UIKit)
-                let generator = UISelectionFeedbackGenerator()
-                generator.selectionChanged()
-                #endif
                 store.showToast(
                     seasonalAtmosphereEnabled
                         ? "\(activeSeason.displayName) Atmosphere On"
@@ -178,9 +199,15 @@ public struct HomeView: View {
             quickActionButton(
                 systemImage: store.state.isLocked ? "lock.fill" : "lock.open.fill",
                 label: store.state.isLocked ? "Locked" : "Unlocked",
+                accessibilityLabel: "Door Locks",
+                accessibilityValue: store.state.isLocked ? "Locked" : "Unlocked",
                 isActive: store.state.isLocked
             ) {
-                store.toggleLock()
+                if store.state.isLocked {
+                    showUnlockConfirmation = true
+                } else {
+                    store.toggleLock()
+                }
             }
 
             Spacer(minLength: 0)
@@ -188,6 +215,8 @@ public struct HomeView: View {
             quickActionButton(
                 systemImage: "fanblades.fill",
                 label: "Climate",
+                accessibilityLabel: "Climate",
+                accessibilityValue: store.state.isClimateActive ? "Active" : "Inactive",
                 isActive: store.state.isClimateActive
             ) {
                 store.toggleClimate()
@@ -198,6 +227,8 @@ public struct HomeView: View {
             quickActionButton(
                 systemImage: "windshield.front.and.heat.waves",
                 label: "Defrost",
+                accessibilityLabel: "Defrost",
+                accessibilityValue: store.state.isDefrostActive ? "Active" : "Inactive",
                 isActive: store.state.isDefrostActive
             ) {
                 store.toggleDefrost()
@@ -208,9 +239,15 @@ public struct HomeView: View {
             quickActionButton(
                 systemImage: "suv.side.rear.open",
                 label: "Tailgate",
+                accessibilityLabel: "Power Tailgate",
+                accessibilityValue: store.state.isTailgateOpen ? "Open" : "Closed",
                 isActive: store.state.isTailgateOpen
             ) {
-                store.toggleTailgate()
+                if store.state.isTailgateOpen {
+                    store.toggleTailgate()
+                } else {
+                    showTailgateConfirmation = true
+                }
             }
 
             Spacer(minLength: 0)
@@ -218,6 +255,8 @@ public struct HomeView: View {
             quickActionButton(
                 systemImage: store.state.isSentryArmed ? "shield.fill" : "shield",
                 label: "Sentry",
+                accessibilityLabel: "Sentry Mode",
+                accessibilityValue: store.state.isSentryArmed ? "Armed" : "Disarmed",
                 isActive: store.state.isSentryArmed
             ) {
                 store.toggleSentry()
@@ -229,11 +268,13 @@ public struct HomeView: View {
     private func quickActionButton(
         systemImage: String,
         label: String,
+        accessibilityLabel: String,
+        accessibilityValue: String,
         isActive: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        VStack(spacing: NordicSpacing.sm) {
-            Button(action: action) {
+        Button(action: action) {
+            VStack(spacing: NordicSpacing.sm) {
                 Image(systemName: systemImage)
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(isActive ? palette.accentPine : palette.textPrimary)
@@ -246,18 +287,21 @@ public struct HomeView: View {
                         Circle()
                             .strokeBorder(isActive ? palette.accentPineBorder : palette.borderHairline, lineWidth: 1)
                     )
-            }
-            .buttonStyle(NordicPressScaleStyle())
-            .accessibilityLabel(label)
-            .accessibilityValue(isActive ? "Active" : "Inactive")
 
-            Text(label)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(palette.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                Text(label)
+                    .font(NordicFont.scaled(.caption2, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(minWidth: 56, maxWidth: 68)
+            .contentShape(Rectangle())
         }
-        .frame(minWidth: 56, maxWidth: 64)
+        .buttonStyle(NordicPressScaleStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(accessibilityValue)
+        .accessibilityAddTraits(.isButton)
     }
 
     // MARK: - Full-Width Navigation List
@@ -333,15 +377,15 @@ public struct HomeView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(NordicFont.scaled(.subheadline, weight: .medium))
                         .foregroundStyle(palette.textPrimary)
                         .lineLimit(1)
 
                     Text(subtitle)
-                        .font(.system(size: 12, weight: .regular))
+                        .font(NordicFont.scaled(.caption, weight: .regular))
                         .foregroundStyle(palette.textSecondary)
                         .nordicTabular()
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .minimumScaleFactor(0.85)
                 }
 

@@ -72,8 +72,9 @@ public struct AutoArmSentryIntent: AppIntent {
 
         var latest = try await client.fetchVehicleStatus(vin: resolvedVIN, forceFresh: true)
         if !latest.isLocked {
+            SentryLockEpisode.save(nil)
             // Give walk-away lock a moment to engage after CarPlay / Bluetooth disconnect.
-            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            try await Task.sleep(for: .seconds(8))
             latest = try await client.fetchVehicleStatus(vin: resolvedVIN, forceFresh: true)
         }
 
@@ -87,14 +88,15 @@ public struct AutoArmSentryIntent: AppIntent {
             state: latest,
             settings: settings,
             previousEpisode: episode,
-            hasFreshTelemetry: true
+            hasFreshTelemetry: latest.isFreshTelemetry
         )
 
-        if decision.consumesEpisode {
+        if decision.consumesEpisode && decision != .arm {
             SentryLockEpisode.save(
                 SentryLockEpisode(
                     latitude: latest.location.latitude,
-                    longitude: latest.location.longitude
+                    longitude: latest.location.longitude,
+                    odometerKm: latest.odometerKm
                 )
             )
         }
@@ -114,18 +116,46 @@ public struct AutoArmSentryIntent: AppIntent {
             return .result(dialog: "Parked in trusted zone (\(name)); Sentry skipped.")
         case .arm:
             _ = try await client.sendCommand(.setSentry(armed: true), vin: resolvedVIN)
-            if settings.notificationsEnabled {
-                AutomationNotifier.shared.post(
-                    title: "Sentry Mode Auto-Armed",
-                    lines: [
-                        "Sentry Mode: Armed (360° Active)",
-                        "Vehicle: Parked & Locked",
-                        "Location: \(latest.location.locality) (outside trusted zones)"
-                    ],
-                    identifier: "zeekr7x.sentry.intent.\(UUID().uuidString)"
-                )
+            let delaysSeconds: [Int] = [3, 5, 8]
+            for delaySeconds in delaysSeconds {
+                try await Task.sleep(for: .seconds(delaySeconds))
+                if let polled = try? await client.fetchVehicleStatus(vin: resolvedVIN, forceFresh: true),
+                   polled.isSentryArmed {
+                    SentryLockEpisode.save(
+                        SentryLockEpisode(
+                            latitude: polled.location.latitude,
+                            longitude: polled.location.longitude,
+                            odometerKm: polled.odometerKm
+                        )
+                    )
+                    let resolvedLocality: String
+                    if let geocoded = await VehicleLocationResolver.reverseGeocode(
+                        latitude: polled.location.latitude,
+                        longitude: polled.location.longitude
+                    ), !geocoded.isEmpty {
+                        resolvedLocality = geocoded
+                    } else if !polled.location.locality.isEmpty {
+                        resolvedLocality = polled.location.locality
+                    } else if !latest.location.locality.isEmpty {
+                        resolvedLocality = latest.location.locality
+                    } else {
+                        resolvedLocality = polled.location.formattedCoordinates
+                    }
+                    if settings.notificationsEnabled {
+                        AutomationNotifier.shared.post(
+                            title: "Sentry Mode Auto-Armed",
+                            lines: [
+                                "Sentry Mode: Armed (360° Active)",
+                                "Vehicle: Parked & Locked",
+                                "Location: \(resolvedLocality) (outside trusted zones)"
+                            ],
+                            identifier: "zeekr7x.sentry.intent.\(UUID().uuidString)"
+                        )
+                    }
+                    return .result(dialog: "Sentry Mode armed outside trusted zones.")
+                }
             }
-            return .result(dialog: "Sentry Mode armed outside trusted zones.")
+            return .result(dialog: "Sentry command sent, but arming could not be confirmed yet.")
         }
     }
 }

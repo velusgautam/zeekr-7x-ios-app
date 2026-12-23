@@ -13,8 +13,16 @@ public struct ChargingView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    @ScaledMetric(relativeTo: .largeTitle) private var socFontSize: CGFloat = 44
+    @ScaledMetric(relativeTo: .title3) private var socUnitFontSize: CGFloat = 20
 
     @State private var chargingPulse = false
+    @State private var isVisible = false
+    @State private var showStopChargingConfirmation = false
+    @State private var tripPendingDeletion: FutureTripSchedule?
+    @State private var showChargingWindowError = false
     @State private var draftLimitPercent: Int = 80
     @State private var isDraggingLimit = false
 
@@ -73,20 +81,82 @@ public struct ChargingView: View {
                     // 6. Battery Architecture Spec Caption
                     batterySpecCaption
                 }
+                .nordicReadableWidth()
                 .padding(.horizontal, NordicSpacing.horizontalMargin)
                 .padding(.top, NordicSpacing.xs)
                 .padding(.bottom, NordicSpacing.bottomSafeScroll)
             }
+            .frame(maxWidth: .infinity)
             .refreshable {
                 await store.refreshStatusAsync(forceFresh: true)
             }
         }
         .background(palette.bgPrimary.ignoresSafeArea())
         .nordicHideNavigationBar()
+        .confirmationDialog(
+            "Stop Charging?",
+            isPresented: $showStopChargingConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Stop Charging", role: .destructive) {
+                withAnimation(NordicAnimation.nordicEase(duration: 0.26)) {
+                    store.toggleCharging()
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This will stop the active charging session on your vehicle.")
+        }
+        .confirmationDialog(
+            "Delete Scheduled Trip?",
+            isPresented: Binding(
+                get: { tripPendingDeletion != nil },
+                set: { if !$0 { tripPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let trip = tripPendingDeletion {
+                Button("Delete Trip", role: .destructive) {
+                    withAnimation(NordicAnimation.nordicEase(duration: 0.2)) {
+                        store.deleteFutureTrip(id: trip.id)
+                    }
+                    tripPendingDeletion = nil
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                tripPendingDeletion = nil
+            }
+        } message: {
+            if let trip = tripPendingDeletion {
+                Text("Remove departure schedule for \(trip.formattedDateLabel) at \(trip.timeHHMM)?")
+            }
+        }
         .onAppear {
+            isVisible = true
             draftLimitPercent = store.state.chargeLimitPercent
             updatePulseAnimation(isCharging: store.state.isCharging)
             syncScheduleDraftsFromStore()
+            if draftTripDate <= Date() {
+                draftTripDate = Self.defaultNextTripDate()
+            }
+        }
+        .onDisappear {
+            isVisible = false
+            chargingPulse = false
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active, isVisible {
+                updatePulseAnimation(isCharging: store.state.isCharging)
+            } else {
+                chargingPulse = false
+            }
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced {
+                chargingPulse = false
+            } else if isVisible, scenePhase == .active {
+                updatePulseAnimation(isCharging: store.state.isCharging)
+            }
         }
         .onChange(of: store.state.chargeLimitPercent) { _, newLimit in
             if !isDraggingLimit {
@@ -109,12 +179,12 @@ public struct ChargingView: View {
     }
 
     private func updatePulseAnimation(isCharging: Bool) {
-        if isCharging && !reduceMotion {
+        if isCharging && isVisible && scenePhase == .active && !reduceMotion {
             withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
                 chargingPulse = true
             }
         } else {
-            withAnimation(NordicAnimation.snappyEase) {
+            withAnimation(reduceMotion ? nil : NordicAnimation.snappyEase) {
                 chargingPulse = false
             }
         }
@@ -189,13 +259,13 @@ public struct ChargingView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         Text("\(soc)")
-                            .font(.system(size: 44, weight: .semibold))
+                            .font(.system(size: socFontSize, weight: .semibold))
                             .tracking(-1.5)
                             .nordicTabular()
                             .foregroundStyle(palette.textPrimary)
 
                         Text("%")
-                            .font(.system(size: 20, weight: .medium))
+                            .font(.system(size: socUnitFontSize, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
                     }
                     .lineLimit(1)
@@ -293,25 +363,33 @@ public struct ChargingView: View {
                         }
                         .id(resolvedAsset)
                         .transition(.opacity)
-                        .animation(NordicAnimation.nordicEase(duration: 0.35), value: resolvedAsset)
 
                     if assetBase != "zeekr7x-side" {
                         ZStack {
                             ElectricCableFlowOverlay(
                                 angle: .rear34,
                                 isActive: store.state.isCharging,
+                                isAnimating: isVisible && scenePhase == .active && !reduceMotion,
                                 chargePowerKW: store.state.liveChargePowerKW,
-                                isDarkMode: isNight
+                                isDarkMode: isNight,
+                                electricBlue: palette.chargingBlue,
+                                deepBlue: palette.chargingBlueDeep,
+                                coreWhiteBlue: palette.chargingBlueCore
                             )
                             ChargePortStateAuraOverlay(
                                 angle: .rear34,
                                 chargingState: store.state.chargingState,
-                                isChargePortOpen: store.state.isChargePortOpen
+                                isChargePortOpen: store.state.isChargePortOpen,
+                                isAnimating: isVisible && scenePhase == .active && !reduceMotion,
+                                electricBlue: palette.chargingBlue,
+                                coreWhiteBlue: palette.chargingBlueCore,
+                                warningAmber: palette.warningAmber
                             )
                         }
                         .allowsHitTesting(false)
                     }
                 }
+                .animation(reduceMotion ? nil : NordicAnimation.nordicEase(duration: 0.35), value: resolvedAsset)
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .frame(height: 184)
                 .frame(maxWidth: .infinity)
@@ -326,7 +404,7 @@ public struct ChargingView: View {
     private var topStatusActionCard: some View {
         let cState = store.state.chargingState
         let soc = store.state.stateOfChargePercent
-        let limit = displayedLimit
+        let limit = store.state.chargeLimitPercent
 
         return Group {
             switch cState {
@@ -380,9 +458,7 @@ public struct ChargingView: View {
                     )
 
                     Button {
-                        withAnimation(NordicAnimation.nordicEase(duration: 0.26)) {
-                            store.toggleCharging()
-                        }
+                        showStopChargingConfirmation = true
                     } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "stop.fill")
@@ -443,7 +519,7 @@ public struct ChargingView: View {
                         }
                         .foregroundStyle(palette.textOnAccent)
                         .padding(.horizontal, 14)
-                        .frame(minHeight: 38)
+                        .frame(minHeight: 44)
                         .background(
                             Capsule(style: .continuous)
                                 .fill(palette.accentPine)
@@ -451,6 +527,8 @@ public struct ChargingView: View {
                         .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(NordicPressScaleStyle())
+                    .disabled(reached)
+                    .opacity(reached ? 0.45 : 1.0)
                 }
                 .padding(.leading, 16)
                 .padding(.trailing, 12)
@@ -595,37 +673,41 @@ public struct ChargingView: View {
                             }
 
                             if let nextTrip {
-                                HStack(spacing: 5) {
-                                    Text("\(nextTrip.formattedDateLabel) · \(nextTrip.timeHHMM)")
-                                        .font(.system(size: 12.5, weight: .regular))
-                                        .nordicTabular()
-                                        .foregroundStyle(masterIsOn ? palette.accentPine : palette.textTertiary)
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.85)
-
-                                    if queue.count > 1 {
-                                        Text("+\(queue.count - 1)")
-                                            .font(.system(size: 10.5, weight: .semibold))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack(spacing: 5) {
+                                        Text("\(nextTrip.formattedDateLabel) · \(nextTrip.timeHHMM)")
+                                            .font(.system(size: 12.5, weight: .regular))
                                             .nordicTabular()
+                                            .foregroundStyle(masterIsOn ? palette.accentPine : palette.textTertiary)
                                             .lineLimit(1)
-                                            .fixedSize(horizontal: true, vertical: false)
-                                            .foregroundStyle(palette.textSecondary)
+                                            .minimumScaleFactor(0.85)
+
+                                        if queue.count > 1 {
+                                            Text("+\(queue.count - 1)")
+                                                .font(.system(size: 10.5, weight: .semibold))
+                                                .nordicTabular()
+                                                .lineLimit(1)
+                                                .fixedSize(horizontal: true, vertical: false)
+                                                .foregroundStyle(palette.textSecondary)
+                                        }
                                     }
 
-                                    if nextTrip.batteryPreconditioning {
-                                        scheduleMicroBadge(
-                                            text: "Battery",
-                                            foreground: palette.accentPine,
-                                            background: palette.accentPineSoft
-                                        )
-                                    }
-
-                                    if nextTrip.acPreconditioning {
-                                        scheduleMicroBadge(text: "AC", foreground: palette.chargingBlue, background: palette.chargingBlueSoft)
-                                    }
-
-                                    if nextTrip.steeringWheelHeating {
-                                        scheduleMicroBadge(text: "Wheel", foreground: palette.heatAccent, background: palette.heatAccentSoft)
+                                    if nextTrip.batteryPreconditioning || nextTrip.acPreconditioning || nextTrip.steeringWheelHeating {
+                                        HStack(spacing: 4) {
+                                            if nextTrip.batteryPreconditioning {
+                                                scheduleMicroBadge(
+                                                    text: "Battery",
+                                                    foreground: palette.accentPine,
+                                                    background: palette.accentPineSoft
+                                                )
+                                            }
+                                            if nextTrip.acPreconditioning {
+                                                scheduleMicroBadge(text: "AC", foreground: palette.chargingBlue, background: palette.chargingBlueSoft)
+                                            }
+                                            if nextTrip.steeringWheelHeating {
+                                                scheduleMicroBadge(text: "Wheel", foreground: palette.heatAccent, background: palette.heatAccentSoft)
+                                            }
+                                        }
                                     }
                                 }
                             } else if !queue.isEmpty {
@@ -635,7 +717,7 @@ public struct ChargingView: View {
                                     .foregroundStyle(palette.textTertiary)
                                     .lineLimit(1)
                             } else if plan.isEnabled {
-                                HStack(spacing: 5) {
+                                VStack(alignment: .leading, spacing: 4) {
                                     Text("\(plan.dayLabel) · \(plan.departureTime)")
                                         .font(.system(size: 12.5, weight: .regular))
                                         .nordicTabular()
@@ -643,20 +725,22 @@ public struct ChargingView: View {
                                         .lineLimit(1)
                                         .minimumScaleFactor(0.85)
 
-                                    if plan.batteryPreconditioning {
-                                        scheduleMicroBadge(
-                                            text: "Battery",
-                                            foreground: palette.accentPine,
-                                            background: palette.accentPineSoft
-                                        )
-                                    }
-
-                                    if plan.acPreconditioning {
-                                        scheduleMicroBadge(text: "AC", foreground: palette.chargingBlue, background: palette.chargingBlueSoft)
-                                    }
-
-                                    if plan.steeringWheelHeating {
-                                        scheduleMicroBadge(text: "Wheel", foreground: palette.heatAccent, background: palette.heatAccentSoft)
+                                    if plan.batteryPreconditioning || plan.acPreconditioning || plan.steeringWheelHeating {
+                                        HStack(spacing: 4) {
+                                            if plan.batteryPreconditioning {
+                                                scheduleMicroBadge(
+                                                    text: "Battery",
+                                                    foreground: palette.accentPine,
+                                                    background: palette.accentPineSoft
+                                                )
+                                            }
+                                            if plan.acPreconditioning {
+                                                scheduleMicroBadge(text: "AC", foreground: palette.chargingBlue, background: palette.chargingBlueSoft)
+                                            }
+                                            if plan.steeringWheelHeating {
+                                                scheduleMicroBadge(text: "Wheel", foreground: palette.heatAccent, background: palette.heatAccentSoft)
+                                            }
+                                        }
                                     }
                                 }
                             } else {
@@ -673,29 +757,24 @@ public struct ChargingView: View {
                 .buttonStyle(.plain)
 
                 // Master Parent Switch — enables or disables queued departure conditioning in one tap
-                Toggle("", isOn: Binding(
+                Toggle("Scheduled trip conditioning", isOn: Binding(
                     get: {
                         queue.isEmpty ? store.state.travelPlan.isEnabled : store.futureTripsMasterEnabled
                     },
                     set: { enabled in
                         if !queue.isEmpty {
                             store.setFutureTripsMasterEnabled(enabled)
+                        } else if enabled {
+                            withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
+                                if draftTripDate <= Date() {
+                                    draftTripDate = Self.defaultNextTripDate()
+                                }
+                                isEditingTravelPlan = true
+                            }
                         } else {
                             var updated = store.state.travelPlan
-                            updated.isEnabled = enabled
-                            updated.dayLabel = composerWeekdayLabel
-                            updated.departureTime = Self.hhmmString(from: draftTripDate)
-                            updated.batteryPreconditioning = draftTripBatteryPrecond
-                            updated.acPreconditioning = draftTripAC
-                            updated.steeringWheelHeating = draftTripWheelHeat
-                            updated.scheduledTimeMs = String(Int64(draftTripDate.timeIntervalSince1970 * 1000.0))
-                            updated.scheduleList = enabled
-                                ? [TravelScheduleSlot(
-                                    day: TravelScheduleSlot.isoWeekdayString(for: draftTripDate),
-                                    startTime: Self.hhmmString(from: draftTripDate),
-                                    timerActivation: "1"
-                                )]
-                                : []
+                            updated.isEnabled = false
+                            updated.scheduleList = []
                             store.setTravelPlan(updated)
                         }
                     }
@@ -738,7 +817,7 @@ public struct ChargingView: View {
                             .foregroundStyle(palette.textSecondary)
                         Spacer()
                         DatePicker(
-                            "",
+                            "Departure date and time",
                             selection: $draftTripDate,
                             in: Date()...,
                             displayedComponents: [.date, .hourAndMinute]
@@ -880,8 +959,8 @@ public struct ChargingView: View {
                         )
                     }
                     .buttonStyle(NordicPressScaleStyle())
-                    .disabled(selectedCount == 0)
-                    .opacity(selectedCount == 0 ? 0.45 : 1.0)
+                    .disabled(selectedCount == 0 || draftTripDate <= Date())
+                    .opacity((selectedCount == 0 || draftTripDate <= Date()) ? 0.45 : 1.0)
                 }
 
                 // Section C: Concise Auto-Promotion Note
@@ -925,6 +1004,8 @@ public struct ChargingView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Include trip \(trip.formattedDateLabel) \(trip.timeHHMM)")
+            .accessibilityValue(trip.isEnabled ? "Included" : "Paused")
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
@@ -954,9 +1035,7 @@ public struct ChargingView: View {
             Spacer(minLength: 4)
 
             Button {
-                withAnimation(NordicAnimation.nordicEase(duration: 0.2)) {
-                    store.deleteFutureTrip(id: trip.id)
-                }
+                tripPendingDeletion = trip
             } label: {
                 Image(systemName: "trash")
                     .font(.system(size: 12.5, weight: .medium))
@@ -1114,7 +1193,7 @@ public struct ChargingView: View {
                                     .lineLimit(1)
                                     .fixedSize(horizontal: true, vertical: false)
                                     .foregroundStyle(isSelected ? palette.accentPine : palette.textSecondary)
-                                    .frame(minWidth: 46, minHeight: 32)
+                                    .frame(minWidth: 46, minHeight: 44)
                                     .background(
                                         Capsule(style: .continuous)
                                             .fill(isSelected ? palette.accentPineSoft : palette.bgSurface)
@@ -1129,6 +1208,8 @@ public struct ChargingView: View {
                                     .contentShape(Capsule())
                             }
                             .buttonStyle(NordicPressScaleStyle())
+                            .accessibilityLabel("\(preset) percent charge limit")
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
                     .layoutPriority(1)
@@ -1154,6 +1235,8 @@ public struct ChargingView: View {
             // Proportionally Aligned 0–100% Scale Labels
             GeometryReader { geo in
                 let w = geo.size.width
+                let thumbInset: CGFloat = 13
+                let usableWidth = max(1, w - thumbInset * 2)
                 ZStack(alignment: .leading) {
                     Text("0%")
                         .lineLimit(1)
@@ -1163,14 +1246,14 @@ public struct ChargingView: View {
                     Text("50%")
                         .lineLimit(1)
                         .fixedSize()
-                        .position(x: w * 0.50, y: 7)
+                        .position(x: thumbInset + usableWidth * 0.50, y: 7)
 
                     Text("80%")
                         .fontWeight(.semibold)
                         .foregroundStyle(palette.accentPine)
                         .lineLimit(1)
                         .fixedSize()
-                        .position(x: w * 0.80, y: 7)
+                        .position(x: thumbInset + usableWidth * 0.80, y: 7)
 
                     Text("100%")
                         .lineLimit(1)
@@ -1214,6 +1297,11 @@ public struct ChargingView: View {
                 Button {
                     withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
                         isEditingChargingPlan.toggle()
+                        if !isEditingChargingPlan {
+                            draftChargeStart = Self.dateFromHHMM(store.state.chargingPlan.startTime)
+                            draftChargeEnd = Self.dateFromHHMM(store.state.chargingPlan.endTime)
+                            showChargingWindowError = false
+                        }
                     }
                 } label: {
                     HStack(spacing: 12) {
@@ -1242,13 +1330,11 @@ public struct ChargingView: View {
                 }
                 .buttonStyle(.plain)
 
-                Toggle("", isOn: Binding(
+                Toggle("Scheduled charging", isOn: Binding(
                     get: { store.state.chargingPlan.isEnabled },
                     set: { enabled in
                         var updated = store.state.chargingPlan
                         updated.isEnabled = enabled
-                        updated.startTime = Self.hhmmString(from: draftChargeStart)
-                        updated.endTime = Self.hhmmString(from: draftChargeEnd)
                         store.setChargingPlan(updated)
                     }
                 ))
@@ -1265,7 +1351,7 @@ public struct ChargingView: View {
                             .font(.system(size: 11, weight: .medium))
                             .tracking(0.88)
                             .foregroundStyle(palette.textTertiary)
-                        DatePicker("", selection: $draftChargeStart, displayedComponents: .hourAndMinute)
+                        DatePicker("Charging window start time", selection: $draftChargeStart, displayedComponents: .hourAndMinute)
                             .labelsHidden()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1275,18 +1361,31 @@ public struct ChargingView: View {
                             .font(.system(size: 11, weight: .medium))
                             .tracking(0.88)
                             .foregroundStyle(palette.textTertiary)
-                        DatePicker("", selection: $draftChargeEnd, displayedComponents: .hourAndMinute)
+                        DatePicker("Charging window end time", selection: $draftChargeEnd, displayedComponents: .hourAndMinute)
                             .labelsHidden()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.top, 2)
 
+                if showChargingWindowError {
+                    Text("Start and end times must be different.")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(palette.sentryRed)
+                }
+
                 Button {
+                    let startHHMM = Self.hhmmString(from: draftChargeStart)
+                    let endHHMM = Self.hhmmString(from: draftChargeEnd)
+                    guard startHHMM != endHHMM else {
+                        showChargingWindowError = true
+                        return
+                    }
+                    showChargingWindowError = false
                     var updated = store.state.chargingPlan
                     updated.isEnabled = true
-                    updated.startTime = Self.hhmmString(from: draftChargeStart)
-                    updated.endTime = Self.hhmmString(from: draftChargeEnd)
+                    updated.startTime = startHHMM
+                    updated.endTime = endHHMM
                     store.setChargingPlan(updated)
                     withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
                         isEditingChargingPlan = false
@@ -1361,6 +1460,7 @@ public struct ChargingView: View {
 /// once when the user lifts their finger.
 private struct UnifiedBatteryLimitBar: View {
     @Environment(\.nordicPalette) private var palette
+    @GestureState private var isDraggingGesture = false
 
     let socPercent: Int
     @Binding var limitPercent: Int
@@ -1466,20 +1566,16 @@ private struct UnifiedBatteryLimitBar: View {
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
+                    .updating($isDraggingGesture) { _, state, _ in
+                        state = true
+                    }
                     .onChanged { gesture in
-                        if !isDragging {
-                            isDragging = true
-                        }
                         let progress = min(max(Double(gesture.location.x / width), 0.0), 1.0)
                         let rawPercent = progress * 100.0
                         let snapped = Int((rawPercent / Double(step)).rounded()) * step
                         let clamped = min(selectableRange.upperBound, max(selectableRange.lowerBound, snapped))
                         if clamped != limitPercent {
                             limitPercent = clamped
-                            #if canImport(UIKit)
-                            let generator = UISelectionFeedbackGenerator()
-                            generator.selectionChanged()
-                            #endif
                         }
                     }
                     .onEnded { _ in
@@ -1487,10 +1583,15 @@ private struct UnifiedBatteryLimitBar: View {
                         onCommit(limitPercent)
                     }
             )
+            .onChange(of: isDraggingGesture) { _, dragging in
+                isDragging = dragging
+            }
         }
         .frame(height: 44)
+        .sensoryFeedback(.selection, trigger: limitPercent)
         .accessibilityElement()
-        .accessibilityLabel("Battery \(socPercent) percent, charge target \(limitPercent) percent")
+        .accessibilityLabel("Charge target limit")
+        .accessibilityValue("\(limitPercent) percent, battery at \(socPercent) percent")
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment:

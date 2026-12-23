@@ -381,7 +381,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "SECRETS_SRC=\"${SRCROOT}/Zeekr7X/Config/zeekr_secrets.json\"\nSECRETS_DST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/zeekr_secrets.json\"\nif [ -f \"$SECRETS_SRC\" ]; then\n    cp -f \"$SECRETS_SRC\" \"$SECRETS_DST\"\nfi\n";
+			shellScript = "SECRETS_SRC=\"${SRCROOT}/Zeekr7X/Config/zeekr_secrets.json\"\nSECRETS_DST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/zeekr_secrets.json\"\nif [ \"${CONFIGURATION}\" = \"Debug\" ] && [ -f \"$SECRETS_SRC\" ]; then\n    cp -f \"$SECRETS_SRC\" \"$SECRETS_DST\"\nelse\n    rm -f \"$SECRETS_DST\"\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -510,6 +510,7 @@
 		};
 		58BF9E882543FB7B50E14D0A /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A8B1C2D3E4F5467890123401 /* Base.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
@@ -605,6 +606,7 @@
 		};
 		F01C7500C689DDE832A3A7D8 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A8B1C2D3E4F5467890123401 /* Base.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
