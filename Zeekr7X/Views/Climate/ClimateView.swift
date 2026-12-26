@@ -4,20 +4,20 @@ import SwiftUI
 import UIKit
 #endif
 
-// MARK: - Normalized Spatial Cabin Coordinates (3:4 Target Geometry)
+// MARK: - Normalized Spatial Cabin Coordinates (779:1024 Overhead Cabin Geometry)
 
 private enum CabinSpatialLayout {
-    static let aspectRatio: CGFloat = 0.75
+    static let aspectRatio: CGFloat = 779.0 / 1024.0
 
-    static let windshieldDefrost = CGPoint(x: 0.50, y: 0.13)
-    static let dashboardVentsLeft = CGPoint(x: 0.34, y: 0.23)
-    static let dashboardVentsRight = CGPoint(x: 0.66, y: 0.23)
+    static let windshieldDefrost = CGPoint(x: 0.50, y: 0.085)
+    static let dashboardVentsLeft = CGPoint(x: 0.30, y: 0.145)
+    static let dashboardVentsRight = CGPoint(x: 0.70, y: 0.145)
 
-    static let steeringWheel = CGPoint(x: 0.295, y: 0.255)
-    static let driverSeat = CGPoint(x: 0.295, y: 0.485)
-    static let passengerSeat = CGPoint(x: 0.705, y: 0.485)
-    static let rearLeftSeat = CGPoint(x: 0.295, y: 0.765)
-    static let rearRightSeat = CGPoint(x: 0.705, y: 0.765)
+    static let steeringWheel = CGPoint(x: 0.299, y: 0.196)
+    static let driverSeat = CGPoint(x: 0.302, y: 0.340)
+    static let passengerSeat = CGPoint(x: 0.695, y: 0.340)
+    static let rearLeftSeat = CGPoint(x: 0.305, y: 0.680)
+    static let rearRightSeat = CGPoint(x: 0.695, y: 0.680)
 }
 
 // MARK: - Climate Screen
@@ -32,45 +32,16 @@ private enum CabinSpatialLayout {
 public struct ClimateView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var draftTempC: Double = 21.0
     @State private var isDraggingTemp = false
+    @State private var isVisible = false
 
     private let minTempC: Double = 16.0
     private let midTempC: Double = 22.0
     private let maxTempC: Double = 28.0
-
-    private var heatAccent: Color {
-        palette.mode == .night ? Color(hex: 0xF97316) : Color(hex: 0xEA580C)
-    }
-
-    private var heatAccentSoft: Color {
-        palette.mode == .night
-            ? Color(hex: 0xF97316, alpha: 0.22)
-            : Color(hex: 0xEA580C, alpha: 0.14)
-    }
-
-    private var heatAccentBorder: Color {
-        palette.mode == .night
-            ? Color(hex: 0xF97316, alpha: 0.58)
-            : Color(hex: 0xEA580C, alpha: 0.45)
-    }
-
-    private var ventAccent: Color {
-        palette.mode == .night ? Color(hex: 0x38BDF8) : Color(hex: 0x0284C7)
-    }
-
-    private var ventAccentSoft: Color {
-        palette.mode == .night
-            ? Color(hex: 0x38BDF8, alpha: 0.22)
-            : Color(hex: 0x0284C7, alpha: 0.14)
-    }
-
-    private var ventAccentBorder: Color {
-        palette.mode == .night
-            ? Color(hex: 0x38BDF8, alpha: 0.58)
-            : Color(hex: 0x0284C7, alpha: 0.45)
-    }
 
     private var displayedTempC: Double {
         isDraggingTemp ? draftTempC : store.state.driverTempC
@@ -95,8 +66,8 @@ public struct ClimateView: View {
     private var climateIntentColor: Color {
         guard store.state.isClimateActive else { return palette.textTertiary }
         let delta = displayedTempC - store.state.interiorTempC
-        if delta > 0.5 { return heatAccent }
-        if delta < -0.5 { return ventAccent }
+        if delta > 0.5 { return palette.heatAccent }
+        if delta < -0.5 { return palette.chargingBlue }
         return palette.accentPine
     }
 
@@ -109,7 +80,7 @@ public struct ClimateView: View {
             }
 
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 14) {
+                VStack(spacing: NordicSpacing.md) {
                     // 1. Live Cabin Telemetry Strip
                     liveTelemetryStrip
 
@@ -121,11 +92,16 @@ public struct ClimateView: View {
 
                     // 4. Balanced 3-Button Circular Action Dock
                     bottomActionDock
+
+                    // 5. Cold-Weather Battery Preconditioning Card
+                    batteryPreconditioningCard
                 }
+                .nordicReadableWidth()
                 .padding(.horizontal, NordicSpacing.horizontalMargin)
                 .padding(.top, NordicSpacing.xs)
                 .padding(.bottom, NordicSpacing.bottomSafeScroll)
             }
+            .frame(maxWidth: .infinity)
             .refreshable {
                 await store.refreshStatusAsync(forceFresh: true)
             }
@@ -133,7 +109,11 @@ public struct ClimateView: View {
         .background(palette.bgPrimary.ignoresSafeArea())
         .nordicHideNavigationBar()
         .onAppear {
+            isVisible = true
             draftTempC = min(maxTempC, max(minTempC, store.state.driverTempC))
+        }
+        .onDisappear {
+            isVisible = false
         }
         .onChange(of: store.state.driverTempC) { _, newValue in
             if !isDraggingTemp {
@@ -146,29 +126,12 @@ public struct ClimateView: View {
 
     private var climateStatusPill: some View {
         let isActive = store.state.isClimateActive
-        return HStack(spacing: 5) {
-            Circle()
-                .fill(isActive ? palette.accentPine : palette.textTertiary)
-                .frame(width: 6, height: 6)
-
-            Text(isActive ? "Active · \(String(format: "%.1f", displayedTempC))°C" : "Standby")
-                .font(.system(size: 11.5, weight: .semibold))
-                .nordicTabular()
-                .foregroundStyle(isActive ? palette.accentPine : palette.textSecondary)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(
-            Capsule()
-                .fill(isActive ? palette.accentPineSoft : palette.bgSurface)
-        )
-        .overlay(
-            Capsule()
-                .strokeBorder(
-                    isActive ? palette.accentPineBorder : palette.borderHairline,
-                    lineWidth: 1
-                )
+        return NordicStatusPill(
+            text: isActive ? "Active · \(String(format: "%.1f", displayedTempC))°C" : "Standby",
+            tint: palette.accentPine,
+            isHighlighted: isActive,
+            softBackground: palette.accentPineSoft,
+            borderTint: palette.accentPineBorder
         )
     }
 
@@ -201,7 +164,7 @@ public struct ClimateView: View {
             .padding(.vertical, 6)
             .background(
                 Capsule(style: .continuous)
-                    .fill(palette.bgElevated.opacity(palette.mode == .night ? 0.86 : 0.96))
+                    .fill(palette.bgElevated)
             )
             .overlay(
                 Capsule(style: .continuous)
@@ -216,27 +179,33 @@ public struct ClimateView: View {
                         .font(.system(size: 10.5, weight: .semibold))
                     Text("Defrost")
                         .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
                 }
-                .foregroundStyle(heatAccent)
+                .fixedSize(horizontal: true, vertical: false)
+                .foregroundStyle(palette.heatAccent)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(Capsule().fill(heatAccentSoft))
-                .overlay(Capsule().strokeBorder(heatAccentBorder.opacity(0.65), lineWidth: 1))
+                .background(Capsule().fill(palette.heatAccentSoft))
+                .overlay(Capsule().strokeBorder(palette.heatAccentBorder, lineWidth: 1))
                 .transition(.opacity.combined(with: .scale(scale: 0.94)))
             } else if activeComfortZoneCount > 0 {
                 Text("\(activeComfortZoneCount) active")
                     .font(.system(size: 11, weight: .semibold))
                     .nordicTabular()
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .foregroundStyle(palette.accentPine)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(Capsule().fill(palette.accentPineSoft))
-                    .overlay(Capsule().strokeBorder(palette.accentPineBorder.opacity(0.65), lineWidth: 1))
+                    .overlay(Capsule().strokeBorder(palette.accentPineBorder, lineWidth: 1))
                     .transition(.opacity.combined(with: .scale(scale: 0.94)))
             }
         }
-        .animation(.easeOut(duration: 0.2), value: store.state.isDefrostActive)
-        .animation(.easeOut(duration: 0.2), value: activeComfortZoneCount)
+        .frame(minHeight: 30)
+        .accessibilityElement(children: .combine)
+        .animation(reduceMotion ? nil : NordicAnimation.snappyEase, value: store.state.isDefrostActive)
+        .animation(reduceMotion ? nil : NordicAnimation.snappyEase, value: activeComfortZoneCount)
     }
 
     // MARK: - 2. Seamless Spatial Cabin Stage
@@ -257,20 +226,33 @@ public struct ClimateView: View {
             let h = geo.size.height
 
             ZStack {
-                // Base Layer: Photoreal Nano Banana Overhead Render (if bundled) or Real-Interior Architectural Fallback
+                // Base Layer: Photoreal Overhead Cabin Render (Light / Dark) or Architectural Fallback
                 if hasPhotorealCabin {
-                    NordicAssetImage(customAssetName, contentMode: .fit)
+                    NordicAssetImage(customAssetName, contentMode: .fill)
                         .frame(width: w, height: h)
+                        .clipped()
                         .mask(
                             LinearGradient(
                                 stops: [
                                     .init(color: .clear, location: 0.0),
-                                    .init(color: .black, location: 0.06),
-                                    .init(color: .black, location: 0.94),
+                                    .init(color: .black, location: 0.03),
+                                    .init(color: .black, location: 0.97),
                                     .init(color: .clear, location: 1.0)
                                 ],
                                 startPoint: .top,
                                 endPoint: .bottom
+                            )
+                        )
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0.0),
+                                    .init(color: .black, location: 0.04),
+                                    .init(color: .black, location: 0.96),
+                                    .init(color: .clear, location: 1.0)
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
                             )
                         )
                 } else {
@@ -282,14 +264,15 @@ public struct ClimateView: View {
                         passengerComfort: passengerComfort,
                         rearLeftComfort: rearLeftComfort,
                         rearRightComfort: rearRightComfort,
-                        heatAccent: heatAccent,
-                        ventAccent: ventAccent
+                        heatAccent: palette.heatAccent,
+                        ventAccent: palette.chargingBlue
                     )
                 }
 
                 // Dynamic Thermal Overlay (Airflow Shimmer, Defrost Arc, Wheel Halo, Seat Auras)
                 PhotorealCabinThermalOverlay(
                     isNight: isNight,
+                    isAnimating: isVisible && scenePhase == .active && !reduceMotion,
                     isClimateActive: store.state.isClimateActive,
                     isDefrostActive: store.state.isDefrostActive,
                     airflowColor: climateIntentColor,
@@ -298,17 +281,19 @@ public struct ClimateView: View {
                     passengerComfort: passengerComfort,
                     rearLeftComfort: rearLeftComfort,
                     rearRightComfort: rearRightComfort,
-                    heatAccent: heatAccent,
-                    ventAccent: ventAccent
+                    heatAccent: palette.heatAccent,
+                    ventAccent: palette.chargingBlue
                 )
                 .allowsHitTesting(false)
 
-                // Precision Frosted-Glass Spatial Controls
-                // 1. Steering Wheel Pod (0 -> 1 -> 2 -> 3 -> 0)
-                spatialThermalPod(
+                // Minimal Floating Spatial Controls (0 -> 1 -> 2 -> 3 -> 0)
+                // 1. Steering Wheel Heater
+                minimalThermalControl(
                     icon: "steeringwheel",
+                    iconSize: 16,
                     level: wheelLevel,
-                    isVent: false,
+                    activeColor: palette.heatAccent,
+                    barWidth: 7,
                     accessibilityTitle: "Steering wheel heater"
                 ) {
                     let next = (wheelLevel + 1) % 4
@@ -319,8 +304,8 @@ public struct ClimateView: View {
                     y: h * CabinSpatialLayout.steeringWheel.y
                 )
 
-                // 2. Driver Seat Dual-Action Frosted Capsule (Heat + Vent)
-                frontSeatGlassCapsule(
+                // 2. Driver Seat Dual Controls (Heat + Vent side-by-side)
+                frontSeatMinimalControls(
                     zoneName: "Driver seat",
                     comfort: driverComfort,
                     onTapHeat: {
@@ -343,8 +328,8 @@ public struct ClimateView: View {
                     y: h * CabinSpatialLayout.driverSeat.y
                 )
 
-                // 3. Passenger Seat Dual-Action Frosted Capsule (Heat + Vent)
-                frontSeatGlassCapsule(
+                // 3. Passenger Seat Dual Controls (Heat + Vent side-by-side)
+                frontSeatMinimalControls(
                     zoneName: "Passenger seat",
                     comfort: passengerComfort,
                     onTapHeat: {
@@ -367,11 +352,13 @@ public struct ClimateView: View {
                     y: h * CabinSpatialLayout.passengerSeat.y
                 )
 
-                // 4. Rear Left Seat Thermal Pod (0 -> 1 -> 2 -> 3 -> 0)
-                spatialThermalPod(
+                // 4. Rear Left Seat Heater
+                minimalThermalControl(
                     icon: "flame.fill",
+                    iconSize: 16,
                     level: rearLeftComfort.heatLevel,
-                    isVent: false,
+                    activeColor: palette.heatAccent,
+                    barWidth: 7,
                     accessibilityTitle: "Rear left seat heater"
                 ) {
                     let next = (rearLeftComfort.heatLevel + 1) % 4
@@ -385,11 +372,13 @@ public struct ClimateView: View {
                     y: h * CabinSpatialLayout.rearLeftSeat.y
                 )
 
-                // 5. Rear Right Seat Thermal Pod (0 -> 1 -> 2 -> 3 -> 0)
-                spatialThermalPod(
+                // 5. Rear Right Seat Heater
+                minimalThermalControl(
                     icon: "flame.fill",
+                    iconSize: 16,
                     level: rearRightComfort.heatLevel,
-                    isVent: false,
+                    activeColor: palette.heatAccent,
+                    barWidth: 7,
                     accessibilityTitle: "Rear right seat heater"
                 ) {
                     let next = (rearRightComfort.heatLevel + 1) % 4
@@ -405,186 +394,102 @@ public struct ClimateView: View {
             }
         }
         .aspectRatio(CabinSpatialLayout.aspectRatio, contentMode: .fit)
-        .frame(maxWidth: .infinity, maxHeight: 392)
+        .frame(maxWidth: .infinity, maxHeight: 404)
     }
 
-    // MARK: - Precision Frosted-Glass Spatial Controls
+    // MARK: - Minimal Floating Spatial Controls
 
-    private func spatialGlassFill(isNight: Bool, activeTint: Color?) -> some ShapeStyle {
-        let baseAlpha = isNight ? 0.68 : 0.78
-        if let activeTint {
-            return AnyShapeStyle(
-                LinearGradient(
-                    colors: [
-                        activeTint.opacity(isNight ? 0.34 : 0.28),
-                        Color(hex: 0x0E1210, alpha: baseAlpha)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
-        }
-        return AnyShapeStyle(Color(hex: 0x0E1210, alpha: baseAlpha))
+    private var inactiveSpatialIconColor: Color {
+        palette.mode == .night
+            ? Color(hex: 0xD8E0DC, alpha: 0.78)
+            : Color(hex: 0x5B6660, alpha: 0.85)
     }
 
-    private func specularGlassBorder(isActive: Bool, activeColor: Color) -> LinearGradient {
-        if isActive {
-            return LinearGradient(
-                colors: [
-                    activeColor.opacity(0.88),
-                    activeColor.opacity(0.42)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-        return LinearGradient(
-            colors: [
-                Color.white.opacity(0.28),
-                Color.white.opacity(0.08)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+    private var inactiveSpatialBarColor: Color {
+        palette.mode == .night
+            ? Color.white.opacity(0.22)
+            : Color(hex: 0x111614, alpha: 0.28)
     }
 
-    private func spatialThermalPod(
+    private func minimalThermalControl(
         icon: String,
+        iconSize: CGFloat,
         level: Int,
-        isVent: Bool,
+        activeColor: Color,
+        barWidth: CGFloat = 7,
+        hitWidth: CGFloat = 44,
         accessibilityTitle: String,
         action: @escaping () -> Void
     ) -> some View {
         let isNight = palette.mode == .night
         let isActive = level > 0
-        let accent = isVent ? ventAccent : heatAccent
-        let iconColor = isActive ? accent : Color(hex: 0xE6ECE9)
+        let glowIntensity = isActive ? (0.35 + Double(level) * 0.18) : 0.0
 
         return Button(action: action) {
             VStack(spacing: 5) {
                 Image(systemName: icon)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(iconColor)
+                    .font(.system(size: iconSize, weight: .semibold))
+                    .foregroundStyle(isActive ? activeColor : inactiveSpatialIconColor)
+                    .shadow(
+                        color: isActive
+                            ? activeColor.opacity(glowIntensity)
+                            : (isNight ? Color.black.opacity(0.55) : Color.white.opacity(0.85)),
+                        radius: isActive ? 6 : 2,
+                        y: isActive ? 0 : 1
+                    )
 
-                threeLevelBars(level: level, activeColor: accent, barWidth: 8)
+                threeLevelBars(level: level, activeColor: activeColor, barWidth: barWidth)
             }
-            .frame(width: 48, height: 44)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(spatialGlassFill(isNight: isNight, activeTint: isActive ? accent : nil))
-                    )
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(
-                        specularGlassBorder(isActive: isActive, activeColor: accent),
-                        lineWidth: isActive ? 1.25 : 0.9
-                    )
-            )
-            .shadow(
-                color: isActive ? accent.opacity(0.28) : Color.black.opacity(isNight ? 0.45 : 0.24),
-                radius: isActive ? 10 : 7,
-                y: 3
-            )
+            .frame(width: hitWidth, height: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(NordicPressScaleStyle())
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: level)
         .accessibilityLabel(accessibilityTitle)
         .accessibilityValue(level > 0 ? "Level \(level)" : "Off")
     }
 
-    private func frontSeatGlassCapsule(
+    private func frontSeatMinimalControls(
         zoneName: String,
         comfort: SeatComfortState,
         onTapHeat: @escaping () -> Void,
         onTapVent: @escaping () -> Void
     ) -> some View {
-        let isNight = palette.mode == .night
-        let heatLevel = comfort.heatLevel
-        let ventLevel = comfort.ventLevel
-        let isAnyActive = heatLevel > 0 || ventLevel > 0
-        let activeBorderColor: Color = heatLevel > 0 ? heatAccent : ventAccent
-
-        return HStack(spacing: 0) {
-            frontSeatHalfControl(
+        HStack(spacing: 4) {
+            minimalThermalControl(
                 icon: "flame.fill",
-                level: heatLevel,
-                activeColor: heatAccent,
+                iconSize: 15,
+                level: comfort.heatLevel,
+                activeColor: palette.heatAccent,
+                barWidth: 6.5,
+                hitWidth: 44,
                 accessibilityTitle: "\(zoneName) heating",
                 action: onTapHeat
             )
 
-            Rectangle()
-                .fill(Color.white.opacity(0.14))
-                .frame(width: 0.5, height: 24)
-
-            frontSeatHalfControl(
+            minimalThermalControl(
                 icon: "wind",
-                level: ventLevel,
-                activeColor: ventAccent,
+                iconSize: 15,
+                level: comfort.ventLevel,
+                activeColor: palette.chargingBlue,
+                barWidth: 6.5,
+                hitWidth: 44,
                 accessibilityTitle: "\(zoneName) ventilation",
                 action: onTapVent
             )
         }
-        .frame(width: 88, height: 42)
-        .background(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .fill(Color(hex: 0x0E1210, alpha: isNight ? 0.68 : 0.78))
-                )
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .strokeBorder(
-                    specularGlassBorder(isActive: isAnyActive, activeColor: activeBorderColor),
-                    lineWidth: isAnyActive ? 1.25 : 0.9
-                )
-        )
-        .shadow(
-            color: heatLevel > 0
-                ? heatAccent.opacity(0.28)
-                : (ventLevel > 0 ? ventAccent.opacity(0.28) : Color.black.opacity(isNight ? 0.45 : 0.24)),
-            radius: isAnyActive ? 10 : 7,
-            y: 3
-        )
     }
 
-    private func frontSeatHalfControl(
-        icon: String,
-        level: Int,
-        activeColor: Color,
-        accessibilityTitle: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        let isActive = level > 0
-        return Button(action: action) {
-            VStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(isActive ? activeColor : Color(hex: 0xDCE3DF))
-
-                threeLevelBars(level: level, activeColor: activeColor, barWidth: 7)
-            }
-            .frame(width: 43, height: 40)
-            .background(isActive ? activeColor.opacity(0.22) : Color.clear)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(NordicPressScaleStyle())
-        .accessibilityLabel(accessibilityTitle)
-        .accessibilityValue(level > 0 ? "Level \(level)" : "Off")
-    }
-
-    private func threeLevelBars(level: Int, activeColor: Color, barWidth: CGFloat = 8) -> some View {
+    private func threeLevelBars(level: Int, activeColor: Color, barWidth: CGFloat = 7) -> some View {
         HStack(spacing: 2.5) {
             ForEach(1...3, id: \.self) { step in
                 Capsule(style: .continuous)
-                    .fill(step <= level ? activeColor : Color.white.opacity(0.24))
+                    .fill(step <= level ? activeColor : inactiveSpatialBarColor)
                     .frame(width: barWidth, height: 2.5)
+                    .shadow(
+                        color: step <= level ? activeColor.opacity(0.45) : Color.clear,
+                        radius: 3
+                    )
             }
         }
     }
@@ -593,13 +498,17 @@ public struct ClimateView: View {
 
     private var temperatureSpectrumCard: some View {
         let temp = displayedTempC
+        let isAtMin = temp <= minTempC + 0.01
+        let isAtMax = temp >= maxTempC - 0.01
 
         return VStack(spacing: 14) {
             HStack(spacing: 10) {
                 Button {
                     let next = max(minTempC, ((temp - 0.5) * 2.0).rounded() / 2.0)
                     draftTempC = next
-                    store.setCabinTemperature(celsius: next)
+                    if abs(next - store.state.driverTempC) >= 0.05 {
+                        store.setCabinTemperature(celsius: next)
+                    }
                 } label: {
                     Image(systemName: "minus")
                         .font(.system(size: 15, weight: .semibold))
@@ -607,15 +516,19 @@ public struct ClimateView: View {
                         .frame(width: 40, height: 40)
                         .background(Circle().fill(palette.bgSurface))
                         .overlay(Circle().strokeBorder(palette.borderSubtle, lineWidth: 1))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(NordicPressScaleStyle())
+                .disabled(isAtMin)
+                .opacity(isAtMin ? 0.35 : 1.0)
                 .accessibilityLabel("Decrease cabin temperature")
 
                 Spacer(minLength: 4)
 
                 VStack(spacing: 2) {
                     Text("\(String(format: "%.1f", temp))°C")
-                        .font(.system(size: 32, weight: .semibold))
+                        .font(NordicFont.scaled(.largeTitle, weight: .semibold))
                         .tracking(-0.8)
                         .nordicTabular()
                         .foregroundStyle(palette.textPrimary)
@@ -632,7 +545,9 @@ public struct ClimateView: View {
                 Button {
                     let next = min(maxTempC, ((temp + 0.5) * 2.0).rounded() / 2.0)
                     draftTempC = next
-                    store.setCabinTemperature(celsius: next)
+                    if abs(next - store.state.driverTempC) >= 0.05 {
+                        store.setCabinTemperature(celsius: next)
+                    }
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 15, weight: .semibold))
@@ -640,8 +555,12 @@ public struct ClimateView: View {
                         .frame(width: 40, height: 40)
                         .background(Circle().fill(palette.bgSurface))
                         .overlay(Circle().strokeBorder(palette.borderSubtle, lineWidth: 1))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(NordicPressScaleStyle())
+                .disabled(isAtMax)
+                .opacity(isAtMax ? 0.35 : 1.0)
                 .accessibilityLabel("Increase cabin temperature")
             }
 
@@ -653,7 +572,9 @@ public struct ClimateView: View {
                     range: minTempC...maxTempC,
                     step: 0.5
                 ) { committedTemp in
-                    store.setCabinTemperature(celsius: committedTemp)
+                    if abs(committedTemp - store.state.driverTempC) >= 0.05 {
+                        store.setCabinTemperature(celsius: committedTemp)
+                    }
                 }
 
                 HStack {
@@ -670,20 +591,7 @@ public struct ClimateView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 15)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(palette.bgElevated)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(palette.borderHairline, lineWidth: 1)
-                )
-                .shadow(
-                    color: palette.mode == .frost ? Color.black.opacity(0.05) : Color.clear,
-                    radius: 12,
-                    x: 0,
-                    y: 4
-                )
-        )
+        .nordicCard()
     }
 
     // MARK: - 4. Balanced 3-Button Circular Action Dock
@@ -692,18 +600,22 @@ public struct ClimateView: View {
         let isDefrost = store.state.isDefrostActive
         let isClimateOn = store.state.isClimateActive
         let hasActiveZones = activeComfortZoneCount > 0
+        let hasHeatingZones = store.state.steeringWheelHeatLevel > 0 ||
+            SeatZone.allCases.contains { store.state.seatComfort(for: $0).heatLevel > 0 }
+        let hasOnlyVentilation = hasActiveZones && !hasHeatingZones
 
-        return HStack(spacing: 0) {
+        return HStack(alignment: .bottom, spacing: 0) {
             // Left: Front Windshield Defrost
             dockCircularButton(
                 icon: "windshield.front.and.heat.waves",
                 label: "Defrost",
+                accessibilityValueText: isDefrost ? "On" : "Off",
                 size: 52,
                 iconSize: 19,
                 isActive: isDefrost,
-                activeTint: heatAccent,
-                activeFill: heatAccentSoft,
-                activeBorder: heatAccentBorder
+                activeTint: palette.heatAccent,
+                activeFill: palette.heatAccentSoft,
+                activeBorder: palette.heatAccentBorder
             ) {
                 store.toggleDefrost()
             }
@@ -713,6 +625,8 @@ public struct ClimateView: View {
             dockCircularButton(
                 icon: "power",
                 label: isClimateOn ? "Climate On" : "Climate Off",
+                accessibilityLabelText: "Climate control",
+                accessibilityValueText: isClimateOn ? "On" : "Off",
                 size: 66,
                 iconSize: 23,
                 isActive: isClimateOn,
@@ -725,16 +639,17 @@ public struct ClimateView: View {
             }
             .frame(maxWidth: .infinity)
 
-            // Right: Warm All / All Off Smart Toggle
+            // Right: Warm All / Seats Off Smart Toggle
             dockCircularButton(
                 icon: hasActiveZones ? "xmark" : "sun.max.fill",
-                label: hasActiveZones ? "All Off" : "Warm All",
+                label: hasActiveZones ? "Seats Off" : "Warm All",
+                accessibilityValueText: hasActiveZones ? "Turn off all active seat zones" : "Heat seats and steering wheel",
                 size: 52,
                 iconSize: 18,
                 isActive: hasActiveZones,
-                activeTint: heatAccent,
-                activeFill: heatAccentSoft,
-                activeBorder: heatAccentBorder
+                activeTint: hasOnlyVentilation ? palette.chargingBlue : palette.heatAccent,
+                activeFill: hasOnlyVentilation ? palette.chargingBlueSoft : palette.heatAccentSoft,
+                activeBorder: hasOnlyVentilation ? palette.chargingBlue.opacity(0.35) : palette.heatAccentBorder
             ) {
                 if hasActiveZones {
                     store.clearAllSeatComfort()
@@ -748,9 +663,125 @@ public struct ClimateView: View {
         .padding(.bottom, 2)
     }
 
+    // MARK: - 5. Cold-Weather Battery Preconditioning
+
+    private var batteryPreconditioningCard: some View {
+        let isPreheating = store.state.isBatteryPreconditioningActive
+        let thresholdInt = Int(store.automationSettings.batteryPreconditioningThresholdC.rounded())
+        let isAtMinThreshold = thresholdInt <= 0
+        let isAtMaxThreshold = thresholdInt >= 15
+        let autoBinding = Binding<Bool>(
+            get: { store.automationSettings.autoBatteryPreconditioningEnabled },
+            set: { store.setAutoBatteryPreconditioningEnabled($0) }
+        )
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "battery.100percent.bolt")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(isPreheating ? palette.heatAccent : palette.textSecondary)
+                        Text("Battery Preconditioning")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(palette.textPrimary)
+                            .lineLimit(1)
+                    }
+                    Text(
+                        isPreheating
+                            ? "Heating HV battery for cold weather"
+                            : "Standby · Outside \(String(format: "%.1f", store.state.exteriorTempC))°C"
+                    )
+                    .font(.system(size: 11.5))
+                    .nordicTabular()
+                    .foregroundStyle(isPreheating ? palette.heatAccent : palette.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                }
+
+                Spacer(minLength: 8)
+
+                Button {
+                    store.toggleBatteryPreconditioning()
+                } label: {
+                    Text(isPreheating ? "On" : "Off")
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
+                        .foregroundStyle(isPreheating ? palette.heatAccent : palette.textPrimary)
+                        .frame(minWidth: 52, minHeight: 34)
+                        .background(Capsule().fill(isPreheating ? palette.heatAccentSoft : palette.bgSurface))
+                        .overlay(
+                            Capsule().strokeBorder(
+                                isPreheating ? palette.heatAccentBorder : palette.borderSubtle,
+                                lineWidth: 1
+                            )
+                        )
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(NordicPressScaleStyle())
+                .accessibilityLabel("Battery Preconditioning")
+                .accessibilityValue(isPreheating ? "On" : "Off")
+            }
+
+            NordicHairline()
+
+            HStack(spacing: 8) {
+                Toggle(isOn: autoBinding) {
+                    Text("Auto-start below \(thresholdInt)°C")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .nordicTabular()
+                        .foregroundStyle(palette.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
+                .tint(palette.accentPine)
+
+                HStack(spacing: 4) {
+                    Button {
+                        store.setBatteryPreconditioningThresholdC(store.automationSettings.batteryPreconditioningThresholdC - 1)
+                    } label: {
+                        Image(systemName: "minus")
+                            .font(.system(size: 11, weight: .bold))
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(palette.bgSurface))
+                            .overlay(Circle().strokeBorder(palette.borderHairline, lineWidth: 1))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(NordicPressScaleStyle())
+                    .disabled(isAtMinThreshold)
+                    .opacity(isAtMinThreshold ? 0.35 : 1.0)
+                    .accessibilityLabel("Decrease auto-start threshold")
+
+                    Button {
+                        store.setBatteryPreconditioningThresholdC(store.automationSettings.batteryPreconditioningThresholdC + 1)
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 11, weight: .bold))
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(palette.bgSurface))
+                            .overlay(Circle().strokeBorder(palette.borderHairline, lineWidth: 1))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(NordicPressScaleStyle())
+                    .disabled(isAtMaxThreshold)
+                    .opacity(isAtMaxThreshold ? 0.35 : 1.0)
+                    .accessibilityLabel("Increase auto-start threshold")
+                }
+                .foregroundStyle(palette.textSecondary)
+            }
+        }
+        .padding(14)
+        .nordicCard(borderColor: isPreheating ? palette.heatAccentBorder : palette.borderHairline)
+    }
+
     private func dockCircularButton(
         icon: String,
         label: String,
+        accessibilityLabelText: String? = nil,
+        accessibilityValueText: String? = nil,
         size: CGFloat,
         iconSize: CGFloat,
         isActive: Bool,
@@ -763,13 +794,6 @@ public struct ClimateView: View {
         Button(action: action) {
             VStack(spacing: 7) {
                 ZStack {
-                    if hasAmbientGlow && isActive {
-                        Circle()
-                            .fill(activeTint.opacity(palette.mode == .night ? 0.24 : 0.16))
-                            .frame(width: size + 16, height: size + 16)
-                            .blur(radius: 10)
-                    }
-
                     Circle()
                         .fill(isActive ? activeFill : palette.bgElevated)
                         .frame(width: size, height: size)
@@ -780,11 +804,21 @@ public struct ClimateView: View {
                                     lineWidth: isActive ? 1.4 : 1
                                 )
                         )
+                        .background {
+                            if hasAmbientGlow {
+                                Circle()
+                                    .fill(activeTint.opacity(palette.mode == .night ? 0.24 : 0.16))
+                                    .frame(width: size + 16, height: size + 16)
+                                    .blur(radius: 10)
+                                    .opacity(isActive ? 1 : 0)
+                            }
+                        }
 
                     Image(systemName: icon)
                         .font(.system(size: iconSize, weight: .semibold))
                         .foregroundStyle(isActive ? activeTint : palette.textSecondary)
                 }
+                .frame(width: size, height: 66)
 
                 Text(label)
                     .font(.system(size: 12, weight: isActive ? .semibold : .medium))
@@ -793,6 +827,8 @@ public struct ClimateView: View {
             }
         }
         .buttonStyle(NordicPressScaleStyle())
+        .accessibilityLabel(accessibilityLabelText ?? label)
+        .accessibilityValue(accessibilityValueText ?? "")
     }
 }
 
@@ -800,6 +836,7 @@ public struct ClimateView: View {
 
 private struct ThermalSpectrumSlider: View {
     @Environment(\.nordicPalette) private var palette
+    @GestureState private var isDraggingGesture = false
 
     @Binding var temperature: Double
     @Binding var isDragging: Bool
@@ -842,25 +879,21 @@ private struct ThermalSpectrumSlider: View {
                     .shadow(color: Color.black.opacity(palette.mode == .night ? 0.45 : 0.18), radius: 5, y: 2)
                     .scaleEffect(isDragging ? 1.14 : 1.0)
                     .position(x: thumbX, y: geo.size.height / 2)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.78), value: isDragging)
+                    .animation(NordicAnimation.interactiveSpring, value: isDragging)
             }
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
+                    .updating($isDraggingGesture) { _, state, _ in
+                        state = true
+                    }
                     .onChanged { gesture in
-                        if !isDragging {
-                            isDragging = true
-                        }
                         let progress = min(max(Double(gesture.location.x / width), 0.0), 1.0)
                         let raw = range.lowerBound + progress * span
                         let snapped = (raw / step).rounded() * step
                         let clamped = min(range.upperBound, max(range.lowerBound, snapped))
                         if abs(clamped - temperature) >= 0.01 {
                             temperature = clamped
-                            #if canImport(UIKit)
-                            let generator = UISelectionFeedbackGenerator()
-                            generator.selectionChanged()
-                            #endif
                         }
                     }
                     .onEnded { _ in
@@ -868,10 +901,29 @@ private struct ThermalSpectrumSlider: View {
                         onCommit(temperature)
                     }
             )
+            .onChange(of: isDraggingGesture) { _, dragging in
+                isDragging = dragging
+            }
         }
-        .frame(height: 28)
+        .frame(height: 44)
+        .sensoryFeedback(.selection, trigger: temperature)
         .accessibilityElement()
-        .accessibilityLabel("Target cabin temperature \(String(format: "%.1f", temperature)) degrees Celsius")
+        .accessibilityLabel("Target cabin temperature")
+        .accessibilityValue("\(String(format: "%.1f", temperature)) degrees Celsius")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment:
+                let next = min(range.upperBound, ((temperature + step) / step).rounded() * step)
+                temperature = next
+                onCommit(next)
+            case .decrement:
+                let next = max(range.lowerBound, ((temperature - step) / step).rounded() * step)
+                temperature = next
+                onCommit(next)
+            @unknown default:
+                break
+            }
+        }
     }
 }
 
@@ -879,6 +931,7 @@ private struct ThermalSpectrumSlider: View {
 
 private struct PhotorealCabinThermalOverlay: View {
     let isNight: Bool
+    let isAnimating: Bool
     let isClimateActive: Bool
     let isDefrostActive: Bool
     let airflowColor: Color
@@ -892,7 +945,7 @@ private struct PhotorealCabinThermalOverlay: View {
 
     var body: some View {
         Group {
-            if isClimateActive {
+            if isClimateActive && isAnimating {
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
                     let phase = timeline.date.timeIntervalSinceReferenceDate
                     overlayCanvas(airflowPhase: phase)
@@ -902,13 +955,6 @@ private struct PhotorealCabinThermalOverlay: View {
             }
         }
         .blendMode(isNight ? .screen : .normal)
-        .animation(.easeInOut(duration: 0.35), value: isClimateActive)
-        .animation(.easeInOut(duration: 0.35), value: isDefrostActive)
-        .animation(.easeInOut(duration: 0.25), value: wheelHeatLevel)
-        .animation(.easeInOut(duration: 0.25), value: driverComfort)
-        .animation(.easeInOut(duration: 0.25), value: passengerComfort)
-        .animation(.easeInOut(duration: 0.25), value: rearLeftComfort)
-        .animation(.easeInOut(duration: 0.25), value: rearRightComfort)
     }
 
     private func overlayCanvas(airflowPhase: Double?) -> some View {
@@ -1096,6 +1142,28 @@ private struct SculptedNappaCabinArtwork: View {
     let heatAccent: Color
     let ventAccent: Color
 
+    var body: some View {
+        ZStack {
+            StaticSculptedNappaCabinLayer(isNight: isNight)
+                .equatable()
+
+            DynamicSculptedNappaHighlightsLayer(
+                isDefrostActive: isDefrostActive,
+                wheelHeatLevel: wheelHeatLevel,
+                driverComfort: driverComfort,
+                passengerComfort: passengerComfort,
+                rearLeftComfort: rearLeftComfort,
+                rearRightComfort: rearRightComfort,
+                heatAccent: heatAccent,
+                ventAccent: ventAccent
+            )
+        }
+    }
+}
+
+private struct StaticSculptedNappaCabinLayer: View, Equatable {
+    let isNight: Bool
+
     private let privilegeGold = Color(hex: 0xCAA96C)
     private let forestBodyTop = Color(hex: 0x264F3D)
     private let forestBodyBottom = Color(hex: 0x132920)
@@ -1105,7 +1173,6 @@ private struct SculptedNappaCabinArtwork: View {
             let w = size.width
             let h = size.height
 
-            // Map normalized 300x400 (3:4) design coordinates matching CabinSpatialLayout
             func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
                 CGPoint(x: x / 300.0 * w, y: y / 400.0 * h)
             }
@@ -1140,7 +1207,6 @@ private struct SculptedNappaCabinArtwork: View {
             }
             context.stroke(bodyShellPath, with: .color(Color.white.opacity(isNight ? 0.14 : 0.25)), lineWidth: 1.0)
 
-            // Gloss-Black Beltline Rim
             let beltRect = rect(22, 22, 256, 356)
             let beltPath = Path(roundedRect: beltRect, cornerRadius: 50 / 300.0 * w)
             context.fill(
@@ -1167,24 +1233,21 @@ private struct SculptedNappaCabinArtwork: View {
                 context.fill(Path(roundedRect: doorGoldLine, cornerRadius: 0.75), with: .color(privilegeGold.opacity(0.42)))
             }
 
-            // 4. Windshield Glass Cowl (centered at y = 52 / 0.13)
-            let glassRect = rect(46, 32, 208, 38)
-            let glassPath = Path(roundedRect: glassRect, cornerRadius: 18)
+            // 4. Windshield Glass Cowl
+            let glassRect = rect(46, 26, 208, 30)
+            let glassPath = Path(roundedRect: glassRect, cornerRadius: 15)
             context.fill(
                 glassPath,
                 with: .linearGradient(
-                    Gradient(colors: [
-                        Color.white.opacity(isDefrostActive ? 0.12 : 0.07),
-                        Color.clear
-                    ]),
+                    Gradient(colors: [Color.white.opacity(0.07), Color.clear]),
                     startPoint: CGPoint(x: w * 0.5, y: glassRect.minY),
                     endPoint: CGPoint(x: w * 0.5, y: glassRect.maxY)
                 )
             )
 
-            // 5. Sculpted Dashboard Cowl + Gold Stitch + Woven Trim + Center Tweeter + 16" Screen
-            let dashRect = rect(38, 60, 224, 34)
-            let dashPath = Path(roundedRect: dashRect, cornerRadius: 15)
+            // 5. Sculpted Dashboard Cowl + Gold Stitch + Center Tweeter + 16" Screen
+            let dashRect = rect(38, 42, 224, 30)
+            let dashPath = Path(roundedRect: dashRect, cornerRadius: 14)
             context.fill(
                 dashPath,
                 with: .linearGradient(
@@ -1195,10 +1258,9 @@ private struct SculptedNappaCabinArtwork: View {
             )
             context.stroke(dashPath, with: .color(Color.white.opacity(0.08)), lineWidth: 0.9)
 
-            // Champagne-gold dashboard stitch & woven trim strip
             var dashStitch = Path()
-            dashStitch.move(to: pt(48, 70))
-            dashStitch.addQuadCurve(to: pt(252, 70), control: pt(150, 62))
+            dashStitch.move(to: pt(48, 50))
+            dashStitch.addQuadCurve(to: pt(252, 50), control: pt(150, 43))
             context.stroke(
                 dashStitch,
                 with: .color(privilegeGold.opacity(0.38)),
@@ -1206,84 +1268,70 @@ private struct SculptedNappaCabinArtwork: View {
             )
 
             var dashTrim = Path()
-            dashTrim.move(to: pt(44, 84))
-            dashTrim.addQuadCurve(to: pt(256, 84), control: pt(150, 79))
+            dashTrim.move(to: pt(44, 62))
+            dashTrim.addQuadCurve(to: pt(256, 62), control: pt(150, 57))
             context.stroke(dashTrim, with: .color(privilegeGold.opacity(0.28)), lineWidth: 1.6)
 
-            // Silver Zeekr Sound Pro Center Dome Tweeter Speaker
-            let tweeterRect = rect(144, 65, 12, 12)
+            let tweeterRect = rect(144, 46, 12, 11)
             context.fill(Path(ellipseIn: tweeterRect), with: .color(Color(hex: 0x9CA3AF).opacity(0.75)))
             context.stroke(Path(ellipseIn: tweeterRect), with: .color(Color.white.opacity(0.35)), lineWidth: 0.7)
 
-            // Curved Driver Gauge Binnacle
-            let binnacleRect = rect(67, 74, 42, 7)
-            context.fill(Path(roundedRect: binnacleRect, cornerRadius: 3.5), with: .color(Color(hex: 0x0F1312)))
-            context.stroke(Path(roundedRect: binnacleRect, cornerRadius: 3.5), with: .color(Color.white.opacity(0.12)), lineWidth: 0.6)
+            let binnacleRect = rect(69, 54, 42, 6.5)
+            context.fill(Path(roundedRect: binnacleRect, cornerRadius: 3), with: .color(Color(hex: 0x0F1312)))
+            context.stroke(Path(roundedRect: binnacleRect, cornerRadius: 3), with: .color(Color.white.opacity(0.12)), lineWidth: 0.6)
 
-            // Floating 16" Landscape Center Touchscreen
-            let screenRect = rect(122, 86, 56, 9)
+            let screenRect = rect(122, 64, 56, 9)
             context.fill(Path(roundedRect: screenRect, cornerRadius: 4), with: .color(Color(hex: 0x262E2B)))
             context.stroke(Path(roundedRect: screenRect, cornerRadius: 4), with: .color(Color.white.opacity(0.22)), lineWidth: 0.8)
 
-            // 6. Wide Floating Center Console (Dual Wireless Pads + Alcantara Cupholder Lid + Armrest)
-            let consoleRect = rect(131, 98, 38, 144)
+            // 6. Wide Floating Center Console
+            let consoleRect = rect(131, 78, 38, 134)
             let consolePath = Path(roundedRect: consoleRect, cornerRadius: 14)
             context.fill(consolePath, with: .color(Color(hex: 0x171C1A)))
             context.stroke(consolePath, with: .color(Color.white.opacity(0.08)), lineWidth: 0.9)
 
-            // Dual wireless charging pads
-            let padLeft = rect(135.5, 106, 13.5, 28)
-            let padRight = rect(151, 106, 13.5, 28)
+            let padLeft = rect(135.5, 86, 13.5, 24)
+            let padRight = rect(151, 86, 13.5, 24)
             context.fill(Path(roundedRect: padLeft, cornerRadius: 4), with: .color(Color(hex: 0x101412)))
             context.fill(Path(roundedRect: padRight, cornerRadius: 4), with: .color(Color(hex: 0x101412)))
 
-            // Sliding Alcantara cupholder lid with satin-silver frame & chrome tab
-            let cupCover = rect(136, 140, 28, 32)
+            let cupCover = rect(136, 116, 28, 30)
             context.fill(Path(roundedRect: cupCover, cornerRadius: 6), with: .color(Color(hex: 0x202624)))
             context.stroke(Path(roundedRect: cupCover, cornerRadius: 6), with: .color(Color(hex: 0x9CA3AF).opacity(0.40)), lineWidth: 0.9)
-            let chromeTab = rect(145, 143, 10, 3)
+            let chromeTab = rect(145, 119, 10, 3)
             context.fill(Path(roundedRect: chromeTab, cornerRadius: 1.5), with: .color(Color(hex: 0xD1D5DB).opacity(0.65)))
 
-            // Gold-stitched center armrest
-            let armrest = rect(136, 178, 28, 56)
+            let armrest = rect(136, 152, 28, 52)
             context.fill(Path(roundedRect: armrest, cornerRadius: 8), with: .color(Color(hex: 0x1E2422)))
             context.stroke(Path(roundedRect: armrest, cornerRadius: 8), with: .color(privilegeGold.opacity(0.26)), lineWidth: 0.8)
 
-            // 7. 3-Spoke Flat-Bottom Steering Wheel (centered at x = 88.5 / 0.295, y = 102 / 0.255)
-            let wheelRect = rect(58.5, 86, 60, 32)
-            let wheelPath = Path(roundedRect: wheelRect, cornerRadius: 15)
-            if wheelHeatLevel > 0 {
-                let alpha = 0.24 + Double(wheelHeatLevel) * 0.20
-                context.stroke(wheelPath, with: .color(heatAccent.opacity(alpha)), lineWidth: 9.5)
-            }
+            // 7. 3-Spoke Flat-Bottom Steering Wheel (aligned to CabinSpatialLayout.steeringWheel x: 0.299, y: 0.196 -> 89.7, 78.4)
+            let wheelRect = rect(59.7, 63.4, 60, 30)
+            let wheelPath = Path(roundedRect: wheelRect, cornerRadius: 14)
             context.stroke(wheelPath, with: .color(Color(hex: 0x2B3230)), lineWidth: 6.0)
-            context.stroke(
-                wheelPath,
-                with: .color(wheelHeatLevel > 0 ? heatAccent.opacity(0.76) : privilegeGold.opacity(0.24)),
-                lineWidth: 1.1
-            )
-            // Satin-silver bottom spoke
-            let bottomSpoke = rect(83.5, 113, 10, 6)
+            context.stroke(wheelPath, with: .color(privilegeGold.opacity(0.24)), lineWidth: 1.1)
+            let bottomSpoke = rect(84.7, 89, 10, 5.5)
             context.fill(Path(roundedRect: bottomSpoke, cornerRadius: 2), with: .color(Color(hex: 0x9CA3AF).opacity(0.55)))
 
-            // 8. Front Perforated Nappa Bucket Seats (centered at x = 88.5 & 211.5, cushion y = 194 / 0.485)
-            drawSeat(
+            // 8. Front Perforated Nappa Bucket Seats (aligned to CabinSpatialLayout driver 0.302/0.340 & passenger 0.695/0.340)
+            var dotsPath = Path()
+            drawStaticSeat(
                 in: &context,
-                shellRect: rect(45.5, 134, 86, 128),
-                cushionRect: rect(54.5, 146, 68, 96),
-                headrestRect: rect(67.5, 240, 42, 18),
-                comfort: driverComfort
+                shellRect: rect(47.6, 86, 86, 114),
+                cushionRect: rect(56.6, 95, 68, 82),
+                headrestRect: rect(69.6, 179, 42, 16),
+                dotsPath: &dotsPath
             )
-            drawSeat(
+            drawStaticSeat(
                 in: &context,
-                shellRect: rect(168.5, 134, 86, 128),
-                cushionRect: rect(177.5, 146, 68, 96),
-                headrestRect: rect(190.5, 240, 42, 18),
-                comfort: passengerComfort
+                shellRect: rect(165.5, 86, 86, 114),
+                cushionRect: rect(174.5, 95, 68, 82),
+                headrestRect: rect(187.5, 179, 42, 16),
+                dotsPath: &dotsPath
             )
 
-            // 9. Rear 3-Seat Sculpted Nappa Bench (outer cushions centered at x = 88.5 & 211.5, y = 306 / 0.765)
-            let benchRect = rect(40, 270, 220, 92)
+            // 9. Rear 3-Seat Sculpted Nappa Bench (aligned to CabinSpatialLayout rear seats y: 0.680 -> 272)
+            let benchRect = rect(40, 232, 220, 96)
             let benchPath = Path(roundedRect: benchRect, cornerRadius: 20)
             context.fill(
                 benchPath,
@@ -1295,31 +1343,32 @@ private struct SculptedNappaCabinArtwork: View {
             )
             context.stroke(benchPath, with: .color(Color.white.opacity(0.11)), lineWidth: 1.0)
 
-            // Rear Left Cushion (x center 88.5, y center 306)
-            drawCushion(in: &context, cushionRect: rect(48.5, 276, 80, 60), comfort: rearLeftComfort)
-            // Rear Center Seat + Pull Tab
-            let midRear = rect(133, 279, 34, 54)
+            drawStaticCushion(in: &context, cushionRect: rect(51.5, 240, 80, 64), dotsPath: &dotsPath)
+            let midRear = rect(134, 243, 32, 56)
             context.fill(Path(roundedRect: midRear, cornerRadius: 8), with: .color(Color(hex: 0x151A18)))
             context.stroke(Path(roundedRect: midRear, cornerRadius: 8), with: .color(Color.white.opacity(0.06)), lineWidth: 0.7)
-            context.fill(Path(roundedRect: rect(147, 326, 6, 4), cornerRadius: 1.5), with: .color(Color(hex: 0x374151)))
-            // Rear Right Cushion (x center 211.5, y center 306)
-            drawCushion(in: &context, cushionRect: rect(171.5, 276, 80, 60), comfort: rearRightComfort)
+            context.fill(Path(roundedRect: rect(147, 292, 6, 4), cornerRadius: 1.5), with: .color(Color(hex: 0x374151)))
+            drawStaticCushion(in: &context, cushionRect: rect(168.5, 240, 80, 64), dotsPath: &dotsPath)
+
+            // Draw all perforated Nappa micro-dots in one batched path call
+            context.fill(dotsPath, with: .color(Color.white.opacity(0.065)))
 
             // 3 Rear Gold-Stitched Headrests
-            for hr in [rect(67.5, 340, 42, 15), rect(133, 341, 34, 13), rect(190.5, 340, 42, 15)] {
+            for hr in [rect(70.5, 307, 42, 15), rect(134, 308, 32, 13), rect(187.5, 307, 42, 15)] {
                 let p = Path(roundedRect: hr, cornerRadius: 7)
                 context.fill(p, with: .color(Color(hex: 0x222826)))
                 context.stroke(p, with: .color(privilegeGold.opacity(0.24)), lineWidth: 0.9)
             }
         }
+        .drawingGroup()
     }
 
-    private func drawSeat(
+    private func drawStaticSeat(
         in context: inout GraphicsContext,
         shellRect: CGRect,
         cushionRect: CGRect,
         headrestRect: CGRect,
-        comfort: SeatComfortState
+        dotsPath: inout Path
     ) {
         let shellPath = Path(roundedRect: shellRect, cornerRadius: 19)
         context.fill(
@@ -1332,17 +1381,17 @@ private struct SculptedNappaCabinArtwork: View {
         )
         context.stroke(shellPath, with: .color(Color.white.opacity(0.11)), lineWidth: 1.0)
 
-        drawCushion(in: &context, cushionRect: cushionRect, comfort: comfort)
+        drawStaticCushion(in: &context, cushionRect: cushionRect, dotsPath: &dotsPath)
 
         let hrPath = Path(roundedRect: headrestRect, cornerRadius: 8)
         context.fill(hrPath, with: .color(Color(hex: 0x222826)))
         context.stroke(hrPath, with: .color(privilegeGold.opacity(0.26)), lineWidth: 0.9)
     }
 
-    private func drawCushion(
+    private func drawStaticCushion(
         in context: inout GraphicsContext,
         cushionRect: CGRect,
-        comfort: SeatComfortState
+        dotsPath: inout Path
     ) {
         let cushionPath = Path(roundedRect: cushionRect, cornerRadius: 11)
         context.fill(
@@ -1355,25 +1404,73 @@ private struct SculptedNappaCabinArtwork: View {
         )
         context.stroke(cushionPath, with: .color(privilegeGold.opacity(0.22)), lineWidth: 0.85)
 
-        // Subtle perforated Nappa micro-dots
         let stepX: CGFloat = 7.5
         let stepY: CGFloat = 7.5
         var y = cushionRect.minY + 6.5
         while y < cushionRect.maxY - 5.5 {
             var x = cushionRect.minX + 6.5
             while x < cushionRect.maxX - 5.5 {
-                let dot = CGRect(x: x, y: y, width: 1.3, height: 1.3)
-                context.fill(Path(ellipseIn: dot), with: .color(Color.white.opacity(0.065)))
+                dotsPath.addEllipse(in: CGRect(x: x, y: y, width: 1.3, height: 1.3))
                 x += stepX
             }
             y += stepY
         }
+    }
+}
 
-        // Subtle inner rim highlight when active
-        let level = max(comfort.heatLevel, comfort.ventLevel)
-        if level > 0 {
-            let glowColor = comfort.isVentilating ? ventAccent : heatAccent
-            context.stroke(cushionPath, with: .color(glowColor.opacity(0.45)), lineWidth: 1.0)
+private struct DynamicSculptedNappaHighlightsLayer: View {
+    let isDefrostActive: Bool
+    let wheelHeatLevel: Int
+    let driverComfort: SeatComfortState
+    let passengerComfort: SeatComfortState
+    let rearLeftComfort: SeatComfortState
+    let rearRightComfort: SeatComfortState
+    let heatAccent: Color
+    let ventAccent: Color
+
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width
+            let h = size.height
+
+            func rect(_ x: CGFloat, _ y: CGFloat, _ rw: CGFloat, _ rh: CGFloat) -> CGRect {
+                CGRect(x: x / 300.0 * w, y: y / 400.0 * h, width: rw / 300.0 * w, height: rh / 400.0 * h)
+            }
+
+            if isDefrostActive {
+                let glassRect = rect(46, 26, 208, 30)
+                context.fill(
+                    Path(roundedRect: glassRect, cornerRadius: 15),
+                    with: .linearGradient(
+                        Gradient(colors: [heatAccent.opacity(0.14), Color.clear]),
+                        startPoint: CGPoint(x: w * 0.5, y: glassRect.minY),
+                        endPoint: CGPoint(x: w * 0.5, y: glassRect.maxY)
+                    )
+                )
+            }
+
+            if wheelHeatLevel > 0 {
+                let wheelPath = Path(roundedRect: rect(59.7, 63.4, 60, 30), cornerRadius: 14)
+                let alpha = 0.24 + Double(wheelHeatLevel) * 0.20
+                context.stroke(wheelPath, with: .color(heatAccent.opacity(alpha)), lineWidth: 9.5)
+                context.stroke(wheelPath, with: .color(heatAccent.opacity(0.76)), lineWidth: 1.1)
+            }
+
+            let seatCushions: [(CGRect, SeatComfortState)] = [
+                (rect(56.6, 95, 68, 82), driverComfort),
+                (rect(174.5, 95, 68, 82), passengerComfort),
+                (rect(51.5, 240, 80, 64), rearLeftComfort),
+                (rect(168.5, 240, 80, 64), rearRightComfort)
+            ]
+
+            for (cushionRect, comfort) in seatCushions where max(comfort.heatLevel, comfort.ventLevel) > 0 {
+                let glowColor = comfort.isVentilating ? ventAccent : heatAccent
+                context.stroke(
+                    Path(roundedRect: cushionRect, cornerRadius: 11),
+                    with: .color(glowColor.opacity(0.45)),
+                    lineWidth: 1.2
+                )
+            }
         }
     }
 }

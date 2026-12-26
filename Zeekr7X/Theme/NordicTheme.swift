@@ -58,6 +58,28 @@ public struct NordicPalette: Equatable, Sendable {
     public let accentPineSoft: Color
     public let accentPineBorder: Color
 
+    // Active Charging Accent (Electric Nordic Blue)
+    public let chargingBlue: Color
+    public let chargingBlueSoft: Color
+    public let chargingBlueBorder: Color
+
+    // Thermal / Warning & On-Accent Tokens
+    public let heatAccent: Color
+    public let heatAccentSoft: Color
+    public let heatAccentBorder: Color
+    public let warningAmber: Color
+    public let textOnAccent: Color
+
+    // Elevation & Shadows
+    public let cardShadowColor: Color
+    public let toastShadowColor: Color
+
+    // Mode-Aware Charging Fill, Status & Map Pin
+    public let sentryRed: Color
+    public let chargeGradientStart: Color
+    public let chargeGradientEnd: Color
+    public let mapPinStroke: Color
+
     // Translucent Overlays & Map
     public let toolbarBg: Color
     public let mapBg: Color
@@ -72,9 +94,8 @@ public struct NordicPalette: Equatable, Sendable {
 
     // MARK: Functional Constants (Theme-Invariant)
 
-    public static let sentryRed = Color(hex: 0xEF4444)
-    public static let chargeGradientStart = Color(hex: 0x166534)
-    public static let chargeGradientEnd = Color(hex: 0x34D399)
+    public static let chargingBlueCore = Color(hex: 0xE0F2FE)
+    public static let chargingBlueDeep = Color(hex: 0x0EA5E9)
 
     public static let heatMistPrimary = Color(hex: 0xFB923C, alpha: 0.55)
     public static let heatMistSecondary = Color(hex: 0xF59E0B, alpha: 0.22)
@@ -88,12 +109,10 @@ public struct NordicPalette: Equatable, Sendable {
     public static let blueprintAccent = Color(hex: 0x34D399)
 
     public static let mapPinDot = Color(hex: 0x34D399)
-    public static let mapPinStroke = Color(hex: 0x0B0D0C)
 
     // Instance accessors for ergonomic `palette.<token>` usage in views
-    public var sentryRed: Color { Self.sentryRed }
-    public var chargeGradientStart: Color { Self.chargeGradientStart }
-    public var chargeGradientEnd: Color { Self.chargeGradientEnd }
+    public var chargingBlueCore: Color { Self.chargingBlueCore }
+    public var chargingBlueDeep: Color { Self.chargingBlueDeep }
     public var heatMistPrimary: Color { Self.heatMistPrimary }
     public var heatMistSecondary: Color { Self.heatMistSecondary }
     public var coolMistPrimary: Color { Self.coolMistPrimary }
@@ -104,7 +123,6 @@ public struct NordicPalette: Equatable, Sendable {
     public var blueprintDoorFill: Color { Self.blueprintDoorFill }
     public var blueprintAccent: Color { Self.blueprintAccent }
     public var mapPinDot: Color { Self.mapPinDot }
-    public var mapPinStroke: Color { Self.mapPinStroke }
 
     // MARK: Presets
 
@@ -119,10 +137,24 @@ public struct NordicPalette: Equatable, Sendable {
         borderSubtle: Color.white.opacity(0.13),
         textPrimary: Color(hex: 0xF4F6F5),
         textSecondary: Color(hex: 0x8E9893),
-        textTertiary: Color(hex: 0x5C6661),
+        textTertiary: Color(hex: 0x85918B),
         accentPine: Color(hex: 0x34D399),
         accentPineSoft: Color(hex: 0x34D399, alpha: 0.14),
         accentPineBorder: Color(hex: 0x34D399, alpha: 0.38),
+        chargingBlue: Color(hex: 0x38BDF8),
+        chargingBlueSoft: Color(hex: 0x38BDF8, alpha: 0.16),
+        chargingBlueBorder: Color(hex: 0x38BDF8, alpha: 0.38),
+        heatAccent: Color(hex: 0xF97316),
+        heatAccentSoft: Color(hex: 0xF97316, alpha: 0.18),
+        heatAccentBorder: Color(hex: 0xF97316, alpha: 0.48),
+        warningAmber: Color(hex: 0xF59E0B),
+        textOnAccent: Color(hex: 0x06140E),
+        cardShadowColor: Color.clear,
+        toastShadowColor: Color.black.opacity(0.32),
+        sentryRed: Color(hex: 0xEF4444),
+        chargeGradientStart: Color(hex: 0x166534),
+        chargeGradientEnd: Color(hex: 0x34D399),
+        mapPinStroke: Color(hex: 0x0B0D0C),
         toolbarBg: Color(hex: 0x141715, alpha: 0.85),
         mapBg: Color(hex: 0x111513),
         mapRoad: Color(hex: 0x202724),
@@ -144,10 +176,24 @@ public struct NordicPalette: Equatable, Sendable {
         borderSubtle: Color(hex: 0x0F1814, alpha: 0.12),
         textPrimary: Color(hex: 0x111614),
         textSecondary: Color(hex: 0x5B6660),
-        textTertiary: Color(hex: 0x8A958F),
+        textTertiary: Color(hex: 0x56615B),
         accentPine: Color(hex: 0x1B5E42),
         accentPineSoft: Color(hex: 0x1B5E42, alpha: 0.11),
         accentPineBorder: Color(hex: 0x1B5E42, alpha: 0.32),
+        chargingBlue: Color(hex: 0x0284C7),
+        chargingBlueSoft: Color(hex: 0x0284C7, alpha: 0.11),
+        chargingBlueBorder: Color(hex: 0x0284C7, alpha: 0.32),
+        heatAccent: Color(hex: 0xC2410C),
+        heatAccentSoft: Color(hex: 0xC2410C, alpha: 0.12),
+        heatAccentBorder: Color(hex: 0xC2410C, alpha: 0.36),
+        warningAmber: Color(hex: 0xD97706),
+        textOnAccent: Color.white,
+        cardShadowColor: Color(hex: 0x0F1814, alpha: 0.05),
+        toastShadowColor: Color(hex: 0x0F1814, alpha: 0.14),
+        sentryRed: Color(hex: 0xB91C1C),
+        chargeGradientStart: Color(hex: 0x1B5E42),
+        chargeGradientEnd: Color(hex: 0x229968),
+        mapPinStroke: Color.white,
         toolbarBg: Color(hex: 0xFFFFFF, alpha: 0.86),
         mapBg: Color(hex: 0xE8ECE7),
         mapRoad: Color(hex: 0xFFFFFF),
@@ -168,6 +214,7 @@ public struct NordicPalette: Equatable, Sendable {
 public enum NordicSpacing {
     public static let xs: CGFloat = 4
     public static let sm: CGFloat = 8
+    public static let gridGap: CGFloat = 12
     public static let md: CGFloat = 16
     public static let lg: CGFloat = 24
     public static let xl: CGFloat = 32
@@ -196,6 +243,8 @@ public enum NordicAnimation {
     public static let doorSwing: Animation = nordicEase(duration: 0.65)
     public static let suspensionShift: Animation = nordicEase(duration: 0.65)
     public static let toastAppear: Animation = nordicEase(duration: 0.28)
+    public static let snappyEase: Animation = nordicEase(duration: 0.22)
+    public static let interactiveSpring: Animation = .spring(response: 0.22, dampingFraction: 0.74)
 }
 
 // MARK: - SwiftUI Environment & View Modifiers
@@ -225,6 +274,12 @@ public struct NordicThemeModifier: ViewModifier {
     }
 }
 
+public enum NordicFont {
+    public static func scaled(_ style: Font.TextStyle, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
+        Font.system(style, design: design, weight: weight)
+    }
+}
+
 public extension View {
     func nordicTheme(_ mode: NordicThemeMode) -> some View {
         modifier(NordicThemeModifier(mode: mode))
@@ -232,6 +287,11 @@ public extension View {
 
     func nordicTabular() -> some View {
         monospacedDigit()
+    }
+
+    func nordicReadableWidth(maxWidth: CGFloat = 680) -> some View {
+        frame(maxWidth: maxWidth)
+            .frame(maxWidth: .infinity)
     }
 }
 
@@ -243,17 +303,55 @@ public enum NordicSeason: String, CaseIterable, Sendable {
     case summer
     case autumn
 
-    /// Resolves the active Nordic season from live outside vehicle temperature (°C),
-    /// using calendar month to separate cool-mild Spring from Autumn.
-    public static func resolve(exteriorTempC: Double, date: Date = Date()) -> NordicSeason {
-        if exteriorTempC <= 2.0 {
+    /// Resolves the active Nordic season from calendar period (hemisphere-aware) and live exterior temperature (°C).
+    /// Calendar period anchors the season so mild winter days or heated indoor garages (e.g., 10–20°C in Dec–Feb)
+    /// never switch to autumn, spring, or summer atmospheres.
+    public static func resolve(
+        exteriorTempC: Double,
+        date: Date = Date(),
+        latitude: Double? = nil,
+        calendar: Calendar = .current
+    ) -> NordicSeason {
+        let rawMonth = calendar.component(.month, from: date)
+        let effectiveMonth: Int
+        if let latitude, latitude.isFinite, latitude < -10.0 {
+            effectiveMonth = ((rawMonth - 1 + 6) % 12) + 1
+        } else {
+            effectiveMonth = rawMonth
+        }
+
+        switch effectiveMonth {
+        case 12, 1, 2:
+            // Core winter: always winter regardless of mild weather or heated indoor parking
             return .winter
+        case 3:
+            // Early spring transition: winter when near/below frost, spring when mild (never summer)
+            return exteriorTempC <= 4.0 ? .winter : .spring
+        case 4:
+            // Spring: winter only on a freezing snap, otherwise spring (never summer)
+            return exteriorTempC <= 1.0 ? .winter : .spring
+        case 5:
+            // Late spring: winter on freezing snap, summer only on genuinely warm >= 21°C days
+            if exteriorTempC <= 1.0 { return .winter }
+            if exteriorTempC >= 21.0 { return .summer }
+            return .spring
+        case 6, 7, 8:
+            // Core summer: always summer unless literally freezing (<= 1°C, e.g., alpine pass)
+            return exteriorTempC <= 1.0 ? .winter : .summer
+        case 9:
+            // Early autumn: freezing snap -> winter, warm late-summer >= 21°C -> summer, else autumn
+            if exteriorTempC <= 1.0 { return .winter }
+            if exteriorTempC >= 21.0 { return .summer }
+            return .autumn
+        case 10:
+            // Core autumn: freezing snap -> winter, otherwise autumn (never summer/spring)
+            return exteriorTempC <= 1.0 ? .winter : .autumn
+        case 11:
+            // Late autumn / early winter transition: cold <= 3°C -> winter, otherwise autumn
+            return exteriorTempC <= 3.0 ? .winter : .autumn
+        default:
+            return exteriorTempC <= 2.0 ? .winter : .autumn
         }
-        if exteriorTempC >= 19.0 {
-            return .summer
-        }
-        let month = Calendar.current.component(.month, from: date)
-        return (3...7).contains(month) ? .spring : .autumn
     }
 
     public var displayName: String {

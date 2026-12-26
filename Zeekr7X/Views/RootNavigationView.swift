@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 // MARK: - App Navigation Route
 
@@ -16,7 +19,6 @@ public enum AppRoute: Hashable, Sendable {
 public struct RootNavigationView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
-    @Environment(\.colorScheme) private var colorScheme
 
     @State private var path: [AppRoute] = []
 
@@ -29,16 +31,18 @@ public struct RootNavigationView: View {
                     path.append(route)
                 }
                 .nordicHideNavigationBar()
+                .nordicEnableInteractivePopGesture()
                 .navigationDestination(for: AppRoute.self) { route in
                     destinationView(for: route)
                         .nordicHideNavigationBar()
                 }
             }
             .background(palette.bgPrimary.ignoresSafeArea())
+            .accessibilityHidden(store.isInitialLoading)
 
             if let toast = store.activeToast, !store.isInitialLoading {
                 NordicToastView(toast: toast)
-                    .padding(.top, NordicSpacing.sm)
+                    .padding(.top, path.isEmpty ? NordicSpacing.sm : 56)
                     .transition(
                         .move(edge: .top)
                         .combined(with: .opacity)
@@ -48,20 +52,25 @@ public struct RootNavigationView: View {
             }
 
             if store.isInitialLoading {
-                LaunchLoadingView(statusText: store.initialLoadStatus)
+                LaunchLoadingView(
+                    statusText: store.initialLoadStatus,
+                    trimSubtitle: "\(store.state.specs.trimName.uppercased()) · 800V"
+                )
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
                     .zIndex(200)
             }
         }
         .animation(NordicAnimation.toastAppear, value: store.activeToast?.id)
-        .animation(NordicAnimation.themeTransition, value: store.themeMode)
         .animation(NordicAnimation.nordicEase(duration: 0.48), value: store.isInitialLoading)
-        .task {
-            store.syncSystemColorScheme(colorScheme)
-            await store.performInitialLaunchLoad()
+        .onChange(of: store.activeToast?.id) { _, _ in
+            #if canImport(UIKit)
+            if let message = store.activeToast?.message, !store.isInitialLoading {
+                UIAccessibility.post(notification: .announcement, argument: message)
+            }
+            #endif
         }
-        .onChange(of: colorScheme) { _, newScheme in
-            store.syncSystemColorScheme(newScheme)
+        .task {
+            await store.performInitialLaunchLoad()
         }
     }
 
@@ -130,8 +139,10 @@ private struct ZeekrPortalEmblem: Shape {
 
 private struct LaunchLoadingView: View {
     @Environment(\.nordicPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let statusText: String
+    let trimSubtitle: String
 
     @State private var shimmerPhase: CGFloat = -0.6
     @State private var appeared = false
@@ -197,7 +208,7 @@ private struct LaunchLoadingView: View {
                             .tracking(6.5)
                             .foregroundStyle(palette.textPrimary)
 
-                        Text("PRIVILEGE AWD · 800V")
+                        Text(trimSubtitle)
                             .font(.system(size: 10, weight: .medium))
                             .tracking(2.8)
                             .foregroundStyle(palette.textTertiary)
@@ -265,13 +276,34 @@ private struct LaunchLoadingView: View {
         }
         .onAppear {
             appeared = true
-            withAnimation(.easeInOut(duration: 1.45).repeatForever(autoreverses: false)) {
-                shimmerPhase = 1.05
-            }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+            if reduceMotion {
+                shimmerPhase = 0.29
                 dotPulse = true
+                drlBloom = 0.4
+            } else {
+                withAnimation(.easeInOut(duration: 1.45).repeatForever(autoreverses: false)) {
+                    shimmerPhase = 1.05
+                }
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                    dotPulse = true
+                }
             }
-            runWelcomeDRLPulse()
+        }
+        .task(id: reduceMotion) {
+            guard !reduceMotion else {
+                drlBloom = 0.4
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(140))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.32)) {
+                drlBloom = 0.85
+            }
+            try? await Task.sleep(for: .milliseconds(340))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.46)) {
+                drlBloom = 0.25
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Loading Zeekr 7X. \(statusText)")
@@ -408,24 +440,9 @@ private struct LaunchLoadingView: View {
 
                 NordicAssetImage("zeekr7x-hero", contentMode: .fit)
                     .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 12)
-                    .shadow(color: Color.black.opacity(0.18), radius: 14, x: 0, y: 8)
             }
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
             .frame(maxWidth: .infinity)
-        }
-    }
-
-    private func runWelcomeDRLPulse() {
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 140_000_000)
-            withAnimation(.easeOut(duration: 0.32)) {
-                drlBloom = 0.85
-            }
-            try? await Task.sleep(nanoseconds: 340_000_000)
-            withAnimation(.easeInOut(duration: 0.46)) {
-                drlBloom = 0.25
-            }
         }
     }
 }

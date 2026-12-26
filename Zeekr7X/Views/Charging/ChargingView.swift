@@ -12,8 +12,17 @@ import UIKit
 public struct ChargingView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    @ScaledMetric(relativeTo: .largeTitle) private var socFontSize: CGFloat = 44
+    @ScaledMetric(relativeTo: .title3) private var socUnitFontSize: CGFloat = 20
 
     @State private var chargingPulse = false
+    @State private var isVisible = false
+    @State private var showStopChargingConfirmation = false
+    @State private var tripPendingDeletion: FutureTripSchedule?
+    @State private var showChargingWindowError = false
     @State private var draftLimitPercent: Int = 80
     @State private var isDraggingLimit = false
 
@@ -33,26 +42,6 @@ public struct ChargingView: View {
         isDraggingLimit ? draftLimitPercent : store.state.chargeLimitPercent
     }
 
-    private var heatAmber: Color {
-        palette.mode == .night ? Color(hex: 0xF97316) : Color(hex: 0xEA580C)
-    }
-
-    private var heatAmberSoft: Color {
-        palette.mode == .night
-            ? Color(hex: 0xF97316, alpha: 0.15)
-            : Color(hex: 0xEA580C, alpha: 0.11)
-    }
-
-    private var ventSky: Color {
-        palette.mode == .night ? Color(hex: 0x38BDF8) : Color(hex: 0x0284C7)
-    }
-
-    private var ventSkySoft: Color {
-        palette.mode == .night
-            ? Color(hex: 0x38BDF8, alpha: 0.15)
-            : Color(hex: 0x0284C7, alpha: 0.11)
-    }
-
     /// Real-world estimated range at a given target SoC, derived strictly from the vehicle's
     /// live reported range and current charge level rather than hypothetical WLTP figures.
     private func estimatedRealRangeKm(for targetPercent: Int) -> Int? {
@@ -70,7 +59,7 @@ public struct ChargingView: View {
             }
 
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: NordicSpacing.md) {
                     // 1. Editorial Studio Hero (SoC + Real Estimated Range + Unobstructed Studio Car)
                     heroSection
 
@@ -92,20 +81,82 @@ public struct ChargingView: View {
                     // 6. Battery Architecture Spec Caption
                     batterySpecCaption
                 }
+                .nordicReadableWidth()
                 .padding(.horizontal, NordicSpacing.horizontalMargin)
                 .padding(.top, NordicSpacing.xs)
                 .padding(.bottom, NordicSpacing.bottomSafeScroll)
             }
+            .frame(maxWidth: .infinity)
             .refreshable {
                 await store.refreshStatusAsync(forceFresh: true)
             }
         }
         .background(palette.bgPrimary.ignoresSafeArea())
         .nordicHideNavigationBar()
+        .confirmationDialog(
+            "Stop Charging?",
+            isPresented: $showStopChargingConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Stop Charging", role: .destructive) {
+                withAnimation(NordicAnimation.nordicEase(duration: 0.26)) {
+                    store.setCharging(active: false)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This will stop the active charging session on your vehicle.")
+        }
+        .confirmationDialog(
+            "Delete Scheduled Trip?",
+            isPresented: Binding(
+                get: { tripPendingDeletion != nil },
+                set: { if !$0 { tripPendingDeletion = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let trip = tripPendingDeletion {
+                Button("Delete Trip", role: .destructive) {
+                    withAnimation(NordicAnimation.nordicEase(duration: 0.2)) {
+                        store.deleteFutureTrip(id: trip.id)
+                    }
+                    tripPendingDeletion = nil
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                tripPendingDeletion = nil
+            }
+        } message: {
+            if let trip = tripPendingDeletion {
+                Text("Remove departure schedule for \(trip.formattedDateLabel) at \(trip.timeHHMM)?")
+            }
+        }
         .onAppear {
+            isVisible = true
             draftLimitPercent = store.state.chargeLimitPercent
             updatePulseAnimation(isCharging: store.state.isCharging)
             syncScheduleDraftsFromStore()
+            if draftTripDate <= Date() {
+                draftTripDate = Self.defaultNextTripDate()
+            }
+        }
+        .onDisappear {
+            isVisible = false
+            chargingPulse = false
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active, isVisible {
+                updatePulseAnimation(isCharging: store.state.isCharging)
+            } else {
+                chargingPulse = false
+            }
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced {
+                chargingPulse = false
+            } else if isVisible, scenePhase == .active {
+                updatePulseAnimation(isCharging: store.state.isCharging)
+            }
         }
         .onChange(of: store.state.chargeLimitPercent) { _, newLimit in
             if !isDraggingLimit {
@@ -128,12 +179,12 @@ public struct ChargingView: View {
     }
 
     private func updatePulseAnimation(isCharging: Bool) {
-        if isCharging {
+        if isCharging && isVisible && scenePhase == .active && !reduceMotion {
             withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
                 chargingPulse = true
             }
         } else {
-            withAnimation(.easeOut(duration: 0.25)) {
+            withAnimation(reduceMotion ? nil : NordicAnimation.snappyEase) {
                 chargingPulse = false
             }
         }
@@ -152,42 +203,22 @@ public struct ChargingView: View {
     // MARK: - Header Status Badge
 
     private var headerStatusBadge: some View {
-        let cState = store.state.chargingState
+        let badge = VehicleStateMachine.chargingHeaderBadge(for: store.state)
         let tint: Color = {
-            switch cState {
-            case .charging, .completed: return palette.accentPine
-            case .connectedPaused: return heatAmber
-            case .unplugged: return palette.textTertiary
-            }
-        }()
-        let text: String = {
-            switch cState {
-            case .charging: return "Charging"
-            case .connectedPaused, .completed: return "Plugged In"
-            case .unplugged: return "Unplugged"
+            switch badge.tone {
+            case .chargingBlue: return palette.chargingBlue
+            case .pine: return palette.accentPine
+            case .heatAmber: return palette.heatAccent
+            case .neutral: return badge.isHighlighted ? palette.textPrimary : palette.textTertiary
             }
         }()
 
-        return HStack(spacing: 5) {
-            Circle()
-                .fill(tint)
-                .frame(width: 6, height: 6)
-            Text(text)
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(cState.isCableConnected ? tint : palette.textSecondary)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(
-            Capsule()
-                .fill(cState.isCableConnected ? tint.opacity(palette.mode == .night ? 0.16 : 0.11) : palette.bgSurface)
-        )
-        .overlay(
-            Capsule()
-                .strokeBorder(
-                    cState.isCableConnected ? tint.opacity(0.32) : palette.borderHairline,
-                    lineWidth: 1
-                )
+        return NordicStatusPill(
+            text: badge.title,
+            tint: tint,
+            isHighlighted: badge.isHighlighted,
+            softBackground: tint.opacity(palette.mode == .night ? 0.16 : 0.11),
+            borderTint: tint.opacity(0.32)
         )
     }
 
@@ -195,56 +226,67 @@ public struct ChargingView: View {
 
     private var heroSection: some View {
         let soc = store.state.stateOfChargePercent
+        let specs = store.state.specs
         let isNight = palette.mode == .night
-        let showPluggedRender = store.state.isPluggedIn || store.state.isCharging || store.state.isChargePortOpen
-        let assetBase = showPluggedRender ? "zeekr7x-rear34-charging" : "zeekr7x-side"
-        let resolvedAsset = (isNight && NordicAssetImage.exists(named: "\(assetBase)-dark"))
-            ? "\(assetBase)-dark"
-            : assetBase
+        let snapshot = VehicleStateMachine.chargingStageSnapshot(
+            for: store.state,
+            isDarkMode: isNight,
+            assetExists: NordicAssetImage.exists(named:)
+        )
+        let resolvedAsset = snapshot.assetName
 
         return VStack(spacing: 2) {
             // Crisp Typographic Metric Row
-            HStack(alignment: .bottom) {
+            HStack(alignment: .bottom, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
                         Text("\(soc)")
-                            .font(.system(size: 44, weight: .semibold))
+                            .font(.system(size: socFontSize, weight: .semibold))
                             .tracking(-1.5)
                             .nordicTabular()
                             .foregroundStyle(palette.textPrimary)
 
                         Text("%")
-                            .font(.system(size: 20, weight: .medium))
+                            .font(.system(size: socUnitFontSize, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
                     }
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
-                    Text("100 kWh NMC · 94 kWh usable")
+                    Text(String(format: "%.0f kWh %@ · %.0f kWh usable", specs.grossBatteryKWh, specs.batteryChemistry, specs.usableBatteryKWh))
                         .font(.system(size: 11, weight: .regular))
                         .foregroundStyle(palette.textTertiary)
+                        .nordicTabular()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
 
-                Spacer()
+                Spacer(minLength: 8)
 
                 VStack(alignment: .trailing, spacing: 2) {
                     HStack(spacing: 5) {
                         Image(systemName: store.state.isCharging ? "bolt.fill" : "road.lanes")
                             .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(palette.accentPine)
+                            .foregroundStyle(store.state.isCharging ? palette.chargingBlue : palette.accentPine)
 
                         Text("\(store.state.estimatedRangeKm) km")
                             .font(.system(size: 17, weight: .semibold))
                             .nordicTabular()
                             .foregroundStyle(palette.textPrimary)
                     }
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
                     Text("Estimated Range")
                         .font(.system(size: 11, weight: .regular))
                         .foregroundStyle(palette.textTertiary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
             }
             .padding(.horizontal, 2)
 
-            // Unobstructed Full-Bleed Studio Vehicle
+            // Unobstructed Full-Bleed Studio Vehicle (unified .fit 16:9 height across Light & Dark)
             ZStack {
                 if !isNight {
                     EllipticalGradient(
@@ -256,40 +298,81 @@ public struct ChargingView: View {
                         startRadiusFraction: 0.0,
                         endRadiusFraction: 0.50
                     )
-                    .frame(height: 176)
+                    .frame(height: 184)
                 }
 
-                NordicAssetImage(resolvedAsset, contentMode: isNight ? .fill : .fit)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: isNight ? 184 : 170)
-                    .clipped()
-                    .mask(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: 0.0),
-                                .init(color: .black, location: 0.12),
-                                .init(color: .black, location: 0.86),
-                                .init(color: .clear, location: 1.0)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
+                ZStack {
+                    NordicAssetImage(resolvedAsset, contentMode: .fit)
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0.0),
+                                    .init(color: .black, location: 0.09),
+                                    .init(color: .black, location: 0.90),
+                                    .init(color: .clear, location: 1.0)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
                         )
-                    )
-                    .mask(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: 0.0),
-                                .init(color: .black, location: 0.07),
-                                .init(color: .black, location: 0.93),
-                                .init(color: .clear, location: 1.0)
-                            ],
-                            startPoint: .leading,
-                            endPoint: .trailing
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0.0),
+                                    .init(color: .black, location: 0.05),
+                                    .init(color: .black, location: 0.95),
+                                    .init(color: .clear, location: 1.0)
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
                         )
-                    )
-                    .id(resolvedAsset)
-                    .transition(.opacity)
-                    .animation(NordicAnimation.nordicEase(duration: 0.35), value: resolvedAsset)
+                        .overlay {
+                            if isNight {
+                                EllipticalGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0.0),
+                                        .init(color: .clear, location: 0.50),
+                                        .init(color: palette.bgPrimary.opacity(0.62), location: 0.80),
+                                        .init(color: palette.bgPrimary, location: 0.99)
+                                    ],
+                                    center: UnitPoint(x: 0.5, y: 0.50),
+                                    startRadiusFraction: 0.0,
+                                    endRadiusFraction: 0.72
+                                )
+                                .allowsHitTesting(false)
+                            }
+                        }
+                        .id(resolvedAsset)
+                        .transition(.opacity)
+
+                    ZStack {
+                        ElectricCableFlowOverlay(
+                            angle: snapshot.angle,
+                            isActive: snapshot.overlays.showsCableFlow,
+                            isAnimating: isVisible && scenePhase == .active && !reduceMotion,
+                            chargePowerKW: store.state.liveChargePowerKW,
+                            isDarkMode: isNight,
+                            electricBlue: palette.chargingBlue,
+                            deepBlue: palette.chargingBlueDeep,
+                            coreWhiteBlue: palette.chargingBlueCore
+                        )
+                        ChargePortStateAuraOverlay(
+                            angle: snapshot.angle,
+                            auraMode: snapshot.overlays.portAuraMode,
+                            isAnimating: isVisible && scenePhase == .active && !reduceMotion,
+                            chargePowerKW: store.state.liveChargePowerKW,
+                            isDarkMode: isNight,
+                            electricBlue: palette.chargingBlue,
+                            warningAmber: palette.warningAmber
+                        )
+                    }
+                    .allowsHitTesting(false)
+                }
+                .animation(reduceMotion ? nil : NordicAnimation.nordicEase(duration: 0.35), value: resolvedAsset)
+                .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                .frame(height: 184)
+                .frame(maxWidth: .infinity)
             }
             .frame(maxWidth: .infinity)
             .padding(.horizontal, -NordicSpacing.horizontalMargin)
@@ -298,190 +381,222 @@ public struct ChargingView: View {
 
     // MARK: - 2. Immediate Context-Aware Status & Action Card
 
-    @ViewBuilder
     private var topStatusActionCard: some View {
         let cState = store.state.chargingState
         let soc = store.state.stateOfChargePercent
-        let limit = displayedLimit
+        let limit = store.state.chargeLimitPercent
 
-        switch cState {
-        case .charging:
-            // Actively Charging Card (Variation A — Live 3-col Telemetry + Stop Charging)
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(palette.accentPineSoft)
-                            .frame(width: 40, height: 40)
+        return Group {
+            switch cState {
+            case .charging:
+                // Actively Charging Card (Variation A — Live 3-col Telemetry + Stop Charging)
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 12) {
+                        ZStack {
+                            Circle()
+                                .fill(palette.chargingBlueSoft)
+                                .frame(width: 40, height: 40)
 
-                        Image(systemName: "bolt.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(palette.accentPine)
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(palette.chargingBlue)
+                        }
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Actively Charging")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(palette.textPrimary)
+                                .lineLimit(1)
+
+                            Text("Charging toward \(limit)% target")
+                                .font(.system(size: 12.5, weight: .regular))
+                                .nordicTabular()
+                                .foregroundStyle(palette.textSecondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                        }
+
+                        Spacer(minLength: 4)
                     }
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Actively Charging")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(palette.textPrimary)
-
-                        Text("Charging toward \(limit)% target")
-                            .font(.system(size: 12.5, weight: .regular))
-                            .foregroundStyle(palette.textSecondary)
+                    // Single Unified Telemetry Strip with Vertical Hairlines
+                    HStack(spacing: 0) {
+                        liveStatColumn(label: "POWER", value: store.state.liveChargePowerLabel, accent: true, accentColor: palette.chargingBlue)
+                        verticalHairline
+                        liveStatColumn(label: "VOLTAGE", value: store.state.liveChargeVoltageLabel, accent: false)
+                        verticalHairline
+                        liveStatColumn(label: "REMAINING", value: store.state.estimatedTimeToLimitLabel, accent: false)
                     }
-
-                    Spacer(minLength: 4)
-                }
-
-                // Single Unified Telemetry Strip with Vertical Hairlines
-                HStack(spacing: 0) {
-                    liveStatColumn(label: "POWER", value: store.state.liveChargePowerLabel, accent: true)
-                    verticalHairline
-                    liveStatColumn(label: "VOLTAGE", value: store.state.liveChargeVoltageLabel, accent: false)
-                    verticalHairline
-                    liveStatColumn(label: "REMAINING", value: store.state.estimatedTimeToLimitLabel, accent: false)
-                }
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(palette.bgSurface)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(palette.borderHairline, lineWidth: 1)
-                )
-
-                Button {
-                    withAnimation(NordicAnimation.nordicEase(duration: 0.26)) {
-                        store.toggleCharging()
-                    }
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "stop.fill")
-                            .font(.system(size: 10.5, weight: .bold))
-                        Text("Stop Charging")
-                            .font(.system(size: 15, weight: .semibold))
-                    }
-                    .foregroundStyle(palette.textPrimary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 46)
+                    .padding(.vertical, 10)
                     .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                             .fill(palette.bgSurface)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(palette.borderSubtle, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                            .strokeBorder(palette.borderHairline, lineWidth: 1)
                     )
-                }
-                .buttonStyle(NordicPressScaleStyle())
-            }
-            .padding(16)
-            .background(cardSurface(cornerRadius: 18))
 
-        case .connectedPaused, .completed:
-            // Compact Top Pill Bar (Variation B): "Target Limit Reached · At 84% (80% cap)" + Restart Pill
-            let reached = soc >= limit
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(reached ? "Target Limit Reached" : "Charging Stopped")
-                        .font(.system(size: 13.5, weight: .semibold))
+                    Button {
+                        showStopChargingConfirmation = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 10.5, weight: .bold))
+                            Text("Stop Charging")
+                                .font(.system(size: 14, weight: .semibold))
+                                .lineLimit(1)
+                        }
                         .foregroundStyle(palette.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-
-                    Text(reached ? "At \(soc)% (\(limit)% cap)" : "Cable ready · Press to resume")
-                        .font(.system(size: 12, weight: .regular))
-                        .nordicTabular()
-                        .foregroundStyle(palette.textSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
-                }
-
-                Spacer(minLength: 6)
-
-                Button {
-                    withAnimation(NordicAnimation.nordicEase(duration: 0.26)) {
-                        store.toggleCharging()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(
+                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                                .fill(palette.bgSurface)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                                .strokeBorder(palette.borderSubtle, lineWidth: 1)
+                        )
                     }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "bolt.fill")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text("Restart Charging")
-                            .font(.system(size: 13, weight: .semibold))
+                    .buttonStyle(NordicPressScaleStyle())
+                    .disabled(store.isCommandInFlight(.charging))
+                    .opacity(store.isCommandInFlight(.charging) ? 0.45 : 1.0)
+                }
+                .padding(16)
+                .nordicCard()
+
+            case .connectedPaused, .completed:
+                // Compact Top Pill Bar (Variation B): "Target Limit Reached · At 84% (80% cap)" + Restart Pill
+                let reached = soc >= limit
+                let isBusy = store.isCommandInFlight(.charging)
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(reached ? "Target Limit Reached" : "Charging Stopped")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(palette.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+
+                        Text(reached ? "At \(soc)% (\(limit)% cap)" : "Cable ready · Press to resume")
+                            .font(.system(size: 12, weight: .regular))
+                            .nordicTabular()
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
                     }
-                    .foregroundStyle(palette.mode == .night ? Color(hex: 0x06140E) : Color.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(palette.accentPine)
-                    )
-                    .fixedSize(horizontal: true, vertical: false)
+
+                    Spacer(minLength: 6)
+
+                    Button {
+                        withAnimation(NordicAnimation.nordicEase(duration: 0.26)) {
+                            store.setCharging(active: true)
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isBusy {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(palette.textOnAccent)
+                            } else {
+                                Image(systemName: "bolt.fill")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            Text(isBusy ? "Restarting…" : "Restart Charging")
+                                .font(.system(size: 13, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(palette.textOnAccent)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 44)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(palette.accentPine)
+                        )
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .buttonStyle(NordicPressScaleStyle())
+                    .disabled(!VehicleStateMachine.canRestartCharging(in: store.state) || isBusy)
+                    .opacity((!VehicleStateMachine.canRestartCharging(in: store.state) || isBusy) ? 0.45 : 1.0)
                 }
-                .buttonStyle(NordicPressScaleStyle())
+                .padding(.leading, 16)
+                .padding(.trailing, 12)
+                .padding(.vertical, 12)
+                .nordicCard()
+
+            case .unplugged:
+                // Compact Unplugged Pill Bar: "No Cable Connected" + Interactive Port Toggle Button
+                let isPortOpen = store.state.isChargePortOpen
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("No Cable Connected")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(palette.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+
+                        Text(isPortOpen ? "Charge port open · Type 2 / CCS2" : "Charge port closed · Type 2 / CCS2")
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                    }
+
+                    Spacer(minLength: 6)
+
+                    Button {
+                        withAnimation(NordicAnimation.nordicEase(duration: 0.26)) {
+                            store.toggleChargePort()
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: isPortOpen ? "bolt.circle.fill" : "bolt.circle")
+                                .font(.system(size: 13.5, weight: .semibold))
+                            Text(isPortOpen ? "Close Port" : "Open Port")
+                                .font(.system(size: 13, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(isPortOpen ? palette.accentPine : palette.textPrimary)
+                        .padding(.horizontal, 12)
+                        .frame(minWidth: 112, minHeight: 38)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(isPortOpen ? palette.accentPineSoft : palette.bgSurface)
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(isPortOpen ? palette.accentPineBorder : palette.borderSubtle, lineWidth: 1)
+                        )
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .buttonStyle(NordicPressScaleStyle())
+                    .accessibilityLabel(isPortOpen ? "Close Charge Port" : "Open Charge Port")
+                    .accessibilityHint("Double tap to toggle the charge port lid")
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, 12)
+                .padding(.vertical, 12)
+                .nordicCard()
             }
-            .padding(.leading, 16)
-            .padding(.trailing, 10)
-            .padding(.vertical, 10)
-            .background(cardSurface(cornerRadius: 20))
-
-        case .unplugged:
-            // Compact Unplugged Pill Bar: "No Cable Connected" + Read-Only Port Status Capsule
-            let isPortOpen = store.state.isChargePortOpen
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("No Cable Connected")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(palette.textPrimary)
-                        .lineLimit(1)
-
-                    Text("Type 2 AC / CCS2 DC port")
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(palette.textSecondary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 8)
-
-                HStack(spacing: 6) {
-                    Image(systemName: "bolt.circle")
-                        .font(.system(size: 13.5, weight: .semibold))
-                    Text(isPortOpen ? "Port Open" : "Port Closed")
-                        .font(.system(size: 12.5, weight: .semibold))
-                }
-                .foregroundStyle(isPortOpen ? palette.accentPine : palette.textSecondary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(isPortOpen ? palette.accentPineSoft : palette.bgSurface)
-                )
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(isPortOpen ? palette.accentPineBorder : palette.borderHairline, lineWidth: 1)
-                )
-            }
-            .padding(.leading, 16)
-            .padding(.trailing, 10)
-            .padding(.vertical, 10)
-            .background(cardSurface(cornerRadius: 20))
         }
+        .animation(NordicAnimation.snappyEase, value: store.state.chargingState)
     }
 
-    private func liveStatColumn(label: String, value: String, accent: Bool) -> some View {
+    private func liveStatColumn(label: String, value: String, accent: Bool, accentColor: Color? = nil) -> some View {
         VStack(spacing: 3) {
             Text(label)
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .tracking(0.8)
                 .foregroundStyle(palette.textTertiary)
+                .lineLimit(1)
             Text(value)
                 .font(.system(size: 15, weight: .semibold))
                 .nordicTabular()
-                .foregroundStyle(accent ? palette.accentPine : palette.textPrimary)
+                .foregroundStyle(accent ? (accentColor ?? palette.accentPine) : palette.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
+        .padding(.horizontal, 4)
         .frame(maxWidth: .infinity)
     }
 
@@ -530,6 +645,8 @@ public struct ChargingView: View {
                                     Text("\(queue.count)")
                                         .font(.system(size: 10.5, weight: .semibold))
                                         .nordicTabular()
+                                        .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
                                         .foregroundStyle(masterIsOn ? palette.accentPine : palette.textSecondary)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 1.5)
@@ -545,68 +662,81 @@ public struct ChargingView: View {
                             }
 
                             if let nextTrip {
-                                HStack(spacing: 5) {
-                                    Text("\(nextTrip.formattedDateLabel) · \(nextTrip.timeHHMM)")
-                                        .font(.system(size: 12.5, weight: .regular))
-                                        .nordicTabular()
-                                        .foregroundStyle(masterIsOn ? palette.accentPine : palette.textTertiary)
-                                        .lineLimit(1)
-
-                                    if queue.count > 1 {
-                                        Text("+\(queue.count - 1)")
-                                            .font(.system(size: 10.5, weight: .semibold))
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack(spacing: 5) {
+                                        Text("\(nextTrip.formattedDateLabel) · \(nextTrip.timeHHMM)")
+                                            .font(.system(size: 12.5, weight: .regular))
                                             .nordicTabular()
-                                            .foregroundStyle(palette.textSecondary)
+                                            .foregroundStyle(masterIsOn ? palette.accentPine : palette.textTertiary)
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.85)
+
+                                        if queue.count > 1 {
+                                            Text("+\(queue.count - 1)")
+                                                .font(.system(size: 10.5, weight: .semibold))
+                                                .nordicTabular()
+                                                .lineLimit(1)
+                                                .fixedSize(horizontal: true, vertical: false)
+                                                .foregroundStyle(palette.textSecondary)
+                                        }
                                     }
 
-                                    if nextTrip.batteryPreconditioning {
-                                        scheduleMicroBadge(
-                                            text: "Battery",
-                                            foreground: palette.accentPine,
-                                            background: palette.accentPineSoft
-                                        )
-                                    }
-
-                                    if nextTrip.acPreconditioning {
-                                        scheduleMicroBadge(text: "AC", foreground: ventSky, background: ventSkySoft)
-                                    }
-
-                                    if nextTrip.steeringWheelHeating {
-                                        scheduleMicroBadge(text: "Wheel", foreground: heatAmber, background: heatAmberSoft)
+                                    if nextTrip.batteryPreconditioning || nextTrip.acPreconditioning || nextTrip.steeringWheelHeating {
+                                        HStack(spacing: 4) {
+                                            if nextTrip.batteryPreconditioning {
+                                                scheduleMicroBadge(
+                                                    text: "Battery",
+                                                    foreground: palette.accentPine,
+                                                    background: palette.accentPineSoft
+                                                )
+                                            }
+                                            if nextTrip.acPreconditioning {
+                                                scheduleMicroBadge(text: "AC", foreground: palette.chargingBlue, background: palette.chargingBlueSoft)
+                                            }
+                                            if nextTrip.steeringWheelHeating {
+                                                scheduleMicroBadge(text: "Wheel", foreground: palette.heatAccent, background: palette.heatAccentSoft)
+                                            }
+                                        }
                                     }
                                 }
                             } else if !queue.isEmpty {
                                 Text("\(queue.count) scheduled · Paused")
                                     .font(.system(size: 12.5, weight: .regular))
+                                    .nordicTabular()
                                     .foregroundStyle(palette.textTertiary)
+                                    .lineLimit(1)
                             } else if plan.isEnabled {
-                                HStack(spacing: 5) {
+                                VStack(alignment: .leading, spacing: 4) {
                                     Text("\(plan.dayLabel) · \(plan.departureTime)")
                                         .font(.system(size: 12.5, weight: .regular))
                                         .nordicTabular()
                                         .foregroundStyle(palette.accentPine)
                                         .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
 
-                                    if plan.batteryPreconditioning {
-                                        scheduleMicroBadge(
-                                            text: "Battery",
-                                            foreground: palette.accentPine,
-                                            background: palette.accentPineSoft
-                                        )
-                                    }
-
-                                    if plan.acPreconditioning {
-                                        scheduleMicroBadge(text: "AC", foreground: ventSky, background: ventSkySoft)
-                                    }
-
-                                    if plan.steeringWheelHeating {
-                                        scheduleMicroBadge(text: "Wheel", foreground: heatAmber, background: heatAmberSoft)
+                                    if plan.batteryPreconditioning || plan.acPreconditioning || plan.steeringWheelHeating {
+                                        HStack(spacing: 4) {
+                                            if plan.batteryPreconditioning {
+                                                scheduleMicroBadge(
+                                                    text: "Battery",
+                                                    foreground: palette.accentPine,
+                                                    background: palette.accentPineSoft
+                                                )
+                                            }
+                                            if plan.acPreconditioning {
+                                                scheduleMicroBadge(text: "AC", foreground: palette.chargingBlue, background: palette.chargingBlueSoft)
+                                            }
+                                            if plan.steeringWheelHeating {
+                                                scheduleMicroBadge(text: "Wheel", foreground: palette.heatAccent, background: palette.heatAccentSoft)
+                                            }
+                                        }
                                     }
                                 }
                             } else {
                                 Text("Tap to schedule specific dates")
                                     .font(.system(size: 12.5, weight: .regular))
                                     .foregroundStyle(palette.textTertiary)
+                                    .lineLimit(1)
                             }
                         }
                     }
@@ -616,29 +746,24 @@ public struct ChargingView: View {
                 .buttonStyle(.plain)
 
                 // Master Parent Switch — enables or disables queued departure conditioning in one tap
-                Toggle("", isOn: Binding(
+                Toggle("Scheduled trip conditioning", isOn: Binding(
                     get: {
                         queue.isEmpty ? store.state.travelPlan.isEnabled : store.futureTripsMasterEnabled
                     },
                     set: { enabled in
                         if !queue.isEmpty {
                             store.setFutureTripsMasterEnabled(enabled)
+                        } else if enabled {
+                            withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
+                                if draftTripDate <= Date() {
+                                    draftTripDate = Self.defaultNextTripDate()
+                                }
+                                isEditingTravelPlan = true
+                            }
                         } else {
                             var updated = store.state.travelPlan
-                            updated.isEnabled = enabled
-                            updated.dayLabel = composerWeekdayLabel
-                            updated.departureTime = Self.hhmmString(from: draftTripDate)
-                            updated.batteryPreconditioning = draftTripBatteryPrecond
-                            updated.acPreconditioning = draftTripAC
-                            updated.steeringWheelHeating = draftTripWheelHeat
-                            updated.scheduledTimeMs = String(Int64(draftTripDate.timeIntervalSince1970 * 1000.0))
-                            updated.scheduleList = enabled
-                                ? [TravelScheduleSlot(
-                                    day: TravelScheduleSlot.isoWeekdayString(for: draftTripDate),
-                                    startTime: Self.hhmmString(from: draftTripDate),
-                                    timerActivation: "1"
-                                )]
-                                : []
+                            updated.isEnabled = false
+                            updated.scheduleList = []
                             store.setTravelPlan(updated)
                         }
                     }
@@ -648,9 +773,7 @@ public struct ChargingView: View {
             }
 
             if isEditingTravelPlan {
-                Rectangle()
-                    .fill(palette.borderHairline)
-                    .frame(height: 1)
+                NordicHairline()
 
                 // Section A: Queued Future Trips List
                 if !queue.isEmpty {
@@ -659,29 +782,23 @@ public struct ChargingView: View {
                             queuedTripRow(trip: trip)
 
                             if idx < queue.count - 1 {
-                                Rectangle()
-                                    .fill(palette.borderHairline)
-                                    .frame(height: 1)
-                                    .padding(.horizontal, 10)
+                                NordicHairline(inset: 10)
                             }
                         }
                     }
                     .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                             .fill(palette.bgSurface)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                             .strokeBorder(palette.borderHairline, lineWidth: 1)
                     )
                 }
 
                 // Section B: Add Specific Future Date Composer
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("ADD FUTURE TRIP")
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(palette.textTertiary)
+                    NordicSectionHeader(title: "ADD FUTURE TRIP")
 
                     HStack(spacing: 8) {
                         Text("Departure")
@@ -689,7 +806,7 @@ public struct ChargingView: View {
                             .foregroundStyle(palette.textSecondary)
                         Spacer()
                         DatePicker(
-                            "",
+                            "Departure date and time",
                             selection: $draftTripDate,
                             in: Date()...,
                             displayedComponents: [.date, .hourAndMinute]
@@ -736,6 +853,8 @@ public struct ChargingView: View {
                                 Text("\(selectedCount)/3")
                                     .font(.system(size: 11, weight: .semibold))
                                     .nordicTabular()
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                                     .foregroundStyle(selectedCount > 0 ? palette.accentPine : palette.textTertiary)
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 3)
@@ -759,7 +878,7 @@ public struct ChargingView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 tripOptionCheckboxRow(
                                     isSelected: $draftTripBatteryPrecond,
-                                    badgeText: "BATTERY",
+                                    badgeText: "Battery",
                                     badgeForeground: palette.accentPine,
                                     badgeBackground: palette.accentPineSoft,
                                     title: "Battery Preconditioning",
@@ -769,17 +888,17 @@ public struct ChargingView: View {
                                 tripOptionCheckboxRow(
                                     isSelected: $draftTripAC,
                                     badgeText: "AC",
-                                    badgeForeground: ventSky,
-                                    badgeBackground: ventSkySoft,
+                                    badgeForeground: palette.chargingBlue,
+                                    badgeBackground: palette.chargingBlueSoft,
                                     title: "Cabin Preconditioning",
                                     subtitle: "Heat or cool cabin to target temperature"
                                 )
 
                                 tripOptionCheckboxRow(
                                     isSelected: $draftTripWheelHeat,
-                                    badgeText: "WHEEL",
-                                    badgeForeground: heatAmber,
-                                    badgeBackground: heatAmberSoft,
+                                    badgeText: "Wheel",
+                                    badgeForeground: palette.heatAccent,
+                                    badgeBackground: palette.heatAccentSoft,
                                     title: "Steering Wheel Heating",
                                     subtitle: "Warm steering rim alongside departure plan"
                                 )
@@ -788,11 +907,11 @@ public struct ChargingView: View {
                     }
                     .padding(12)
                     .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                             .fill(palette.bgSurface)
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                             .strokeBorder(palette.borderHairline, lineWidth: 1)
                     )
 
@@ -813,23 +932,24 @@ public struct ChargingView: View {
                             Image(systemName: "plus.circle.fill")
                                 .font(.system(size: 13.5, weight: .semibold))
                             Text("Add Scheduled Trip")
-                                .font(.system(size: 13.5, weight: .semibold))
+                                .font(.system(size: 14, weight: .semibold))
+                                .lineLimit(1)
                         }
                         .foregroundStyle(palette.accentPine)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
+                        .frame(height: 44)
                         .background(
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                                 .fill(palette.accentPineSoft)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                                 .strokeBorder(palette.accentPineBorder, lineWidth: 1)
                         )
                     }
                     .buttonStyle(NordicPressScaleStyle())
-                    .disabled(selectedCount == 0)
-                    .opacity(selectedCount == 0 ? 0.45 : 1.0)
+                    .disabled(selectedCount == 0 || draftTripDate <= Date())
+                    .opacity((selectedCount == 0 || draftTripDate <= Date()) ? 0.45 : 1.0)
                 }
 
                 // Section C: Concise Auto-Promotion Note
@@ -840,7 +960,7 @@ public struct ChargingView: View {
             }
         }
         .padding(16)
-        .background(cardSurface(cornerRadius: 18))
+        .nordicCard()
     }
 
     private func queuedTripRow(trip: FutureTripSchedule) -> some View {
@@ -858,21 +978,23 @@ public struct ChargingView: View {
             statusBg = palette.accentPineSoft
         } else {
             statusLabel = "Queued"
-            statusFg = heatAmber
-            statusBg = heatAmberSoft
+            statusFg = palette.heatAccent
+            statusBg = palette.heatAccentSoft
         }
 
-        return HStack(spacing: 10) {
+        return HStack(spacing: 4) {
             Button {
                 withAnimation(NordicAnimation.nordicEase(duration: 0.18)) {
                     store.toggleFutureTrip(id: trip.id)
                 }
             } label: {
                 nordicCheckbox(isChecked: trip.isEnabled, isIndeterminate: false)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Include trip \(trip.formattedDateLabel) \(trip.timeHHMM)")
+            .accessibilityValue(trip.isEnabled ? "Included" : "Paused")
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
@@ -881,6 +1003,7 @@ public struct ChargingView: View {
                         .nordicTabular()
                         .foregroundStyle(trip.isEnabled ? palette.textPrimary : palette.textTertiary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
 
                     scheduleMicroBadge(text: statusLabel, foreground: statusFg, background: statusBg)
                 }
@@ -890,10 +1013,10 @@ public struct ChargingView: View {
                         scheduleMicroBadge(text: "Battery", foreground: palette.accentPine, background: palette.accentPineSoft)
                     }
                     if trip.acPreconditioning {
-                        scheduleMicroBadge(text: "AC", foreground: ventSky, background: ventSkySoft)
+                        scheduleMicroBadge(text: "AC", foreground: palette.chargingBlue, background: palette.chargingBlueSoft)
                     }
                     if trip.steeringWheelHeating {
-                        scheduleMicroBadge(text: "Wheel", foreground: heatAmber, background: heatAmberSoft)
+                        scheduleMicroBadge(text: "Wheel", foreground: palette.heatAccent, background: palette.heatAccentSoft)
                     }
                 }
             }
@@ -901,21 +1024,19 @@ public struct ChargingView: View {
             Spacer(minLength: 4)
 
             Button {
-                withAnimation(NordicAnimation.nordicEase(duration: 0.2)) {
-                    store.deleteFutureTrip(id: trip.id)
-                }
+                tripPendingDeletion = trip
             } label: {
                 Image(systemName: "trash")
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(palette.textTertiary)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Delete trip \(trip.formattedDateLabel) \(trip.timeHHMM)")
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 4)
+        .padding(.vertical, 3)
     }
 
     private func tripOptionCheckboxRow(
@@ -969,11 +1090,11 @@ public struct ChargingView: View {
             if isChecked {
                 Image(systemName: "checkmark")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(palette.mode == .night ? Color(hex: 0x06140E) : Color.white)
+                    .foregroundStyle(palette.textOnAccent)
             } else if isIndeterminate {
                 Image(systemName: "minus")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(palette.mode == .night ? Color(hex: 0x06140E) : Color.white)
+                    .foregroundStyle(palette.textOnAccent)
             }
         }
     }
@@ -982,6 +1103,8 @@ public struct ChargingView: View {
         Text(text)
             .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(foreground)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(
@@ -996,15 +1119,16 @@ public struct ChargingView: View {
         let soc = store.state.stateOfChargePercent
         let limit = displayedLimit
         let dynamicRangeKm = estimatedRealRangeKm(for: limit)
-        let isDailyOptimal = limit < 90
+        let isDailyOptimal = limit <= 80
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("CHARGE TARGET")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .tracking(0.8)
+                        .font(.system(size: 11, weight: .medium))
+                        .tracking(0.88)
                         .foregroundStyle(palette.textTertiary)
+                        .lineLimit(1)
 
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text("\(limit)%")
@@ -1019,14 +1143,15 @@ public struct ChargingView: View {
                                 .foregroundStyle(palette.textTertiary)
 
                             Text("\(km) km")
-                                .font(.system(size: 16.5, weight: .semibold))
+                                .font(.system(size: 16, weight: .semibold))
                                 .nordicTabular()
                                 .foregroundStyle(palette.accentPine)
                                 .contentTransition(.numericText(value: Double(km)))
                         }
                     }
                     .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .minimumScaleFactor(0.75)
+                    .allowsTightening(true)
                 }
 
                 Spacer(minLength: 4)
@@ -1038,8 +1163,9 @@ public struct ChargingView: View {
                             : (limit <= 90 ? "Extended Zone" : "Full Trip Zone")
                     )
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(limit <= 80 ? palette.accentPine : heatAmber)
+                    .foregroundStyle(limit <= 80 ? palette.accentPine : palette.heatAccent)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
                     // 1-Tap Quick Limit Presets
                     HStack(spacing: 5) {
@@ -1051,11 +1177,12 @@ public struct ChargingView: View {
                                 store.setChargeLimit(preset)
                             } label: {
                                 Text("\(preset)%")
-                                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                                    .font(.system(size: 11.5, weight: .semibold))
                                     .nordicTabular()
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                                     .foregroundStyle(isSelected ? palette.accentPine : palette.textSecondary)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 5)
+                                    .frame(minWidth: 46, minHeight: 44)
                                     .background(
                                         Capsule(style: .continuous)
                                             .fill(isSelected ? palette.accentPineSoft : palette.bgSurface)
@@ -1067,10 +1194,14 @@ public struct ChargingView: View {
                                                 lineWidth: 1
                                             )
                                     )
+                                    .contentShape(Capsule())
                             }
                             .buttonStyle(NordicPressScaleStyle())
+                            .accessibilityLabel("\(preset) percent charge limit")
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
+                    .layoutPriority(1)
                 }
             }
 
@@ -1083,7 +1214,7 @@ public struct ChargingView: View {
                 chargingPulse: chargingPulse,
                 selectableRange: 50...100,
                 step: 5,
-                amberZoneColor: heatAmber
+                amberZoneColor: palette.heatAccent
             ) { committedLimit in
                 if committedLimit != store.state.chargeLimitPercent {
                     store.setChargeLimit(committedLimit)
@@ -1093,18 +1224,32 @@ public struct ChargingView: View {
             // Proportionally Aligned 0–100% Scale Labels
             GeometryReader { geo in
                 let w = geo.size.width
+                let thumbInset: CGFloat = 13
+                let usableWidth = max(1, w - thumbInset * 2)
                 ZStack(alignment: .leading) {
                     Text("0%")
-                        .position(x: 10, y: 7)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
                     Text("50%")
-                        .position(x: w * 0.50, y: 7)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .position(x: thumbInset + usableWidth * 0.50, y: 7)
+
                     Text("80%")
                         .fontWeight(.semibold)
                         .foregroundStyle(palette.accentPine)
-                        .position(x: w * 0.80, y: 7)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .position(x: thumbInset + usableWidth * 0.80, y: 7)
+
                     Text("100%")
-                        .position(x: w - 16, y: 7)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
+                .frame(height: 14)
             }
             .frame(height: 14)
             .font(.system(size: 10.5, weight: .medium))
@@ -1115,11 +1260,11 @@ public struct ChargingView: View {
             HStack(spacing: 6) {
                 Image(systemName: isDailyOptimal ? "leaf.fill" : "road.lanes")
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(isDailyOptimal ? palette.accentPine : heatAmber)
+                    .foregroundStyle(isDailyOptimal ? palette.accentPine : palette.heatAccent)
 
                 Text(
                     isDailyOptimal
-                        ? "Keep daily limit below 90% for optimal NMC longevity."
+                        ? "Keep daily limit at or below 80% for optimal NMC longevity."
                         : "Extended range active — ideal for long highway trips."
                 )
                 .font(.system(size: 11.5, weight: .regular))
@@ -1128,7 +1273,7 @@ public struct ChargingView: View {
             }
         }
         .padding(16)
-        .background(cardSurface(cornerRadius: 18))
+        .nordicCard()
     }
 
     // MARK: - 5. Scheduled Charging Card (Full-Width — Below Charge Target)
@@ -1141,6 +1286,11 @@ public struct ChargingView: View {
                 Button {
                     withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
                         isEditingChargingPlan.toggle()
+                        if !isEditingChargingPlan {
+                            draftChargeStart = Self.dateFromHHMM(store.state.chargingPlan.startTime)
+                            draftChargeEnd = Self.dateFromHHMM(store.state.chargingPlan.endTime)
+                            showChargingWindowError = false
+                        }
                     }
                 } label: {
                     HStack(spacing: 12) {
@@ -1169,13 +1319,11 @@ public struct ChargingView: View {
                 }
                 .buttonStyle(.plain)
 
-                Toggle("", isOn: Binding(
+                Toggle("Scheduled charging", isOn: Binding(
                     get: { store.state.chargingPlan.isEnabled },
                     set: { enabled in
                         var updated = store.state.chargingPlan
                         updated.isEnabled = enabled
-                        updated.startTime = Self.hhmmString(from: draftChargeStart)
-                        updated.endTime = Self.hhmmString(from: draftChargeEnd)
                         store.setChargingPlan(updated)
                     }
                 ))
@@ -1184,54 +1332,66 @@ public struct ChargingView: View {
             }
 
             if isEditingChargingPlan {
-                Rectangle()
-                    .fill(palette.borderHairline)
-                    .frame(height: 1)
+                NordicHairline()
 
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("START")
-                            .font(.system(size: 10, weight: .semibold))
-                            .tracking(0.8)
+                            .font(.system(size: 11, weight: .medium))
+                            .tracking(0.88)
                             .foregroundStyle(palette.textTertiary)
-                        DatePicker("", selection: $draftChargeStart, displayedComponents: .hourAndMinute)
+                        DatePicker("Charging window start time", selection: $draftChargeStart, displayedComponents: .hourAndMinute)
                             .labelsHidden()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text("END")
-                            .font(.system(size: 10, weight: .semibold))
-                            .tracking(0.8)
+                            .font(.system(size: 11, weight: .medium))
+                            .tracking(0.88)
                             .foregroundStyle(palette.textTertiary)
-                        DatePicker("", selection: $draftChargeEnd, displayedComponents: .hourAndMinute)
+                        DatePicker("Charging window end time", selection: $draftChargeEnd, displayedComponents: .hourAndMinute)
                             .labelsHidden()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.top, 2)
 
+                if showChargingWindowError {
+                    Text("Start and end times must be different.")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(palette.sentryRed)
+                }
+
                 Button {
+                    let startHHMM = Self.hhmmString(from: draftChargeStart)
+                    let endHHMM = Self.hhmmString(from: draftChargeEnd)
+                    guard startHHMM != endHHMM else {
+                        showChargingWindowError = true
+                        return
+                    }
+                    showChargingWindowError = false
                     var updated = store.state.chargingPlan
                     updated.isEnabled = true
-                    updated.startTime = Self.hhmmString(from: draftChargeStart)
-                    updated.endTime = Self.hhmmString(from: draftChargeEnd)
+                    updated.startTime = startHHMM
+                    updated.endTime = endHHMM
                     store.setChargingPlan(updated)
                     withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
                         isEditingChargingPlan = false
                     }
                 } label: {
                     Text("Save Charging Window")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
+                        .lineLimit(1)
                         .foregroundStyle(palette.accentPine)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .frame(height: 44)
                         .background(
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                                 .fill(palette.accentPineSoft)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                                 .strokeBorder(palette.accentPineBorder, lineWidth: 1)
                         )
                 }
@@ -1239,35 +1399,20 @@ public struct ChargingView: View {
             }
         }
         .padding(16)
-        .background(cardSurface(cornerRadius: 18))
+        .nordicCard()
     }
 
     // MARK: - 6. Battery Architecture Spec Caption
 
     private var batterySpecCaption: some View {
-        Text("100 kWh NMC (94 kWh usable) · 800V DC · 22 kW 3-Phase AC")
+        let specs = store.state.specs
+        return Text(String(format: "%.0f kWh %@ (%.0f kWh usable) · 800V DC · %.0f kW 3-Phase AC", specs.grossBatteryKWh, specs.batteryChemistry, specs.usableBatteryKWh, specs.maxACPowerKW))
             .font(.system(size: 11, weight: .regular))
+            .nordicTabular()
             .foregroundStyle(palette.textTertiary)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .padding(.top, 2)
-    }
-
-    // MARK: - Refined Light / Dark Card Surface
-
-    private func cardSurface(cornerRadius: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(palette.bgElevated)
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(palette.borderHairline, lineWidth: 1)
-            )
-            .shadow(
-                color: palette.mode == .frost ? Color.black.opacity(0.045) : Color.clear,
-                radius: 12,
-                x: 0,
-                y: 4
-            )
     }
 
     // MARK: - Time Parsing Helpers
@@ -1304,6 +1449,7 @@ public struct ChargingView: View {
 /// once when the user lifts their finger.
 private struct UnifiedBatteryLimitBar: View {
     @Environment(\.nordicPalette) private var palette
+    @GestureState private var isDraggingGesture = false
 
     let socPercent: Int
     @Binding var limitPercent: Int
@@ -1325,6 +1471,7 @@ private struct UnifiedBatteryLimitBar: View {
             let limitRatio = CGFloat(min(max(Double(limitPercent) / 100.0, 0), 1))
             let socWidth = width * socRatio
             let limitX = min(max(thumbWidth / 2, width * limitRatio), width - thumbWidth / 2)
+            let activeThumbAccent = limitPercent <= 80 ? palette.accentPine : amberZoneColor
 
             ZStack(alignment: .leading) {
                 // 1. Track Background (0–100% battery pack body) with Daily/Extended bottom zone accents
@@ -1384,7 +1531,7 @@ private struct UnifiedBatteryLimitBar: View {
                     .frame(width: 2.5, height: barHeight + 6)
                     .clipShape(Capsule())
                     .position(
-                        x: limitPercent >= 100 ? (width - 2) : (width * limitRatio),
+                        x: limitX,
                         y: geo.size.height / 2
                     )
 
@@ -1393,35 +1540,31 @@ private struct UnifiedBatteryLimitBar: View {
                     .frame(width: thumbWidth, height: thumbWidth)
                     .overlay(
                         Circle()
-                            .strokeBorder(palette.accentPine, lineWidth: isDragging ? 3 : 2.4)
+                            .strokeBorder(activeThumbAccent, lineWidth: isDragging ? 3 : 2.4)
                     )
                     .overlay(
                         Circle()
-                            .fill(palette.accentPine)
+                            .fill(activeThumbAccent)
                             .frame(width: 7, height: 7)
                     )
                     .shadow(color: Color.black.opacity(palette.mode == .night ? 0.45 : 0.18), radius: 5, y: 2)
                     .scaleEffect(isDragging ? 1.12 : 1.0)
                     .position(x: limitX, y: geo.size.height / 2)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.78), value: isDragging)
+                    .animation(NordicAnimation.interactiveSpring, value: isDragging)
             }
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
+                    .updating($isDraggingGesture) { _, state, _ in
+                        state = true
+                    }
                     .onChanged { gesture in
-                        if !isDragging {
-                            isDragging = true
-                        }
                         let progress = min(max(Double(gesture.location.x / width), 0.0), 1.0)
                         let rawPercent = progress * 100.0
                         let snapped = Int((rawPercent / Double(step)).rounded()) * step
                         let clamped = min(selectableRange.upperBound, max(selectableRange.lowerBound, snapped))
                         if clamped != limitPercent {
                             limitPercent = clamped
-                            #if canImport(UIKit)
-                            let generator = UISelectionFeedbackGenerator()
-                            generator.selectionChanged()
-                            #endif
                         }
                     }
                     .onEnded { _ in
@@ -1429,10 +1572,15 @@ private struct UnifiedBatteryLimitBar: View {
                         onCommit(limitPercent)
                     }
             )
+            .onChange(of: isDraggingGesture) { _, dragging in
+                isDragging = dragging
+            }
         }
-        .frame(height: 36)
+        .frame(height: 44)
+        .sensoryFeedback(.selection, trigger: limitPercent)
         .accessibilityElement()
-        .accessibilityLabel("Battery \(socPercent) percent, charge target \(limitPercent) percent")
+        .accessibilityLabel("Charge target limit")
+        .accessibilityValue("\(limitPercent) percent, battery at \(socPercent) percent")
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment:

@@ -18,64 +18,19 @@ public enum VehicleCameraAngle: String, CaseIterable, Codable, Sendable, Identif
     }
 
     /// Resolves the highest-priority full-scene studio photograph for the current vehicle state
-    /// and theme (Light / Dark), automatically using dedicated full-scene renders as they are bundled.
+    /// and theme (Light / Dark) via `VehicleStateMachine`.
     public func resolvedStudioAssetName(
         for state: VehicleState,
         isDarkMode: Bool,
         assetExists: (String) -> Bool
     ) -> (name: String, isFullDarkStudio: Bool) {
-        var baseCandidates: [String] = []
-
-        switch self {
-        case .front34:
-            if state.isFrunkOpen {
-                baseCandidates.append("zeekr7x-hero-frunk-open")
-            }
-            if state.isWindowsVented {
-                baseCandidates.append("zeekr7x-hero-windows-vented")
-            }
-            if state.isCharging || state.isChargePortOpen {
-                baseCandidates.append("zeekr7x-hero-charging")
-            }
-            baseCandidates.append("zeekr7x-hero")
-
-        case .side:
-            if state.isWindowsVented {
-                baseCandidates.append("zeekr7x-side-windows-vented")
-            }
-            baseCandidates.append("zeekr7x-side")
-
-        case .rear34:
-            if state.isTailgateOpen {
-                baseCandidates.append("zeekr7x-rear34-tailgate-open")
-            }
-            if state.isCharging || state.isChargePortOpen {
-                baseCandidates.append("zeekr7x-rear34-charging")
-            }
-            if state.isPanoramicSunshadeClosed {
-                baseCandidates.append("zeekr7x-rear34-sunshade-closed")
-            }
-            baseCandidates.append("zeekr7x-rear34")
-        }
-
-        for base in baseCandidates {
-            if isDarkMode {
-                let darkName = "\(base)-dark"
-                if assetExists(darkName) {
-                    return (darkName, true)
-                }
-            } else {
-                let lightName = "\(base)-light"
-                if assetExists(lightName) {
-                    return (lightName, false)
-                }
-            }
-            if assetExists(base) {
-                return (base, false)
-            }
-        }
-
-        return (assetName, false)
+        let snapshot = VehicleStateMachine.stageSnapshot(
+            for: state,
+            angle: self,
+            isDarkMode: isDarkMode,
+            assetExists: assetExists
+        )
+        return (snapshot.assetName, snapshot.isFullDarkStudio)
     }
 
     public var title: String {
@@ -411,19 +366,44 @@ public struct ChargingSchedulePlan: Equatable, Codable, Sendable {
     public var endTime: String
     public var bcCycleActive: Bool
     public var bcTempActive: Bool
+    public var target: String
+    public var timerId: String
+    public var scheduledTime: String
 
     public init(
         isEnabled: Bool = false,
         startTime: String = "01:15",
         endTime: String = "06:45",
         bcCycleActive: Bool = false,
-        bcTempActive: Bool = false
+        bcTempActive: Bool = false,
+        target: String = "2",
+        timerId: String = "2",
+        scheduledTime: String = ""
     ) {
         self.isEnabled = isEnabled
         self.startTime = startTime
         self.endTime = endTime
         self.bcCycleActive = bcCycleActive
         self.bcTempActive = bcTempActive
+        self.target = target
+        self.timerId = timerId
+        self.scheduledTime = scheduledTime
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case isEnabled, startTime, endTime, bcCycleActive, bcTempActive, target, timerId, scheduledTime
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? false
+        self.startTime = try container.decodeIfPresent(String.self, forKey: .startTime) ?? "01:15"
+        self.endTime = try container.decodeIfPresent(String.self, forKey: .endTime) ?? "06:45"
+        self.bcCycleActive = try container.decodeIfPresent(Bool.self, forKey: .bcCycleActive) ?? false
+        self.bcTempActive = try container.decodeIfPresent(Bool.self, forKey: .bcTempActive) ?? false
+        self.target = try container.decodeIfPresent(String.self, forKey: .target) ?? "2"
+        self.timerId = try container.decodeIfPresent(String.self, forKey: .timerId) ?? "2"
+        self.scheduledTime = try container.decodeIfPresent(String.self, forKey: .scheduledTime) ?? ""
     }
 
     public var windowSummary: String {
@@ -446,10 +426,10 @@ public struct TravelScheduleSlot: Equatable, Codable, Sendable {
         self.timerActivation = timerActivation
     }
 
-    /// Maps `Calendar.current.component(.weekday, from:)` (`1` = Sun ... `7` = Sat)
+    /// Maps `calendar.component(.weekday, from:)` (`1` = Sun ... `7` = Sat)
     /// to EU TSP ISO weekday strings (`"1"` = Mon ... `"6"` = Sat, `"7"` = Sun).
-    public static func isoWeekdayString(for date: Date) -> String {
-        let weekday = Calendar.current.component(.weekday, from: date)
+    public static func isoWeekdayString(for date: Date, calendar: Calendar = .current) -> String {
+        let weekday = calendar.component(.weekday, from: date)
         switch weekday {
         case 1: return "7"
         case 2...7: return String(weekday - 1)
@@ -569,17 +549,48 @@ public struct FutureTripSchedule: Equatable, Codable, Sendable, Identifiable {
         self.repeatWeekly = repeatWeekly
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case id, departureDate, isEnabled, batteryPreconditioning, acPreconditioning, steeringWheelHeating, repeatWeekly
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.departureDate = try container.decodeIfPresent(Date.self, forKey: .departureDate) ?? Date()
+        self.isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+        self.batteryPreconditioning = try container.decodeIfPresent(Bool.self, forKey: .batteryPreconditioning) ?? true
+        self.acPreconditioning = try container.decodeIfPresent(Bool.self, forKey: .acPreconditioning) ?? true
+        self.steeringWheelHeating = try container.decodeIfPresent(Bool.self, forKey: .steeringWheelHeating) ?? false
+        self.repeatWeekly = try container.decodeIfPresent(Bool.self, forKey: .repeatWeekly) ?? false
+    }
+
+    public var hasAnyOption: Bool {
+        batteryPreconditioning || acPreconditioning || steeringWheelHeating
+    }
+
+    public func isoWeekdayString(calendar: Calendar = .current) -> String {
+        TravelScheduleSlot.isoWeekdayString(for: departureDate, calendar: calendar)
+    }
+
     public var isoWeekdayString: String {
-        TravelScheduleSlot.isoWeekdayString(for: departureDate)
+        isoWeekdayString(calendar: .current)
+    }
+
+    public func weekdayShortLabel(calendar: Calendar = .current) -> String {
+        TravelScheduleSlot.weekdayShortLabel(for: isoWeekdayString(calendar: calendar))
     }
 
     public var weekdayShortLabel: String {
-        TravelScheduleSlot.weekdayShortLabel(for: isoWeekdayString)
+        weekdayShortLabel(calendar: .current)
+    }
+
+    public func timeHHMM(calendar: Calendar = .current) -> String {
+        let comps = calendar.dateComponents([.hour, .minute], from: departureDate)
+        return String(format: "%02d:%02d", comps.hour ?? 8, comps.minute ?? 0)
     }
 
     public var timeHHMM: String {
-        let comps = Calendar.current.dateComponents([.hour, .minute], from: departureDate)
-        return String(format: "%02d:%02d", comps.hour ?? 8, comps.minute ?? 0)
+        timeHHMM(calendar: .current)
     }
 
     public var epochMsString: String {
@@ -591,19 +602,21 @@ public struct FutureTripSchedule: Equatable, Codable, Sendable, Identifiable {
         return departureDate < now.addingTimeInterval(-15 * 60)
     }
 
-    /// 6.5-day window guarantees a same-weekday schedule 7+ days out never collides early.
+    /// 6.5-day window guarantees a same-weekday schedule 7+ days out never collides early,
+    /// including future-dated `repeatWeekly` series whose first occurrence is more than 6.5 days away.
     public func isWithinCarWindow(relativeTo now: Date = Date()) -> Bool {
-        if repeatWeekly { return true }
+        if repeatWeekly {
+            return departureDate <= now.addingTimeInterval(156 * 3600)
+        }
         return departureDate >= now.addingTimeInterval(-15 * 60)
             && departureDate <= now.addingTimeInterval(156 * 3600)
     }
 
     /// Next wall-clock occurrence used for chronological sorting and car promotion.
-    public func nextOccurrence(relativeTo now: Date = Date()) -> Date {
+    public func nextOccurrence(relativeTo now: Date = Date(), calendar: Calendar = .current) -> Date {
         if !repeatWeekly || departureDate >= now.addingTimeInterval(-15 * 60) {
             return departureDate
         }
-        let calendar = Calendar.current
         let targetWeekday = calendar.component(.weekday, from: departureDate)
         let timeComps = calendar.dateComponents([.hour, .minute], from: departureDate)
         var searchComps = DateComponents()
@@ -618,20 +631,22 @@ public struct FutureTripSchedule: Equatable, Codable, Sendable, Identifiable {
         ) ?? departureDate
     }
 
-    public var formattedDateLabel: String {
+    public func formattedDateLabel(relativeTo now: Date = Date(), calendar: Calendar = .current) -> String {
         if repeatWeekly {
-            return "Every \(weekdayShortLabel)"
+            return "Every \(weekdayShortLabel(calendar: calendar))"
         }
-        let calendar = Calendar.current
-        if calendar.isDateInToday(departureDate) {
+        if calendar.isDate(departureDate, inSameDayAs: now) {
             return "Today"
         }
-        if calendar.isDateInTomorrow(departureDate) {
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
+           calendar.isDate(departureDate, inSameDayAs: tomorrow) {
             return "Tomorrow"
         }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEE, MMM d"
-        return formatter.string(from: departureDate)
+        return departureDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+    }
+
+    public var formattedDateLabel: String {
+        formattedDateLabel(relativeTo: Date(), calendar: .current)
     }
 }
 
@@ -665,6 +680,29 @@ public struct VehicleLocation: Equatable, Codable, Sendable {
     }
 
     public static let stockholmDefault = VehicleLocation()
+}
+
+public enum TirePressureStatus: Equatable, Sendable {
+    case unavailable
+    case low
+    case nominal
+    case high
+
+    public static func from(bar: Double) -> TirePressureStatus {
+        guard bar.isFinite, bar > 0.1 else { return .unavailable }
+        if bar < 2.3 { return .low }
+        if bar > 3.2 { return .high }
+        return .nominal
+    }
+
+    public var label: String {
+        switch self {
+        case .unavailable: return "—"
+        case .low: return "Low"
+        case .nominal: return "Nominal"
+        case .high: return "High"
+        }
+    }
 }
 
 public struct TirePressures: Equatable, Codable, Sendable {
@@ -826,6 +864,8 @@ public struct VehicleState: Equatable, Codable, Sendable {
     public var isFrunkOpen: Bool
     public var isTailgateOpen: Bool
     public var isSentryArmed: Bool
+    /// HV battery thermal preconditioning (`ZAN`), read back from `hvBatteryPreHeatingActive`.
+    public var isBatteryPreconditioningActive: Bool
     public var isWindowsVented: Bool
     public var suspensionHeight: SuspensionHeight
     public var doors: DoorSet
@@ -839,6 +879,10 @@ public struct VehicleState: Equatable, Codable, Sendable {
     public var twelveVoltBatteryV: Double?
     public var osVersion: String?
     public var plateNumber: String?
+    public var hasConfirmedLocation: Bool
+    public var hasConfirmedLockStatus: Bool
+    public var hasConfirmedExteriorTemp: Bool
+    public var isFreshTelemetry: Bool
 
     public var isRearSeatsHeated: Bool {
         get { rearLeftSeatHeatLevel > 0 || rearRightSeatHeatLevel > 0 }
@@ -901,11 +945,12 @@ public struct VehicleState: Equatable, Codable, Sendable {
         chargingPlan: ChargingSchedulePlan = ChargingSchedulePlan(),
         travelPlan: TravelSchedulePlan = TravelSchedulePlan(),
         isV2LActive: Bool = false,
-        isScheduledDepartureActive: Bool = true,
-        scheduledDepartureSummary: String = "Weekdays · 07:30 · Precondition",
+        isScheduledDepartureActive: Bool = false,
+        scheduledDepartureSummary: String = "",
         isFrunkOpen: Bool = false,
         isTailgateOpen: Bool = false,
         isSentryArmed: Bool = false,
+        isBatteryPreconditioningActive: Bool = false,
         isWindowsVented: Bool = false,
         suspensionHeight: SuspensionHeight = .standard,
         doors: DoorSet = DoorSet(),
@@ -918,7 +963,11 @@ public struct VehicleState: Equatable, Codable, Sendable {
         odometerKm: Int? = nil,
         twelveVoltBatteryV: Double? = nil,
         osVersion: String? = nil,
-        plateNumber: String? = nil
+        plateNumber: String? = nil,
+        hasConfirmedLocation: Bool = true,
+        hasConfirmedLockStatus: Bool = true,
+        hasConfirmedExteriorTemp: Bool = true,
+        isFreshTelemetry: Bool = true
     ) {
         self.specs = specs
         self.stateOfChargePercent = stateOfChargePercent
@@ -953,6 +1002,7 @@ public struct VehicleState: Equatable, Codable, Sendable {
         self.isFrunkOpen = isFrunkOpen
         self.isTailgateOpen = isTailgateOpen
         self.isSentryArmed = isSentryArmed
+        self.isBatteryPreconditioningActive = isBatteryPreconditioningActive
         self.isWindowsVented = isWindowsVented
         self.suspensionHeight = suspensionHeight
         self.doors = doors
@@ -966,9 +1016,36 @@ public struct VehicleState: Equatable, Codable, Sendable {
         self.twelveVoltBatteryV = twelveVoltBatteryV
         self.osVersion = osVersion
         self.plateNumber = plateNumber
+        self.hasConfirmedLocation = hasConfirmedLocation
+        self.hasConfirmedLockStatus = hasConfirmedLockStatus
+        self.hasConfirmedExteriorTemp = hasConfirmedExteriorTemp
+        self.isFreshTelemetry = isFreshTelemetry
     }
 
     public static let defaultMock = VehicleState()
+
+    /// Neutral baseline used when parsing live EU TSP payloads so absent fields never
+    /// inherit fabricated Stockholm demo coordinates or mock tire pressures.
+    public static let emptyLiveBaseline = VehicleState(
+        stateOfChargePercent: 0,
+        chargeLimitPercent: 80,
+        isLocked: true,
+        isClimateActive: false,
+        driverTempC: 21.0,
+        passengerTempC: 21.0,
+        rearTempC: 21.0,
+        interiorTempC: 20.0,
+        exteriorTempC: 10.0,
+        pm25Micrograms: 0,
+        isScheduledDepartureActive: false,
+        scheduledDepartureSummary: "",
+        location: VehicleLocation(locality: "", latitude: 0, longitude: 0),
+        tirePressures: TirePressures(frontLeftBar: 0, frontRightBar: 0, rearLeftBar: 0, rearRightBar: 0),
+        hasConfirmedLocation: false,
+        hasConfirmedLockStatus: false,
+        hasConfirmedExteriorTemp: false,
+        isFreshTelemetry: false
+    )
 
     // MARK: Derived Telemetry & Formatting
 
@@ -1001,27 +1078,18 @@ public struct VehicleState: Equatable, Codable, Sendable {
     }
 
     public var liveChargePowerKW: Double {
-        guard isCharging else { return 0.0 }
-        if let reportedChargePowerKW, reportedChargePowerKW > 0 {
-            return reportedChargePowerKW
+        guard isCharging, let reportedChargePowerKW, reportedChargePowerKW > 0 else {
+            return 0.0
         }
-        switch chargeMode {
-        case .ac22kW: return 22.0
-        case .dc420kW: return 362.0
-        }
+        return reportedChargePowerKW
     }
 
     public var liveChargePowerLabel: String {
         guard isCharging else { return "0.0 kW" }
-        if let reportedChargePowerKW, reportedChargePowerKW > 0 {
-            return reportedChargePowerKW >= 100
-                ? "\(Int(reportedChargePowerKW.rounded())) kW"
-                : String(format: "%.1f kW", reportedChargePowerKW)
-        }
-        switch chargeMode {
-        case .ac22kW: return "22.0 kW"
-        case .dc420kW: return "362 kW"
-        }
+        guard let reportedChargePowerKW, reportedChargePowerKW > 0 else { return "--" }
+        return reportedChargePowerKW >= 100
+            ? "\(Int(reportedChargePowerKW.rounded())) kW"
+            : String(format: "%.1f kW", reportedChargePowerKW)
     }
 
     public var liveChargeVoltageLabel: String {
@@ -1031,14 +1099,9 @@ public struct VehicleState: Equatable, Codable, Sendable {
             case .dc420kW: return "800 V"
             }
         }
-        if let v = reportedChargeVoltageV, v > 0 {
-            let suffix = chargeMode == .dc420kW ? " DC" : " 3P"
-            return "\(Int(v.rounded())) V\(suffix)"
-        }
-        switch chargeMode {
-        case .ac22kW: return "400 V 3P"
-        case .dc420kW: return "812 V DC"
-        }
+        guard let v = reportedChargeVoltageV, v > 0 else { return "--" }
+        let suffix = chargeMode == .dc420kW ? " DC" : " 3P"
+        return "\(Int(v.rounded())) V\(suffix)"
     }
 
     public var estimatedMinutesToLimit: Int? {
@@ -1047,16 +1110,19 @@ public struct VehicleState: Equatable, Codable, Sendable {
             return reportedMinutesToFull
         }
         let kwhNeeded = max(0, Double(chargeLimitPercent - stateOfChargePercent) / 100.0 * specs.usableBatteryKWh)
-        switch chargeMode {
-        case .ac22kW:
-            return max(5, Int((kwhNeeded / 22.0 * 60.0).rounded()))
-        case .dc420kW:
-            return max(2, Int((kwhNeeded / 280.0 * 60.0).rounded()))
-        }
+        guard kwhNeeded > 0 else { return 0 }
+        guard let reportedChargePowerKW, reportedChargePowerKW > 0.5 else { return nil }
+        let rawMinutes = Int((kwhNeeded / reportedChargePowerKW * 60.0).rounded())
+        return chargeMode == .dc420kW ? max(2, rawMinutes) : max(5, rawMinutes)
     }
 
     public var estimatedTimeToLimitLabel: String {
         guard let mins = estimatedMinutesToLimit else { return "--" }
+        if mins > 59 {
+            let hours = mins / 60
+            let remainder = mins % 60
+            return remainder == 0 ? "\(hours)h" : "\(hours)h \(remainder)m"
+        }
         return "\(mins) min"
     }
 
@@ -1078,6 +1144,9 @@ public struct VehicleState: Equatable, Codable, Sendable {
         case .charging:
             if let power = reportedChargePowerKW, power > 0.1 {
                 return "Charging · \(liveChargePowerLabel)"
+            }
+            if reportedChargeVoltageV == nil {
+                return "Charging"
             }
             return chargeMode == .dc420kW ? "Fast Charging · DC" : "Charging · AC"
         case .connectedPaused:
@@ -1102,12 +1171,18 @@ public struct VehicleState: Equatable, Codable, Sendable {
     public var chargingNavSubtitle: String {
         switch chargingState {
         case .charging:
-            return "Charging · \(liveChargePowerLabel) · Limit \(chargeLimitPercent)%"
+            if let power = reportedChargePowerKW, power > 0.1 {
+                return "Charging · \(liveChargePowerLabel) · Limit \(chargeLimitPercent)%"
+            }
+            return "Charging · Limit \(chargeLimitPercent)%"
         case .connectedPaused:
             return "Cable Connected · Stopped · Limit \(chargeLimitPercent)%"
         case .completed:
             return "Target Reached (\(chargeLimitPercent)%) · Connected"
         case .unplugged:
+            if isChargePortOpen {
+                return "Port Open · Limit \(chargeLimitPercent)%"
+            }
             return "Limit \(chargeLimitPercent)% · Unplugged"
         }
     }
@@ -1133,6 +1208,7 @@ public enum VehicleCommand: Equatable, Sendable {
     case setWindowsVented(Bool)
     case flashMatrixLEDs
     case setSentry(armed: Bool)
+    case setBatteryPreconditioning(Bool)
 }
 
 public struct CommandReceipt: Equatable, Codable, Sendable {

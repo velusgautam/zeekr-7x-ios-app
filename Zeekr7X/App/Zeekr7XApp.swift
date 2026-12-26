@@ -18,6 +18,10 @@ struct Zeekr7XApp: App {
     @NSApplicationDelegateAdaptor(MacPreviewAppDelegate.self) private var appDelegate
     #endif
 
+    init() {
+        AutomationNotifier.shared.activate()
+    }
+
     var body: some Scene {
         WindowGroup("Zeekr 7X") {
             #if os(macOS)
@@ -45,6 +49,7 @@ struct Zeekr7XApp: App {
         .onChange(of: scenePhase) { _, newPhase in
             switch newPhase {
             case .active:
+                store.handleScenePhaseActive()
                 if !store.isInitialLoading {
                     store.refreshStatusIfStale(minInterval: 20)
                 }
@@ -58,8 +63,8 @@ struct Zeekr7XApp: App {
         }
         #if os(iOS)
         .backgroundTask(.appRefresh(Self.tripSyncTaskIdentifier)) {
-            await store.runBackgroundTripSync()
             await scheduleNextTripSyncFromBackground()
+            await store.runBackgroundTripSync()
         }
         #endif
         #if os(macOS)
@@ -74,7 +79,21 @@ struct Zeekr7XApp: App {
         guard store.hasPendingFutureTrips else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.tripSyncTaskIdentifier)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 4 * 3600)
-        try? BGTaskScheduler.shared.submit(request)
+        do {
+            try BGTaskScheduler.shared.submit(request)
+        } catch {
+            store.appendDiagnostic(
+                APIDiagnosticEntry(
+                    method: "BG",
+                    path: Self.tripSyncTaskIdentifier,
+                    statusCode: nil,
+                    durationMs: 0,
+                    isSuccess: false,
+                    summary: "Failed to schedule background trip sync: \(error.localizedDescription)",
+                    responsePreview: ""
+                )
+            )
+        }
     }
 
     private func scheduleNextTripSyncFromBackground() async {
@@ -89,7 +108,7 @@ struct Zeekr7XApp: App {
 final class MacPreviewAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         DispatchQueue.main.async {
             if let window = NSApp.windows.first {
                 window.title = "Zeekr 7X · Nordic Preview"
