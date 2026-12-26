@@ -31,6 +31,7 @@ public struct ChargingView: View {
     @State private var draftChargeStart = ChargingView.dateFromHHMM("01:15")
     @State private var draftChargeEnd = ChargingView.dateFromHHMM("06:45")
     @State private var draftTripDate = ChargingView.defaultNextTripDate()
+    @State private var draftTripMinDate = Date()
     @State private var draftTripRepeatWeekly = false
     @State private var draftTripBatteryPrecond = true
     @State private var draftTripAC = true
@@ -168,12 +169,12 @@ public struct ChargingView: View {
         }
         .onChange(of: store.state.chargingPlan) { _, _ in
             if !isEditingChargingPlan {
-                syncScheduleDraftsFromStore()
+                syncChargingPlanDraftFromStore()
             }
         }
         .onChange(of: store.state.travelPlan) { _, _ in
             if !isEditingTravelPlan {
-                syncScheduleDraftsFromStore()
+                syncTravelPlanDraftFromStore()
             }
         }
     }
@@ -191,8 +192,16 @@ public struct ChargingView: View {
     }
 
     private func syncScheduleDraftsFromStore() {
+        syncChargingPlanDraftFromStore()
+        syncTravelPlanDraftFromStore()
+    }
+
+    private func syncChargingPlanDraftFromStore() {
         draftChargeStart = Self.dateFromHHMM(store.state.chargingPlan.startTime)
         draftChargeEnd = Self.dateFromHHMM(store.state.chargingPlan.endTime)
+    }
+
+    private func syncTravelPlanDraftFromStore() {
         if store.futureTrips.isEmpty {
             draftTripBatteryPrecond = store.state.travelPlan.batteryPreconditioning
             draftTripAC = store.state.travelPlan.acPreconditioning
@@ -738,12 +747,21 @@ public struct ChargingView: View {
                                     .foregroundStyle(palette.textTertiary)
                                     .lineLimit(1)
                             }
+                            if let confirmedAt = store.lastConfirmedCarTripSyncAt, !queue.isEmpty, store.futureTripsMasterEnabled {
+                                Text("Confirmed on car · \(confirmedAt, style: .relative) ago")
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .nordicTabular()
+                                    .foregroundStyle(palette.textTertiary)
+                                    .lineLimit(1)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(isEditingTravelPlan ? "Expanded" : "Collapsed")
+                .accessibilityHint("Tap to show or hide scheduled trips")
 
                 // Master Parent Switch — enables or disables queued departure conditioning in one tap
                 Toggle("Scheduled trip conditioning", isOn: Binding(
@@ -755,7 +773,8 @@ public struct ChargingView: View {
                             store.setFutureTripsMasterEnabled(enabled)
                         } else if enabled {
                             withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
-                                if draftTripDate <= Date() {
+                                draftTripMinDate = Date()
+                                if draftTripDate <= draftTripMinDate {
                                     draftTripDate = Self.defaultNextTripDate()
                                 }
                                 isEditingTravelPlan = true
@@ -808,7 +827,7 @@ public struct ChargingView: View {
                         DatePicker(
                             "Departure date and time",
                             selection: $draftTripDate,
-                            in: Date()...,
+                            in: draftTripMinDate...,
                             displayedComponents: [.date, .hourAndMinute]
                         )
                         .labelsHidden()
@@ -1449,7 +1468,6 @@ public struct ChargingView: View {
 /// once when the user lifts their finger.
 private struct UnifiedBatteryLimitBar: View {
     @Environment(\.nordicPalette) private var palette
-    @GestureState private var isDraggingGesture = false
 
     let socPercent: Int
     @Binding var limitPercent: Int
@@ -1467,10 +1485,13 @@ private struct UnifiedBatteryLimitBar: View {
     var body: some View {
         GeometryReader { geo in
             let width = max(1, geo.size.width)
+            let thumbInset = thumbWidth / 2
+            let usableWidth = max(1, width - thumbWidth)
             let socRatio = CGFloat(min(max(Double(socPercent) / 100.0, 0), 1))
             let limitRatio = CGFloat(min(max(Double(limitPercent) / 100.0, 0), 1))
-            let socWidth = width * socRatio
-            let limitX = min(max(thumbWidth / 2, width * limitRatio), width - thumbWidth / 2)
+            let socWidth = thumbInset + usableWidth * socRatio
+            let targetWidth = thumbInset + usableWidth * limitRatio
+            let limitX = thumbInset + usableWidth * limitRatio
             let activeThumbAccent = limitPercent <= 80 ? palette.accentPine : amberZoneColor
 
             ZStack(alignment: .leading) {
@@ -1481,11 +1502,11 @@ private struct UnifiedBatteryLimitBar: View {
                     .overlay(alignment: .bottomLeading) {
                         HStack(spacing: 0) {
                             Color.clear
-                                .frame(width: width * 0.50, height: 2.5)
+                                .frame(width: thumbInset + usableWidth * 0.50, height: 2.5)
                             palette.accentPine.opacity(0.45)
-                                .frame(width: width * 0.30, height: 2.5)
+                                .frame(width: usableWidth * 0.30, height: 2.5)
                             amberZoneColor.opacity(0.50)
-                                .frame(width: width * 0.20, height: 2.5)
+                                .frame(width: usableWidth * 0.20 + thumbInset, height: 2.5)
                         }
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
@@ -1498,7 +1519,7 @@ private struct UnifiedBatteryLimitBar: View {
                 if limitPercent > socPercent {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(palette.accentPine.opacity(palette.mode == .night ? 0.16 : 0.12))
-                        .frame(width: width * limitRatio, height: barHeight)
+                        .frame(width: targetWidth, height: barHeight)
                 }
 
                 // 3. Live Battery Fill (0 -> current SoC)
@@ -1553,28 +1574,23 @@ private struct UnifiedBatteryLimitBar: View {
                     .animation(NordicAnimation.interactiveSpring, value: isDragging)
             }
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .updating($isDraggingGesture) { _, state, _ in
-                        state = true
+            .nordicScrubGesture(
+                onChanged: { locationX, currentWidth in
+                    isDragging = true
+                    let activeUsable = max(1, currentWidth - thumbWidth)
+                    let progress = min(max(Double((locationX - thumbInset) / activeUsable), 0.0), 1.0)
+                    let rawPercent = progress * 100.0
+                    let snapped = Int((rawPercent / Double(step)).rounded()) * step
+                    let clamped = min(selectableRange.upperBound, max(selectableRange.lowerBound, snapped))
+                    if clamped != limitPercent {
+                        limitPercent = clamped
                     }
-                    .onChanged { gesture in
-                        let progress = min(max(Double(gesture.location.x / width), 0.0), 1.0)
-                        let rawPercent = progress * 100.0
-                        let snapped = Int((rawPercent / Double(step)).rounded()) * step
-                        let clamped = min(selectableRange.upperBound, max(selectableRange.lowerBound, snapped))
-                        if clamped != limitPercent {
-                            limitPercent = clamped
-                        }
-                    }
-                    .onEnded { _ in
-                        isDragging = false
-                        onCommit(limitPercent)
-                    }
+                },
+                onCommit: {
+                    isDragging = false
+                    onCommit(limitPercent)
+                }
             )
-            .onChange(of: isDraggingGesture) { _, dragging in
-                isDragging = dragging
-            }
         }
         .frame(height: 44)
         .sensoryFeedback(.selection, trigger: limitPercent)

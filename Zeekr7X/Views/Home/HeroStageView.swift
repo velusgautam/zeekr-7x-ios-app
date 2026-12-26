@@ -21,7 +21,7 @@ public struct HeroStageView: View {
             set: { newAngle in
                 guard store.cameraAngle != newAngle else { return }
                 withAnimation(NordicAnimation.nordicEase(duration: 0.30)) {
-                    store.cameraAngle = newAngle
+                    store.setCameraAngle(newAngle)
                 }
             }
         )

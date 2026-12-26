@@ -1,0 +1,4 @@
+// Release build configuration for Zeekr7X.
+// Deliberately excludes Secrets.xcconfig so local development secrets are never exposed in Release builds.
+
+#include "Base.xcconfig"

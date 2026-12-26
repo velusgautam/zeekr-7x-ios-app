@@ -10,6 +10,7 @@ public struct HomeView: View {
 
     @State private var showUnlockConfirmation = false
     @State private var showTailgateConfirmation = false
+    @State private var showDisarmSentryConfirmation = false
 
     private var activeSeason: NordicSeason {
         VehicleStateMachine.atmosphereSeason(for: store.state)
@@ -58,7 +59,11 @@ public struct HomeView: View {
             titleVisibility: .visible
         ) {
             Button("Unlock Vehicle", role: .destructive) {
-                store.setLocked(false)
+                Task {
+                    if await store.verifyDeviceAuthIfNeeded(reason: "Authenticate to unlock your Zeekr 7X.") {
+                        store.setLocked(false)
+                    }
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -70,11 +75,31 @@ public struct HomeView: View {
             titleVisibility: .visible
         ) {
             Button("Open Tailgate", role: .destructive) {
-                store.setTailgate(open: true)
+                Task {
+                    if await store.verifyDeviceAuthIfNeeded(reason: "Authenticate to open the power tailgate.") {
+                        store.setTailgate(open: true)
+                    }
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Ensure adequate overhead and rear clearance before opening.")
+        }
+        .confirmationDialog(
+            "Disarm Sentry Mode?",
+            isPresented: $showDisarmSentryConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Disarm Sentry", role: .destructive) {
+                Task {
+                    if await store.verifyDeviceAuthIfNeeded(reason: "Authenticate to disarm Sentry Mode.") {
+                        store.setSentry(armed: false)
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This disables 360° perimeter monitoring until you re-arm it.")
         }
     }
 
@@ -259,7 +284,11 @@ public struct HomeView: View {
                 accessibilityValue: store.state.isSentryArmed ? "Armed" : "Disarmed",
                 isActive: store.state.isSentryArmed
             ) {
-                store.toggleSentry()
+                if store.state.isSentryArmed {
+                    showDisarmSentryConfirmation = true
+                } else {
+                    store.toggleSentry()
+                }
             }
         }
         .padding(.horizontal, NordicSpacing.horizontalMargin)

@@ -859,9 +859,9 @@ private struct ThermalSpectrumSlider: View {
                     .fill(
                         LinearGradient(
                             stops: [
-                                .init(color: Color(hex: 0x38BDF8), location: 0.0),
-                                .init(color: Color(hex: 0x34D399), location: 0.50),
-                                .init(color: Color(hex: 0xF97316), location: 1.0)
+                                .init(color: palette.chargingBlue, location: 0.0),
+                                .init(color: palette.accentPine, location: 0.50),
+                                .init(color: palette.heatAccent, location: 1.0)
                             ],
                             startPoint: .leading,
                             endPoint: .trailing
@@ -870,7 +870,7 @@ private struct ThermalSpectrumSlider: View {
                     .frame(height: trackHeight)
 
                 Circle()
-                    .fill(palette.mode == .night ? Color(hex: 0xE5E9E7) : Color.white)
+                    .fill(palette.bgElevated)
                     .frame(width: thumbSize, height: thumbSize)
                     .overlay(
                         Circle()
@@ -882,28 +882,22 @@ private struct ThermalSpectrumSlider: View {
                     .animation(NordicAnimation.interactiveSpring, value: isDragging)
             }
             .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .updating($isDraggingGesture) { _, state, _ in
-                        state = true
+            .nordicScrubGesture(
+                onChanged: { locationX, currentWidth in
+                    isDragging = true
+                    let progress = min(max(Double(locationX / currentWidth), 0.0), 1.0)
+                    let raw = range.lowerBound + progress * span
+                    let snapped = (raw / step).rounded() * step
+                    let clamped = min(range.upperBound, max(range.lowerBound, snapped))
+                    if abs(clamped - temperature) >= 0.01 {
+                        temperature = clamped
                     }
-                    .onChanged { gesture in
-                        let progress = min(max(Double(gesture.location.x / width), 0.0), 1.0)
-                        let raw = range.lowerBound + progress * span
-                        let snapped = (raw / step).rounded() * step
-                        let clamped = min(range.upperBound, max(range.lowerBound, snapped))
-                        if abs(clamped - temperature) >= 0.01 {
-                            temperature = clamped
-                        }
-                    }
-                    .onEnded { _ in
-                        isDragging = false
-                        onCommit(temperature)
-                    }
+                },
+                onCommit: {
+                    isDragging = false
+                    onCommit(temperature)
+                }
             )
-            .onChange(of: isDraggingGesture) { _, dragging in
-                isDragging = dragging
-            }
         }
         .frame(height: 44)
         .sensoryFeedback(.selection, trigger: temperature)

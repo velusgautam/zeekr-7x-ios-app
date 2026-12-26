@@ -63,8 +63,9 @@ struct Zeekr7XApp: App {
         }
         #if os(iOS)
         .backgroundTask(.appRefresh(Self.tripSyncTaskIdentifier)) {
-            await scheduleNextTripSyncFromBackground()
+            await store.handleScenePhaseActive()
             await store.runBackgroundTripSync()
+            await scheduleNextTripSyncFromBackground()
         }
         #endif
         #if os(macOS)

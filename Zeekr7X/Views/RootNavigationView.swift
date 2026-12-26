@@ -391,7 +391,7 @@ private struct LaunchLoadingView: View {
                                     ],
                                     center: .center,
                                     startRadius: 1,
-                                    endRadius: w * 0.19
+                                    endRadius: max(2, w * 0.19)
                                 )
                             )
                             .frame(width: w * 0.30, height: h * 0.12)

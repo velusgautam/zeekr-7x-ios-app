@@ -41,10 +41,19 @@ public struct TrustedZone: Codable, Equatable, Identifiable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        let lat = try container.decode(Double.self, forKey: .latitude)
+        let lon = try container.decode(Double.self, forKey: .longitude)
+        guard VehicleAutomationPolicy.isValidCoordinate(latitude: lat, longitude: lon) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .latitude,
+                in: container,
+                debugDescription: "Invalid trusted zone coordinates"
+            )
+        }
         self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         self.name = try container.decodeIfPresent(String.self, forKey: .name) ?? "Trusted Zone"
-        self.latitude = try container.decodeIfPresent(Double.self, forKey: .latitude) ?? 0
-        self.longitude = try container.decodeIfPresent(Double.self, forKey: .longitude) ?? 0
+        self.latitude = lat
+        self.longitude = lon
         let rawRadius = try container.decodeIfPresent(Double.self, forKey: .radiusMeters) ?? Self.defaultRadiusMeters
         self.radiusMeters = min(Self.radiusRange.upperBound, max(Self.radiusRange.lowerBound, rawRadius))
         let decodedAddress = try container.decodeIfPresent(String.self, forKey: .address)?
@@ -58,35 +67,39 @@ public struct TrustedZone: Codable, Equatable, Identifiable, Sendable {
     }
 
     public func contains(latitude lat: Double, longitude lon: Double) -> Bool {
-        distanceMeters(toLatitude: lat, longitude: lon) <= radiusMeters
+        guard VehicleAutomationPolicy.isValidCoordinate(latitude: lat, longitude: lon),
+              VehicleAutomationPolicy.isValidCoordinate(latitude: latitude, longitude: longitude) else {
+            return false
+        }
+        return distanceMeters(toLatitude: lat, longitude: lon) <= radiusMeters
     }
 }
 
 // MARK: - Automation Settings
 
-/// User-configurable automations, persisted in `UserDefaults`.
+/// User-configurable automations, persisted via `ProtectedLocalStore` (backup-excluded protected file).
 public struct AutomationSettings: Codable, Equatable, Sendable {
-    /// Arm Sentry automatically whenever the car is parked and locked outside every trusted zone.
     public var autoSentryEnabled: Bool
     public var trustedZones: [TrustedZone]
-    /// Start HV battery preconditioning together with climate when it is cold outside.
     public var autoBatteryPreconditioningEnabled: Bool
     public var batteryPreconditioningThresholdC: Double
-    /// Post a local notification summarising what each automation switched on.
     public var notificationsEnabled: Bool
+    public var requireDeviceAuthForSensitiveActions: Bool
 
     public init(
         autoSentryEnabled: Bool = false,
         trustedZones: [TrustedZone] = [],
         autoBatteryPreconditioningEnabled: Bool = true,
         batteryPreconditioningThresholdC: Double = 5.0,
-        notificationsEnabled: Bool = true
+        notificationsEnabled: Bool = true,
+        requireDeviceAuthForSensitiveActions: Bool = true
     ) {
         self.autoSentryEnabled = autoSentryEnabled
         self.trustedZones = trustedZones
         self.autoBatteryPreconditioningEnabled = autoBatteryPreconditioningEnabled
         self.batteryPreconditioningThresholdC = batteryPreconditioningThresholdC
         self.notificationsEnabled = notificationsEnabled
+        self.requireDeviceAuthForSensitiveActions = requireDeviceAuthForSensitiveActions
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -95,6 +108,7 @@ public struct AutomationSettings: Codable, Equatable, Sendable {
         case autoBatteryPreconditioningEnabled
         case batteryPreconditioningThresholdC
         case notificationsEnabled
+        case requireDeviceAuthForSensitiveActions
     }
 
     public init(from decoder: Decoder) throws {
@@ -104,12 +118,13 @@ public struct AutomationSettings: Codable, Equatable, Sendable {
         self.autoBatteryPreconditioningEnabled = try container.decodeIfPresent(Bool.self, forKey: .autoBatteryPreconditioningEnabled) ?? true
         self.batteryPreconditioningThresholdC = try container.decodeIfPresent(Double.self, forKey: .batteryPreconditioningThresholdC) ?? 5.0
         self.notificationsEnabled = try container.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? true
+        self.requireDeviceAuthForSensitiveActions = try container.decodeIfPresent(Bool.self, forKey: .requireDeviceAuthForSensitiveActions) ?? true
     }
 
     static let storageKey = "zeekr7x.automationSettings"
 
     public static func load(from defaults: UserDefaults = .standard) -> AutomationSettings {
-        guard let data = defaults.data(forKey: storageKey),
+        guard let data = ProtectedLocalStore.loadData(forKey: storageKey, defaults: defaults),
               let decoded = try? JSONDecoder().decode(AutomationSettings.self, from: data)
         else {
             return AutomationSettings()
@@ -119,7 +134,7 @@ public struct AutomationSettings: Codable, Equatable, Sendable {
 
     public func save(to defaults: UserDefaults = .standard) {
         if let data = try? JSONEncoder().encode(self) {
-            defaults.set(data, forKey: Self.storageKey)
+            ProtectedLocalStore.saveData(data, forKey: Self.storageKey, defaults: defaults)
         }
     }
 }
@@ -128,6 +143,7 @@ public struct AutomationSettings: Codable, Equatable, Sendable {
 
 /// Bookkeeping for one "parked and locked" episode so Sentry is auto-armed at most once per
 /// parking (a manual disarm is then respected until the car is unlocked or moved).
+/// Stored with SHA-256-hashed VIN keys in `ProtectedLocalStore` to protect VIN/GPS privacy.
 public struct SentryLockEpisode: Codable, Equatable, Sendable {
     public var latitude: Double
     public var longitude: Double
@@ -149,57 +165,59 @@ public struct SentryLockEpisode: Codable, Equatable, Sendable {
     static let storageKey = "zeekr7x.sentryLockEpisode"
     static let storageByVINKey = "zeekr7x.sentryLockEpisodesByVIN"
 
-    private static func normalizedVIN(_ vin: String) -> String {
-        vin.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-    }
-
-    public static func load(from defaults: UserDefaults = .standard) -> SentryLockEpisode? {
-        guard let data = defaults.data(forKey: storageKey) else { return nil }
-        return try? JSONDecoder().decode(SentryLockEpisode.self, from: data)
-    }
-
-    public static func save(_ episode: SentryLockEpisode?, to defaults: UserDefaults = .standard) {
-        if let episode, let data = try? JSONEncoder().encode(episode) {
-            defaults.set(data, forKey: storageKey)
-        } else {
-            defaults.removeObject(forKey: storageKey)
-        }
+    private static func storageKeyForVIN(_ vin: String) -> String {
+        ProtectedLocalStore.hashedVINKey(for: vin)
     }
 
     public static func load(forVIN vin: String, from defaults: UserDefaults = .standard) -> SentryLockEpisode? {
-        let key = normalizedVIN(vin)
-        guard !key.isEmpty,
-              let data = defaults.data(forKey: storageByVINKey),
-              let map = try? JSONDecoder().decode([String: SentryLockEpisode].self, from: data)
-        else {
-            return nil
+        let hashedKey = storageKeyForVIN(vin)
+        let rawUpper = vin.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !hashedKey.isEmpty else { return nil }
+        return ProtectedLocalStore.withLock {
+            guard let data = ProtectedLocalStore.loadData(forKey: storageByVINKey, defaults: defaults),
+                  let map = try? JSONDecoder().decode([String: SentryLockEpisode].self, from: data)
+            else {
+                return nil
+            }
+            if let episode = map[hashedKey] {
+                return episode
+            }
+            // One-time read support for legacy raw-VIN entries.
+            return map[rawUpper]
         }
-        return map[key]
     }
 
     public static func save(_ episode: SentryLockEpisode?, forVIN vin: String, to defaults: UserDefaults = .standard) {
-        let key = normalizedVIN(vin)
-        guard !key.isEmpty else { return }
-        var map: [String: SentryLockEpisode] = [:]
-        if let data = defaults.data(forKey: storageByVINKey),
-           let decoded = try? JSONDecoder().decode([String: SentryLockEpisode].self, from: data) {
-            map = decoded
-        }
-        if let episode {
-            map[key] = episode
-        } else {
-            map.removeValue(forKey: key)
-        }
-        if map.isEmpty {
-            defaults.removeObject(forKey: storageByVINKey)
-        } else if let encoded = try? JSONEncoder().encode(map) {
-            defaults.set(encoded, forKey: storageByVINKey)
+        let hashedKey = storageKeyForVIN(vin)
+        let rawUpper = vin.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !hashedKey.isEmpty else { return }
+
+        ProtectedLocalStore.withLock {
+            var map: [String: SentryLockEpisode] = [:]
+            if let data = ProtectedLocalStore.loadData(forKey: storageByVINKey, defaults: defaults),
+               let decoded = try? JSONDecoder().decode([String: SentryLockEpisode].self, from: data) {
+                map = decoded
+            }
+            // Migrate away legacy plaintext raw-VIN key if present.
+            if rawUpper != hashedKey {
+                map.removeValue(forKey: rawUpper)
+            }
+            if let episode {
+                map[hashedKey] = episode
+            } else {
+                map.removeValue(forKey: hashedKey)
+            }
+            if map.isEmpty {
+                ProtectedLocalStore.removeData(forKey: storageByVINKey, defaults: defaults)
+            } else if let encoded = try? JSONEncoder().encode(map) {
+                ProtectedLocalStore.saveData(encoded, forKey: storageByVINKey, defaults: defaults)
+            }
         }
     }
 
     public static func clearAll(from defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: storageByVINKey)
-        defaults.removeObject(forKey: storageKey)
+        ProtectedLocalStore.removeData(forKey: storageByVINKey, defaults: defaults)
+        ProtectedLocalStore.removeData(forKey: storageKey, defaults: defaults)
     }
 }
 
@@ -215,7 +233,6 @@ public enum AutoSentryDecision: Equatable, Sendable {
     case skipLocationUnavailable
     case skipInsideTrustedZone(name: String)
 
-    /// Whether this decision closes the current lock episode (so it is not re-evaluated).
     public var consumesEpisode: Bool {
         switch self {
         case .arm, .skipAlreadyArmed, .skipInsideTrustedZone:
@@ -228,7 +245,6 @@ public enum AutoSentryDecision: Equatable, Sendable {
 
 /// Pure decision logic for vehicle automations (unit-testable, no side effects).
 public enum VehicleAutomationPolicy {
-    /// Distance the car must move before a still-locked car counts as a new parking episode.
     public static let newEpisodeDistanceMeters: Double = 200
     public static let episodeTTLSeconds: TimeInterval = 12 * 3600
 
@@ -263,15 +279,12 @@ public enum VehicleAutomationPolicy {
         return moved > newEpisodeDistanceMeters
     }
 
-    /// Decides whether Sentry should be auto-armed for the given telemetry snapshot.
-    ///
-    /// Fails closed: without fresh, valid car coordinates Sentry is never armed, so a stale or
-    /// placeholder location can never arm Sentry inside a trusted zone.
     public static func evaluateAutoSentry(
         state: VehicleState,
         settings: AutomationSettings,
         previousEpisode: SentryLockEpisode?,
-        hasFreshTelemetry: Bool
+        hasFreshTelemetry: Bool,
+        now: Date = Date()
     ) -> AutoSentryDecision {
         guard settings.autoSentryEnabled else { return .skipDisabled }
         guard state.hasConfirmedLockStatus else { return .skipLockStatusUnavailable }
@@ -283,7 +296,7 @@ public enum VehicleAutomationPolicy {
         else {
             return .skipLocationUnavailable
         }
-        guard isNewLockEpisode(state: state, previous: previousEpisode) else { return .skipAlreadyHandled }
+        guard isNewLockEpisode(state: state, previous: previousEpisode, now: now) else { return .skipAlreadyHandled }
         if state.isSentryArmed { return .skipAlreadyArmed }
         if let zone = enclosingZone(
             latitude: state.location.latitude,
@@ -295,7 +308,6 @@ public enum VehicleAutomationPolicy {
         return .arm
     }
 
-    /// Whether battery preconditioning should accompany a climate start.
     public static func shouldAutoPreconditionBattery(
         state: VehicleState,
         settings: AutomationSettings,
@@ -313,16 +325,18 @@ public enum VehicleAutomationPolicy {
 
 // MARK: - Local Notifications
 
+public protocol AutomationNotifying: Sendable {
+    func postAsync(title: String, lines: [String], identifier: String) async
+}
+
 /// Posts local notifications that summarise what an automation switched on.
-public final class AutomationNotifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+public final class AutomationNotifier: NSObject, UNUserNotificationCenterDelegate, AutomationNotifying, @unchecked Sendable {
     public static let shared = AutomationNotifier()
 
     private var center: UNUserNotificationCenter? {
-        // `UNUserNotificationCenter.current()` traps when there is no app bundle (e.g. some test hosts).
         Bundle.main.bundleIdentifier == nil ? nil : UNUserNotificationCenter.current()
     }
 
-    /// Installs the delegate so banners also appear while the app is in the foreground.
     public func activate() {
         center?.delegate = self
     }
@@ -347,7 +361,7 @@ public final class AutomationNotifier: NSObject, UNUserNotificationCenterDelegat
         }
     }
 
-    public func post(title: String, lines: [String], identifier: String) {
+    public func postAsync(title: String, lines: [String], identifier: String) async {
         guard let center else { return }
         let content = UNMutableNotificationContent()
         content.title = title
@@ -355,7 +369,13 @@ public final class AutomationNotifier: NSObject, UNUserNotificationCenterDelegat
         content.sound = .default
         content.threadIdentifier = "zeekr7x.automation"
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
-        center.add(request) { _ in }
+        try? await center.add(request)
+    }
+
+    public func post(title: String, lines: [String], identifier: String) {
+        Task {
+            await self.postAsync(title: title, lines: lines, identifier: identifier)
+        }
     }
 
     public func userNotificationCenter(
@@ -447,13 +467,18 @@ public enum VehicleLocationResolver {
     }
 
     public static func reverseGeocode(latitude: Double, longitude: Double) async -> String? {
-        guard VehicleAutomationPolicy.isValidCoordinate(latitude: latitude, longitude: longitude) else {
+        guard VehicleAutomationPolicy.isValidCoordinate(latitude: latitude, longitude: longitude),
+              !Task.isCancelled else {
             return nil
         }
         let location = CLLocation(latitude: latitude, longitude: longitude)
-        guard let placemarks = try? await CLGeocoder().reverseGeocodeLocation(location),
-              let placemark = placemarks.first
-        else {
+        let geocoder = CLGeocoder()
+        let placemarks: [CLPlacemark]? = await withTaskCancellationHandler {
+            try? await geocoder.reverseGeocodeLocation(location)
+        } onCancel: {
+            geocoder.cancelGeocode()
+        }
+        guard !Task.isCancelled, let placemark = placemarks?.first else {
             return nil
         }
         if let formatted = formatAddressParts(
@@ -478,6 +503,7 @@ public enum VehicleLocationResolver {
 public final class AddressSearchCompleter: NSObject, MKLocalSearchCompleterDelegate {
     public var query: String = "" {
         didSet {
+            searchGeneration &+= 1
             let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty {
                 isSearching = false
@@ -497,6 +523,8 @@ public final class AddressSearchCompleter: NSObject, MKLocalSearchCompleterDeleg
     public private(set) var lastError: String?
 
     private let completer: MKLocalSearchCompleter
+    private var searchGeneration: UInt64 = 0
+    private var activeSearch: MKLocalSearch?
 
     public override init() {
         let completer = MKLocalSearchCompleter()
@@ -507,6 +535,8 @@ public final class AddressSearchCompleter: NSObject, MKLocalSearchCompleterDeleg
     }
 
     public func clear() {
+        activeSearch?.cancel()
+        activeSearch = nil
         query = ""
         results = []
         isSearching = false
@@ -515,8 +545,17 @@ public final class AddressSearchCompleter: NSObject, MKLocalSearchCompleterDeleg
     }
 
     public func resolve(_ completion: MKLocalSearchCompletion) async -> (address: String, latitude: Double, longitude: Double)? {
+        activeSearch?.cancel()
         let request = MKLocalSearch.Request(completion: completion)
-        guard let response = try? await MKLocalSearch(request: request).start(),
+        let search = MKLocalSearch(request: request)
+        activeSearch = search
+        defer {
+            if activeSearch === search {
+                activeSearch = nil
+            }
+        }
+        guard let response = try? await search.start(),
+              !Task.isCancelled,
               let item = response.mapItems.first
         else {
             return nil
@@ -539,9 +578,11 @@ public final class AddressSearchCompleter: NSObject, MKLocalSearchCompleterDeleg
 
     nonisolated public func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
         let snapshot = Array(completer.results.prefix(5))
+        let completedFragment = completer.queryFragment.trimmingCharacters(in: .whitespacesAndNewlines)
         Task { @MainActor [weak self] in
             guard let self else { return }
-            guard !self.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            let currentQuery = self.query.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !currentQuery.isEmpty, completedFragment == currentQuery else {
                 return
             }
             self.results = snapshot
@@ -552,12 +593,15 @@ public final class AddressSearchCompleter: NSObject, MKLocalSearchCompleterDeleg
 
     nonisolated public func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
         let message = error.localizedDescription
+        let failedFragment = completer.queryFragment.trimmingCharacters(in: .whitespacesAndNewlines)
         Task { @MainActor [weak self] in
             guard let self else { return }
-            self.isSearching = false
-            if !self.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                self.lastError = message
+            let currentQuery = self.query.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !currentQuery.isEmpty, failedFragment == currentQuery else {
+                return
             }
+            self.isSearching = false
+            self.lastError = message
         }
     }
 }

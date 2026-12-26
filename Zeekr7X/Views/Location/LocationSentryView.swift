@@ -46,7 +46,7 @@ public struct LocationSentryView: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: NordicSpacing.lg) {
-                    stockholmMapCard
+                    vehicleLocationMapCard
 
                     sentryModeCard
 
@@ -217,8 +217,21 @@ public struct LocationSentryView: View {
         )
     }
 
-    private var stockholmMapCard: some View {
-        Button {
+    private var vehicleLocationMapCard: some View {
+        let validZones = store.automationSettings.trustedZones.filter {
+            VehicleAutomationPolicy.isValidCoordinate(latitude: $0.latitude, longitude: $0.longitude)
+        }
+        let matchingZone = VehicleAutomationPolicy.isValidCoordinate(
+            latitude: vehicleCoordinate.latitude,
+            longitude: vehicleCoordinate.longitude
+        )
+            ? VehicleAutomationPolicy.enclosingZone(
+                latitude: vehicleCoordinate.latitude,
+                longitude: vehicleCoordinate.longitude,
+                zones: validZones
+            )
+            : nil
+        return Button {
             isShowingExpandedMap = true
         } label: {
             ZStack(alignment: .bottom) {
@@ -232,7 +245,7 @@ public struct LocationSentryView: View {
                         }
                     }
 
-                    ForEach(store.automationSettings.trustedZones) { zone in
+                    ForEach(validZones) { zone in
                         MapCircle(
                             center: CLLocationCoordinate2D(latitude: zone.latitude, longitude: zone.longitude),
                             radius: zone.radiusMeters
@@ -273,16 +286,18 @@ public struct LocationSentryView: View {
                 // Bottom Frosted Floating Location Pill
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(store.state.location.locality)
+                        Text(matchingZone.map { "\($0.name) · \(store.state.location.locality)" } ?? store.state.location.locality)
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(palette.textPrimary)
                             .lineLimit(1)
+                            .privacySensitive()
 
                         Text(store.state.location.formattedCoordinates)
                             .font(.system(size: 11, weight: .regular))
                             .nordicTabular()
                             .foregroundStyle(palette.textSecondary)
                             .lineLimit(1)
+                            .privacySensitive()
                     }
 
                     Spacer(minLength: 8)
@@ -645,8 +660,9 @@ public struct LocationSentryView: View {
     }
 
     private func tireCard(corner: String, bar: Double) -> some View {
-        let formattedPressure = tirePressureUnit.formattedValue(fromBar: bar)
         let status = TirePressureStatus.from(bar: bar)
+        let isUnavailable = (status == .unavailable)
+        let formattedPressure = isUnavailable ? "—" : tirePressureUnit.formattedValue(fromBar: bar)
         let statusColor: Color = {
             switch status {
             case .unavailable: return palette.textTertiary
@@ -655,7 +671,10 @@ public struct LocationSentryView: View {
             case .high: return palette.warningAmber
             }
         }()
-        let statusDisplay = status == .unavailable ? "—" : status.label
+        let statusDisplay = isUnavailable ? "—" : status.label
+        let accessibilitySummary = isUnavailable
+            ? "\(corner) tire pressure unavailable"
+            : "\(corner) tire pressure \(formattedPressure), \(status.label)"
         return Button {
             toggleTirePressureUnit()
         } label: {
@@ -679,7 +698,7 @@ public struct LocationSentryView: View {
                 Text(formattedPressure)
                     .font(.system(size: 17, weight: .semibold))
                     .nordicTabular()
-                    .foregroundStyle(status == .unavailable ? palette.textTertiary : palette.textPrimary)
+                    .foregroundStyle(isUnavailable ? palette.textTertiary : palette.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
@@ -690,7 +709,7 @@ public struct LocationSentryView: View {
         }
         .buttonStyle(NordicPressScaleStyle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(corner) tire pressure \(formattedPressure), \(status.label)")
+        .accessibilityLabel(accessibilitySummary)
         .accessibilityHint("Tap to switch between bar and psi")
     }
 
@@ -966,6 +985,7 @@ private struct TrustedZoneEditorSheet: View {
                         Spacer()
                         TextField("59.3293", text: $latitudeText)
                             .multilineTextAlignment(.trailing)
+                            .nordicTabular()
                             .frame(maxWidth: 160)
                             #if os(iOS)
                             .keyboardType(.numbersAndPunctuation)
@@ -976,6 +996,7 @@ private struct TrustedZoneEditorSheet: View {
                         Spacer()
                         TextField("18.0686", text: $longitudeText)
                             .multilineTextAlignment(.trailing)
+                            .nordicTabular()
                             .frame(maxWidth: 160)
                             #if os(iOS)
                             .keyboardType(.numbersAndPunctuation)
@@ -997,13 +1018,16 @@ private struct TrustedZoneEditorSheet: View {
                     Text("Pre-filled from your Zeekr 7X's GPS, or updated from address search.")
                 }
 
-                Section("Geofence Radius: \(Int(radiusMeters)) m") {
+                Section {
                     Slider(
                         value: $radiusMeters,
                         in: TrustedZone.radiusRange,
                         step: 25
                     )
                     .tint(palette.accentPine)
+                } header: {
+                    Text("Geofence Radius: \(Int(radiusMeters)) m")
+                        .nordicTabular()
                 }
             }
             .navigationTitle(isEditing ? "Edit Trusted Area" : "Add Trusted Area")
@@ -1170,7 +1194,9 @@ private struct ExpandedVehicleMapView: View {
                     }
                 }
 
-                ForEach(trustedZones) { zone in
+                ForEach(trustedZones.filter {
+                    VehicleAutomationPolicy.isValidCoordinate(latitude: $0.latitude, longitude: $0.longitude)
+                }) { zone in
                     MapCircle(
                         center: CLLocationCoordinate2D(latitude: zone.latitude, longitude: zone.longitude),
                         radius: zone.radiusMeters
@@ -1219,11 +1245,13 @@ private struct ExpandedVehicleMapView: View {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(palette.textPrimary)
                             .lineLimit(1)
+                            .privacySensitive()
                         Text(location.formattedCoordinates)
                             .font(.system(size: 11))
                             .nordicTabular()
                             .foregroundStyle(palette.textSecondary)
                             .lineLimit(1)
+                            .privacySensitive()
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
@@ -1342,15 +1370,40 @@ private struct ExpandedVehicleMapView: View {
     }
 
     private func zoom(by factor: Double) {
-        guard let region = currentRegion else { return }
+        let baseRegion: MKCoordinateRegion
+        if let currentRegion {
+            baseRegion = currentRegion
+        } else if hasValidVehicleCoordinate {
+            baseRegion = MKCoordinateRegion(
+                center: vehicleCoordinate,
+                span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
+            )
+        } else if let firstZone = trustedZones.first(where: {
+            VehicleAutomationPolicy.isValidCoordinate(latitude: $0.latitude, longitude: $0.longitude)
+        }) {
+            baseRegion = MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: firstZone.latitude, longitude: firstZone.longitude),
+                span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
+            )
+        } else {
+            baseRegion = MKCoordinateRegion(
+                center: CLLocationCoordinate2D(
+                    latitude: VehicleLocation.stockholmDefault.latitude,
+                    longitude: VehicleLocation.stockholmDefault.longitude
+                ),
+                span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
+            )
+        }
+
         let minDelta = 0.0008
         let maxDelta = 60.0
-        let nextLat = min(maxDelta, max(minDelta, region.span.latitudeDelta * factor))
-        let nextLon = min(maxDelta, max(minDelta, region.span.longitudeDelta * factor))
+        let nextLat = min(maxDelta, max(minDelta, baseRegion.span.latitudeDelta * factor))
+        let nextLon = min(maxDelta, max(minDelta, baseRegion.span.longitudeDelta * factor))
         let nextRegion = MKCoordinateRegion(
-            center: region.center,
+            center: baseRegion.center,
             span: MKCoordinateSpan(latitudeDelta: nextLat, longitudeDelta: nextLon)
         )
+        currentRegion = nextRegion
         withAnimation(.easeInOut(duration: 0.25)) {
             cameraPosition = .region(nextRegion)
         }

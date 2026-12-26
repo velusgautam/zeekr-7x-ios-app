@@ -102,7 +102,7 @@ public struct SettingsView: View {
 
                 // Interactive VIN Row (tap to copy)
                 Button {
-                    NordicPasteboard.copy(store.activeVIN, localOnly: true)
+                    NordicPasteboard.copy(store.activeVIN, localOnly: true, expiresAfter: 120)
                     store.showToast("VIN Copied")
                 } label: {
                     HStack(spacing: 10) {
@@ -119,6 +119,7 @@ public struct SettingsView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                             .truncationMode(.middle)
+                            .privacySensitive()
 
                         Image(systemName: "doc.on.doc")
                             .font(.system(size: 11, weight: .medium))
@@ -129,10 +130,12 @@ public struct SettingsView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(NordicRowButtonStyle(highlightColor: palette.bgSurface))
+                .accessibilityHint("Tap to copy VIN for 2 minutes")
 
                 if let plate = store.state.plateNumber, !plate.isEmpty {
                     NordicHairline(inset: 14)
                     infoRow(label: "License Plate", value: plate, monospaced: true)
+                        .privacySensitive()
                 }
 
                 NordicHairline(inset: 14)
@@ -323,6 +326,26 @@ public struct SettingsView: View {
                     .font(.system(size: 11.5, weight: .regular))
                     .foregroundStyle(palette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                NordicHairline()
+
+                Toggle(
+                    isOn: Binding(
+                        get: { store.automationSettings.requireDeviceAuthForSensitiveActions },
+                        set: { store.setRequireDeviceAuthForSensitiveActions($0) }
+                    )
+                ) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Require Face ID / Passcode")
+                            .font(NordicFont.scaled(.footnote, weight: .semibold))
+                            .foregroundStyle(palette.textPrimary)
+                        Text("Protects unlock, frunk, tailgate, windows, and Sentry disarm in Live EU mode.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .tint(palette.accentPine)
             }
             .padding(14)
             .nordicCard()
@@ -369,6 +392,10 @@ public struct SettingsView: View {
                 if monospaced {
                     Text(value)
                         .font(NordicFont.scaled(.caption, weight: .semibold, design: .monospaced))
+                } else if tabular {
+                    Text(value)
+                        .font(NordicFont.scaled(.footnote, weight: .medium))
+                        .nordicTabular()
                 } else {
                     Text(value)
                         .font(NordicFont.scaled(.footnote, weight: .medium))
@@ -377,21 +404,8 @@ public struct SettingsView: View {
             .foregroundStyle(palette.textPrimary)
             .lineLimit(1)
             .minimumScaleFactor(0.85)
-            .modifier(OptionalTabularModifier(enabled: tabular))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11.5)
-    }
-}
-
-private struct OptionalTabularModifier: ViewModifier {
-    let enabled: Bool
-
-    func body(content: Content) -> some View {
-        if enabled {
-            content.nordicTabular()
-        } else {
-            content
-        }
     }
 }
