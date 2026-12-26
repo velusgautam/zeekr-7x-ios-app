@@ -1,4 +1,5 @@
 import CryptoKit
+import Security
 import XCTest
 @testable import Zeekr7X
 
@@ -1886,6 +1887,488 @@ final class Zeekr7XCoreTests: XCTestCase {
         XCTAssertFalse(store.state.isSentryArmed)
         XCTAssertFalse(store.state.isCharging)
     }
+
+    // MARK: - PR Review Round 2 Tests
+
+    @MainActor
+    func testDeletingFirstTripWhileStartInFlightStillSendsOffAfterStart() async throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let stubClient = StubAutomationAPIClient(initialState: .defaultMock)
+        await stubClient.setCommandDelay { command in
+            if case .setTravelPlan(let plan) = command, plan.isEnabled {
+                return 80_000_000
+            }
+            return 0
+        }
+
+        let store = VehicleStore(
+            apiClient: stubClient,
+            initialState: .defaultMock,
+            userDefaults: defaults,
+            keychain: StubKeychainStore()
+        )
+
+        store.addFutureTrip(
+            departureDate: Date().addingTimeInterval(3600),
+            batteryPreconditioning: true,
+            acPreconditioning: true,
+            steeringWheelHeating: false,
+            repeatWeekly: false
+        )
+        let addedID = try XCTUnwrap(store.futureTrips.first?.id)
+        try await Task.sleep(for: .milliseconds(20))
+
+        // Delete the trip while the initial enabled travel-plan command is still in flight
+        store.deleteFutureTrip(id: addedID)
+        try await Task.sleep(for: .milliseconds(160))
+
+        let travelFlags: [Bool] = await stubClient.recordedCommands().compactMap {
+            if case .setTravelPlan(let plan) = $0 { return plan.isEnabled }
+            return nil
+        }
+        XCTAssertEqual(travelFlags, [true, false], "Deleting a pending trip must send OFF after the in-flight start")
+        let vehicleState = await stubClient.currentState()
+        XCTAssertFalse(vehicleState.travelPlan.isEnabled)
+        XCTAssertEqual(defaults.string(forKey: "zeekr7x.lastSyncedCarTripSignature"), "OFF")
+    }
+
+    @MainActor
+    func testManualBatteryOffSerializedAfterInFlightAutoStartOnVehicle() async throws {
+        var initial = VehicleState.defaultMock
+        initial.isClimateActive = false
+        initial.isBatteryPreconditioningActive = false
+        initial.exteriorTempC = 1.0
+        initial.isFreshTelemetry = true
+        initial.hasConfirmedExteriorTemp = true
+
+        let stubClient = StubAutomationAPIClient(initialState: initial)
+        await stubClient.setCommandDelay { command in
+            if command == .setBatteryPreconditioning(true) { return 80_000_000 }
+            return 0
+        }
+        let store = VehicleStore(apiClient: stubClient, initialState: initial)
+        store.setAutomationNotificationsEnabled(false)
+
+        store.toggleClimate()
+        try await Task.sleep(for: .milliseconds(25))
+        store.toggleBatteryPreconditioning()
+        try await Task.sleep(for: .milliseconds(160))
+
+        let batteryCommands = await stubClient.recordedCommands().filter {
+            if case .setBatteryPreconditioning = $0 { return true }
+            return false
+        }
+        XCTAssertEqual(
+            batteryCommands,
+            [.setBatteryPreconditioning(true), .setBatteryPreconditioning(false)],
+            "Manual Off must be serialized after the in-flight auto-Start on the vehicle"
+        )
+        let vehicleState = await stubClient.currentState()
+        XCTAssertFalse(vehicleState.isBatteryPreconditioningActive)
+        XCTAssertFalse(store.state.isBatteryPreconditioningActive)
+    }
+
+    @MainActor
+    func testManualSentryDisarmRecordsEpisodeAndDoesNotImmediatelyReArm() async throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let keychain = StubKeychainStore()
+        try keychain.saveProfile(ZeekrConnectionProfile(mode: .demo, vin: "VIN_DISARM_TEST"))
+
+        var initial = VehicleState.defaultMock
+        initial.isLocked = true
+        initial.hasConfirmedLockStatus = true
+        initial.isSentryArmed = true
+        initial.hasConfirmedLocation = true
+        initial.isFreshTelemetry = true
+        initial.location = VehicleLocation(locality: "City", latitude: 59.3500, longitude: 18.1000)
+
+        let stubClient = StubAutomationAPIClient(initialState: initial)
+        let store = VehicleStore(
+            apiClient: stubClient,
+            initialState: initial,
+            userDefaults: defaults,
+            keychain: keychain
+        )
+        store.setAutomationNotificationsEnabled(false)
+        store.setAutoSentryEnabled(true)
+        try await Task.sleep(for: .milliseconds(40))
+
+        // Externally armed Sentry with no prior episode is manually disarmed
+        store.setSentry(armed: false)
+        try await Task.sleep(for: .milliseconds(40))
+        store.refreshStatus(silent: true)
+        try await Task.sleep(for: .milliseconds(40))
+
+        XCTAssertFalse(store.state.isSentryArmed)
+        XCTAssertNotNil(SentryLockEpisode.load(forVIN: "VIN_DISARM_TEST", from: defaults))
+        let armCommands = await stubClient.recordedCommands().filter { $0 == .setSentry(armed: true) }
+        XCTAssertTrue(armCommands.isEmpty, "Manual Sentry disarm must record the episode so Auto-Sentry does not immediately re-arm")
+    }
+
+    func testMissingExteriorTempFailsClosedForAutoBatteryPreconditioning() {
+        let settings = AutomationSettings(
+            autoBatteryPreconditioningEnabled: true,
+            batteryPreconditioningThresholdC: 15.0
+        )
+
+        let missingTempJSON = Data("""
+        {
+          "code": "000000",
+          "data": {
+            "vehicleStatus": {
+              "additionalVehicleStatus": {
+                "climateStatus": { "interiorTemp": 18.0 }
+              }
+            }
+          }
+        }
+        """.utf8)
+        let missingTempState = ZeekrEUTSPClient.parseEUTSPPayloads(
+            statusData: missingTempJSON,
+            baseState: .emptyLiveBaseline,
+            isFreshTelemetry: true
+        )
+        XCTAssertTrue(missingTempState.isFreshTelemetry)
+        XCTAssertFalse(missingTempState.hasConfirmedExteriorTemp)
+        XCTAssertFalse(
+            VehicleAutomationPolicy.shouldAutoPreconditionBattery(
+                state: missingTempState,
+                settings: settings,
+                hasFreshTelemetry: true
+            )
+        )
+
+        let confirmedTempJSON = Data("""
+        {
+          "code": "000000",
+          "data": {
+            "vehicleStatus": {
+              "additionalVehicleStatus": {
+                "climateStatus": { "exteriorTemp": 4.0 }
+              }
+            }
+          }
+        }
+        """.utf8)
+        let confirmedTempState = ZeekrEUTSPClient.parseEUTSPPayloads(
+            statusData: confirmedTempJSON,
+            baseState: .emptyLiveBaseline,
+            isFreshTelemetry: true
+        )
+        XCTAssertTrue(confirmedTempState.hasConfirmedExteriorTemp)
+        XCTAssertTrue(
+            VehicleAutomationPolicy.shouldAutoPreconditionBattery(
+                state: confirmedTempState,
+                settings: settings,
+                hasFreshTelemetry: true
+            )
+        )
+    }
+
+    func testAuthenticatePropagatesCancellationAndPreservesSharedWaiter() async throws {
+        let testKey = try Self.makeEphemeralRSAPublicKeyBase64()
+        let secrets = ZeekrSigningSecrets(
+            appId: "app",
+            hmacAccessKey: "ak",
+            hmacSecretKey: "sk",
+            prodSecret: "ps",
+            passwordPublicKey: testKey
+        )
+        let credentials = ZeekrCredentials(email: "test@example.com", password: "secret", countryCode: "SE")
+
+        // 1. Single caller cancellation cancels auth and never installs a session
+        let singleID = UUID().uuidString
+        let singleSession = MockURLProtocol.makeSession(testID: singleID) { request in
+            try await Task.sleep(for: .seconds(5))
+            return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"000000","data":{}}"#)
+        }
+        defer { MockURLProtocol.removeHandler(for: singleID) }
+
+        let singleClient = ZeekrEUTSPClient(
+            configuration: .productionEU,
+            secrets: secrets,
+            isLiveNetworkEnabled: true,
+            urlSession: singleSession
+        )
+        let singleTask = Task {
+            try await singleClient.authenticate(credentials: credentials)
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        let cancelStart = ContinuousClock.now
+        singleTask.cancel()
+        do {
+            _ = try await singleTask.value
+            XCTFail("Expected CancellationError")
+        } catch is CancellationError {
+            // Expected
+        }
+        let cancelDuration = cancelStart.duration(to: .now)
+        XCTAssertLessThan(cancelDuration, .seconds(1), "Cancellation must return immediately without awaiting slow auth")
+        let storedSession = await singleClient.activeSession()
+        XCTAssertNil(storedSession)
+
+        // 2. Two shared waiters: cancelling waiter A must not cancel waiter B
+        let sharedID = UUID().uuidString
+        let sharedSession = MockURLProtocol.makeSession(testID: sharedID) { request in
+            try await Task.sleep(for: .milliseconds(120))
+            return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"500","message":"server-check"}"#)
+        }
+        defer { MockURLProtocol.removeHandler(for: sharedID) }
+
+        let sharedClient = ZeekrEUTSPClient(
+            configuration: .productionEU,
+            secrets: secrets,
+            isLiveNetworkEnabled: true,
+            urlSession: sharedSession
+        )
+        let waiterA = Task { try await sharedClient.authenticate(credentials: credentials) }
+        try await Task.sleep(for: .milliseconds(15))
+        let waiterB = Task { try await sharedClient.authenticate(credentials: credentials) }
+        try await Task.sleep(for: .milliseconds(15))
+        waiterA.cancel()
+
+        do {
+            _ = try await waiterA.value
+            XCTFail("Waiter A should throw CancellationError")
+        } catch is CancellationError {
+            // Expected
+        }
+
+        do {
+            _ = try await waiterB.value
+            XCTFail("Waiter B should receive the backend error, not succeed")
+        } catch is CancellationError {
+            XCTFail("Cancelling waiter A must not cancel shared waiter B")
+        } catch let apiError as ZeekrAPIError {
+            XCTAssertEqual(apiError, .commandRejected(code: "500", reason: "server-check"))
+        }
+    }
+
+    func testHeartbeatHTTP200WithCode079001MarksEndpointUnsupported() async throws {
+        let testID = UUID().uuidString
+        let lock = NSLock()
+        var heartbeatCount = 0
+        let urlSession = MockURLProtocol.makeSession(testID: testID) { request in
+            let path = request.url?.path ?? ""
+            if path.contains("heartbeat") || path.contains("online") || path.contains("terminal") {
+                lock.lock()
+                heartbeatCount += 1
+                lock.unlock()
+                return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"079001","message":"unsupported"}"#)
+            }
+            return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"000000","data":{}}"#)
+        }
+        defer { MockURLProtocol.removeHandler(for: testID) }
+
+        let secrets = ZeekrSigningSecrets(
+            appId: "app",
+            hmacAccessKey: "ak",
+            hmacSecretKey: "sk",
+            prodSecret: "ps"
+        )
+        let session = ZeekrSession(
+            accessToken: "tok",
+            refreshToken: "ref",
+            userId: "uid",
+            expiresAt: Date().addingTimeInterval(3600)
+        )
+        let client = ZeekrEUTSPClient(
+            configuration: .productionEU,
+            secrets: secrets,
+            session: session,
+            isLiveNetworkEnabled: true,
+            urlSession: urlSession
+        )
+
+        _ = try await client.sendCommand(.setLocked(true), vin: "L6T79T2E5SN123456")
+        _ = try await client.sendCommand(.setLocked(true), vin: "L6T79T2E5SN123456")
+
+        lock.lock()
+        let finalCount = heartbeatCount
+        lock.unlock()
+        XCTAssertEqual(finalCount, 1, "HTTP 200 heartbeat with code 079001 must disable subsequent heartbeat attempts")
+    }
+
+    @MainActor
+    func testSupersededTravelPlanDoesNotOverwriteNewerSignature() async throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let stubClient = StubAutomationAPIClient(initialState: .defaultMock)
+        await stubClient.setCommandDelay { command in
+            if case .setTravelPlan(let plan) = command, plan.departureTime == "08:00" {
+                return 80_000_000
+            }
+            return 0
+        }
+
+        let store = VehicleStore(
+            apiClient: stubClient,
+            initialState: .defaultMock,
+            userDefaults: defaults,
+            keychain: StubKeychainStore()
+        )
+
+        let planA = TravelSchedulePlan(isEnabled: true, dayLabel: "Today", departureTime: "08:00")
+        let planB = TravelSchedulePlan(isEnabled: false, dayLabel: "Today", departureTime: "09:00")
+        store.setTravelPlan(planA, syncedSignature: "SIG_A")
+        try await Task.sleep(for: .milliseconds(15))
+        store.setTravelPlan(planB, syncedSignature: "OFF")
+        try await Task.sleep(for: .milliseconds(150))
+
+        XCTAssertEqual(defaults.string(forKey: "zeekr7x.lastSyncedCarTripSignature"), "OFF")
+    }
+
+    @MainActor
+    func testWarmAllClimateChainReconcilesIndependentlyDespiteConcurrentSeatCommands() async throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let lock = NSLock()
+        var statusFetchCount = 0
+        var batteryStartSent = false
+
+        let testID = UUID().uuidString
+        let urlSession = MockURLProtocol.makeSession(testID: testID) { request in
+            let path = request.url?.path ?? ""
+            if path.contains("/vehicle/status/latest") {
+                lock.lock()
+                statusFetchCount += 1
+                let count = statusFetchCount
+                lock.unlock()
+                let climateOn = (count >= 2) ? "true" : "false"
+                let statusJSON = """
+                {
+                  "code": "000000",
+                  "data": {
+                    "vehicleStatus": {
+                      "additionalVehicleStatus": {
+                        "climateStatus": {
+                          "preClimateActive": \(climateOn),
+                          "drvSetTemp": 22.0,
+                          "exteriorTemp": 1.0
+                        },
+                        "electricVehicleStatus": {
+                          "hvBatteryPreHeatingActive": false
+                        }
+                      }
+                    }
+                  }
+                }
+                """
+                return MockURLProtocol.jsonResponse(for: request, body: statusJSON)
+            }
+            if path.contains("/remoteControl/control") || path.contains("/telematics/") {
+                var bodyString = ""
+                if let body = request.httpBody {
+                    bodyString = String(data: body, encoding: .utf8) ?? ""
+                } else if let stream = request.httpBodyStream {
+                    stream.open()
+                    defer { stream.close() }
+                    var data = Data()
+                    let bufferSize = 1024
+                    let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
+                    defer { buffer.deallocate() }
+                    while stream.hasBytesAvailable {
+                        let read = stream.read(buffer, maxLength: bufferSize)
+                        if read <= 0 { break }
+                        data.append(buffer, count: read)
+                    }
+                    bodyString = String(data: data, encoding: .utf8) ?? ""
+                }
+                if bodyString.contains("ZAN") {
+                    lock.lock()
+                    batteryStartSent = true
+                    lock.unlock()
+                } else if bodyString.contains("\"AC\"") {
+                    // Delay climate start so seat/steering commands finish first and advance commandSequence
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+            }
+            return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"000000","data":{}}"#)
+        }
+        defer { MockURLProtocol.removeHandler(for: testID) }
+
+        let keychain = StubKeychainStore()
+        try keychain.saveProfile(
+            ZeekrConnectionProfile(
+                mode: .liveEU,
+                email: "driver@example.com",
+                password: "secret",
+                vin: "L6T79T2E5SN123456",
+                appId: "app",
+                hmacAccessKey: "ak",
+                hmacSecretKey: "sk",
+                prodSecret: "ps"
+            )
+        )
+        try keychain.saveSession(
+            ZeekrSession(
+                accessToken: "tok",
+                refreshToken: "ref",
+                userId: "uid",
+                expiresAt: Date().addingTimeInterval(3600)
+            )
+        )
+
+        var initial = VehicleState.defaultMock
+        initial.isClimateActive = false
+        initial.driverTempC = 22.0
+        initial.isBatteryPreconditioningActive = false
+        initial.exteriorTempC = 1.0
+        initial.isFreshTelemetry = true
+        initial.hasConfirmedExteriorTemp = true
+
+        let store = VehicleStore(
+            apiClient: nil,
+            initialState: initial,
+            userDefaults: defaults,
+            keychain: keychain
+        )
+        store.configureLiveURLSessionForTesting(urlSession)
+        store.reconciliationDelaysNanosecondsOverride = [10_000_000, 10_000_000]
+        store.setAutomationNotificationsEnabled(false)
+
+        // Seed lastSyncedAt via a fresh status refresh (reports climate off, exterior 1°C)
+        await store.refreshStatusAsync(forceFresh: true)
+        store.activateWarmAll()
+        try await Task.sleep(for: .milliseconds(350))
+
+        lock.lock()
+        let didSendBatteryStart = batteryStartSent
+        let totalStatusFetches = statusFetchCount
+        lock.unlock()
+        XCTAssertTrue(didSendBatteryStart, "Expected automatic battery preconditioning (ZAN) to be sent after climate start")
+        XCTAssertGreaterThanOrEqual(totalStatusFetches, 2, "Expected independent climate reconciliation to poll vehicle status")
+        XCTAssertTrue(store.state.isClimateActive)
+        XCTAssertFalse(
+            store.state.isBatteryPreconditioningActive,
+            "Climate chain reconciliation must run even when Warm All seat commands advance global commandSequence"
+        )
+    }
+
+    private static func makeEphemeralRSAPublicKeyBase64() throws -> String {
+        let attributes: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeySizeInBits as String: 2048
+        ]
+        var error: Unmanaged<CFError>?
+        guard let privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, &error),
+              let publicKey = SecKeyCopyPublicKey(privateKey),
+              let rawData = SecKeyCopyExternalRepresentation(publicKey, &error) as Data?
+        else {
+            throw XCTSkip("Could not create ephemeral RSA key")
+        }
+        return rawData.base64EncodedString()
+    }
 }
 
 private final class StubKeychainStore: ZeekrKeychainStoring, @unchecked Sendable {
@@ -1915,6 +2398,10 @@ private actor StubAutomationAPIClient: ZeekrAPIClientProtocol {
 
     func setState(_ newState: VehicleState) {
         state = newState
+    }
+
+    func currentState() -> VehicleState {
+        state
     }
 
     func setDelayNanoseconds(_ ns: UInt64) {
@@ -1979,5 +2466,82 @@ private actor StubAutomationAPIClient: ZeekrAPIClientProtocol {
             break
         }
         return (state: state, receipt: CommandReceipt(message: "OK"))
+    }
+}
+
+private final class MockURLProtocol: URLProtocol, @unchecked Sendable {
+    typealias Handler = @Sendable (URLRequest) async throws -> (HTTPURLResponse, Data)
+
+    private static let lock = NSLock()
+    private static var handlers: [String: Handler] = [:]
+    private static let headerName = "X-Zeekr-Test-ID"
+
+    private var activeTask: Task<Void, Never>?
+
+    static func makeSession(testID: String, handler: @escaping Handler) -> URLSession {
+        lock.lock()
+        handlers[testID] = handler
+        lock.unlock()
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockURLProtocol.self]
+        config.httpAdditionalHeaders = [headerName: testID]
+        return URLSession(configuration: config)
+    }
+
+    static func removeHandler(for testID: String) {
+        lock.lock()
+        handlers.removeValue(forKey: testID)
+        lock.unlock()
+    }
+
+    static func jsonResponse(for request: URLRequest, statusCode: Int = 200, body: String) -> (HTTPURLResponse, Data) {
+        let url = request.url ?? URL(string: "https://example.com")!
+        let response = HTTPURLResponse(
+            url: url,
+            statusCode: statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        return (response, Data(body.utf8))
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        let testID = request.value(forHTTPHeaderField: Self.headerName) ?? ""
+        Self.lock.lock()
+        let handler = Self.handlers[testID]
+        Self.lock.unlock()
+
+        guard let handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))
+            return
+        }
+
+        let capturedRequest = request
+        activeTask = Task {
+            do {
+                let (response, data) = try await handler(capturedRequest)
+                guard !Task.isCancelled else { return }
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: data)
+                client?.urlProtocolDidFinishLoading(self)
+            } catch {
+                guard !Task.isCancelled else { return }
+                client?.urlProtocol(self, didFailWithError: error)
+            }
+        }
+    }
+
+    override func stopLoading() {
+        activeTask?.cancel()
+        activeTask = nil
     }
 }

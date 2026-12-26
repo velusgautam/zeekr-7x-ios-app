@@ -301,7 +301,11 @@ public enum VehicleAutomationPolicy {
         settings: AutomationSettings,
         hasFreshTelemetry: Bool
     ) -> Bool {
-        guard settings.autoBatteryPreconditioningEnabled, hasFreshTelemetry, state.isFreshTelemetry else { return false }
+        guard settings.autoBatteryPreconditioningEnabled,
+              hasFreshTelemetry,
+              state.isFreshTelemetry,
+              state.hasConfirmedExteriorTemp
+        else { return false }
         guard !state.isBatteryPreconditioningActive else { return false }
         return state.exteriorTempC < settings.batteryPreconditioningThresholdC
     }

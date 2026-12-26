@@ -1550,7 +1550,10 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
     private var isOnlineHeartbeatUnsupported: Bool = false
     private var lastKnownState: VehicleState?
     private var statusFetchSequence: UInt64 = 0
-    private var inFlightAuthTask: Task<ZeekrSession, Error>?
+    private var inFlightAuthID: UUID?
+    private var inFlightAuthTask: Task<Void, Never>?
+    private var authWaiters: [UUID: CheckedContinuation<ZeekrSession, Error>] = [:]
+    private var cancelledAuthWaiterIDs: Set<UUID> = []
     private let jsonEncoder: JSONEncoder
     private let jsonDecoder: JSONDecoder
     private let onDiagnostic: (@Sendable (APIDiagnosticEntry) -> Void)?
@@ -1739,16 +1742,89 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
     }
 
     public func authenticate(credentials: ZeekrCredentials) async throws -> ZeekrSession {
-        if let existingTask = inFlightAuthTask {
-            return try await existingTask.value
+        try Task.checkCancellation()
+
+        let authID: UUID
+        if let existingID = inFlightAuthID, inFlightAuthTask != nil {
+            authID = existingID
+        } else {
+            let newID = UUID()
+            authID = newID
+            inFlightAuthID = newID
+            inFlightAuthTask = Task { [weak self] in
+                guard let self else { return }
+                do {
+                    let session = try await self.performAuthenticate(credentials: credentials)
+                    await self.finishInFlightAuth(id: newID, result: .success(session))
+                } catch {
+                    await self.finishInFlightAuth(id: newID, result: .failure(error))
+                }
+            }
         }
 
-        let task = Task<ZeekrSession, Error> {
-            try await self.performAuthenticate(credentials: credentials)
+        let waiterID = UUID()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                self.registerAuthWaiter(waiterID: waiterID, authID: authID, continuation: continuation)
+            }
+        } onCancel: {
+            Task { [weak self] in
+                await self?.cancelAuthWaiter(waiterID: waiterID, authID: authID)
+            }
         }
-        inFlightAuthTask = task
-        defer { inFlightAuthTask = nil }
-        return try await task.value
+    }
+
+    private func registerAuthWaiter(
+        waiterID: UUID,
+        authID: UUID,
+        continuation: CheckedContinuation<ZeekrSession, Error>
+    ) {
+        if Task.isCancelled || cancelledAuthWaiterIDs.remove(waiterID) != nil {
+            continuation.resume(throwing: CancellationError())
+            if inFlightAuthID == authID && authWaiters.isEmpty {
+                inFlightAuthTask?.cancel()
+                inFlightAuthTask = nil
+                inFlightAuthID = nil
+                cancelledAuthWaiterIDs.removeAll()
+            }
+            return
+        }
+        guard inFlightAuthID == authID else {
+            continuation.resume(throwing: CancellationError())
+            return
+        }
+        authWaiters[waiterID] = continuation
+    }
+
+    private func cancelAuthWaiter(waiterID: UUID, authID: UUID) {
+        if let continuation = authWaiters.removeValue(forKey: waiterID) {
+            continuation.resume(throwing: CancellationError())
+            if inFlightAuthID == authID && authWaiters.isEmpty {
+                inFlightAuthTask?.cancel()
+                inFlightAuthTask = nil
+                inFlightAuthID = nil
+                cancelledAuthWaiterIDs.removeAll()
+            }
+        } else if inFlightAuthID == authID {
+            cancelledAuthWaiterIDs.insert(waiterID)
+        }
+    }
+
+    private func finishInFlightAuth(id: UUID, result: Result<ZeekrSession, Error>) {
+        guard inFlightAuthID == id else { return }
+        let waiters = authWaiters
+        authWaiters.removeAll()
+        cancelledAuthWaiterIDs.removeAll()
+        inFlightAuthTask = nil
+        inFlightAuthID = nil
+
+        if !waiters.isEmpty, case .success(let session) = result {
+            currentSession = session
+            isOnlineHeartbeatUnsupported = false
+        }
+        for continuation in waiters.values {
+            continuation.resume(with: result)
+        }
     }
 
     private func performAuthenticate(credentials: ZeekrCredentials) async throws -> ZeekrSession {
@@ -1845,8 +1921,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
             fallbackUserId: tspResult.loginId ?? credentials.email,
             fallbackRefreshToken: ""
         )
-        currentSession = session
-        isOnlineHeartbeatUnsupported = false
+        try Task.checkCancellation()
         return session
     }
 
@@ -2161,11 +2236,12 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
             let bodyData = try encodeJSON(dto)
             var request = try buildSignedRequest(endpoint: .appHeartbeat(vin: vin), bodyData: bodyData)
             request.timeoutInterval = min(configuration.requestTimeout, 3.0)
-            _ = try await executeRequest(
+            let data = try await executeRequest(
                 request,
                 contextLabel: "Online Heartbeat",
                 requestBodyPreview: String(data: bodyData, encoding: .utf8)
             )
+            try validateJSONEnvelope(from: data)
         } catch is CancellationError {
             throw CancellationError()
         } catch let urlError as URLError where urlError.code == .cancelled {
@@ -2729,6 +2805,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
         var state = baseState
         state.hasConfirmedLocation = false
         state.hasConfirmedLockStatus = false
+        state.hasConfirmedExteriorTemp = false
         state.isFreshTelemetry = isFreshTelemetry
 
         if let statusDict = extractPayloadDict(from: statusData) {
@@ -2994,6 +3071,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
         }
         if let exteriorTemp = firstDouble(in: dict, keys: ["exteriorTempC", "exteriorTemp", "ambientTemp"]) {
             state.exteriorTempC = exteriorTemp
+            state.hasConfirmedExteriorTemp = true
         }
         if let pm25 = firstInt(in: dict, keys: ["pm25", "interiorPM25", "pm25Value"]) {
             state.pm25Micrograms = max(0, pm25)
@@ -3205,6 +3283,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
             }
             if let exterior = firstDouble(in: climate, keys: ["exteriorTemp", "exteriorTemperature", "ambientTemp"]) {
                 state.exteriorTempC = exterior
+                state.hasConfirmedExteriorTemp = true
             }
             if let driverTemp = firstDouble(in: climate, keys: ["driverTemp", "drvTemp", "drvSetTemp"]) {
                 state.driverTempC = driverTemp
