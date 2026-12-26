@@ -71,19 +71,26 @@ public struct AutoArmSentryIntent: AppIntent {
         }
 
         var latest = try await client.fetchVehicleStatus(vin: resolvedVIN, forceFresh: true)
-        if !latest.isLocked {
-            SentryLockEpisode.save(nil)
+        if latest.hasConfirmedLockStatus && !latest.isLocked {
+            SentryLockEpisode.save(nil, forVIN: resolvedVIN)
             // Give walk-away lock a moment to engage after CarPlay / Bluetooth disconnect.
+            try await Task.sleep(for: .seconds(8))
+            latest = try await client.fetchVehicleStatus(vin: resolvedVIN, forceFresh: true)
+        } else if !latest.hasConfirmedLockStatus {
+            // Wait briefly for lock telemetry to arrive without clearing an existing episode.
             try await Task.sleep(for: .seconds(8))
             latest = try await client.fetchVehicleStatus(vin: resolvedVIN, forceFresh: true)
         }
 
-        if !latest.isLocked {
-            SentryLockEpisode.save(nil)
+        if latest.hasConfirmedLockStatus && !latest.isLocked {
+            SentryLockEpisode.save(nil, forVIN: resolvedVIN)
             return .result(dialog: "Vehicle is unlocked; Sentry not armed.")
         }
+        if !latest.hasConfirmedLockStatus {
+            return .result(dialog: "Vehicle lock status unavailable; Sentry not armed.")
+        }
 
-        let episode = SentryLockEpisode.load()
+        let episode = SentryLockEpisode.load(forVIN: resolvedVIN)
         let decision = VehicleAutomationPolicy.evaluateAutoSentry(
             state: latest,
             settings: settings,
@@ -97,13 +104,16 @@ public struct AutoArmSentryIntent: AppIntent {
                     latitude: latest.location.latitude,
                     longitude: latest.location.longitude,
                     odometerKm: latest.odometerKm
-                )
+                ),
+                forVIN: resolvedVIN
             )
         }
 
         switch decision {
         case .skipDisabled:
             return .result(dialog: "Auto-Sentry is turned off in Zeekr 7X.")
+        case .skipLockStatusUnavailable:
+            return .result(dialog: "Vehicle lock status unavailable; Sentry not armed.")
         case .skipUnlocked:
             return .result(dialog: "Vehicle is unlocked; Sentry not armed.")
         case .skipLocationUnavailable:
@@ -126,7 +136,8 @@ public struct AutoArmSentryIntent: AppIntent {
                             latitude: polled.location.latitude,
                             longitude: polled.location.longitude,
                             odometerKm: polled.odometerKm
-                        )
+                        ),
+                        forVIN: resolvedVIN
                     )
                     let resolvedLocality: String
                     if let geocoded = await VehicleLocationResolver.reverseGeocode(

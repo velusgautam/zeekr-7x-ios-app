@@ -930,6 +930,7 @@ public struct VehicleState: Equatable, Codable, Sendable {
     public var osVersion: String?
     public var plateNumber: String?
     public var hasConfirmedLocation: Bool
+    public var hasConfirmedLockStatus: Bool
     public var isFreshTelemetry: Bool
 
     public var isRearSeatsHeated: Bool {
@@ -1013,6 +1014,7 @@ public struct VehicleState: Equatable, Codable, Sendable {
         osVersion: String? = nil,
         plateNumber: String? = nil,
         hasConfirmedLocation: Bool = true,
+        hasConfirmedLockStatus: Bool = true,
         isFreshTelemetry: Bool = true
     ) {
         self.specs = specs
@@ -1063,6 +1065,7 @@ public struct VehicleState: Equatable, Codable, Sendable {
         self.osVersion = osVersion
         self.plateNumber = plateNumber
         self.hasConfirmedLocation = hasConfirmedLocation
+        self.hasConfirmedLockStatus = hasConfirmedLockStatus
         self.isFreshTelemetry = isFreshTelemetry
     }
 
@@ -1086,6 +1089,7 @@ public struct VehicleState: Equatable, Codable, Sendable {
         location: VehicleLocation(locality: "", latitude: 0, longitude: 0),
         tirePressures: TirePressures(frontLeftBar: 0, frontRightBar: 0, rearLeftBar: 0, rearRightBar: 0),
         hasConfirmedLocation: false,
+        hasConfirmedLockStatus: false,
         isFreshTelemetry: false
     )
 

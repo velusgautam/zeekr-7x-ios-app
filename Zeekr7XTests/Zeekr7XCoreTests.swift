@@ -1597,6 +1597,295 @@ final class Zeekr7XCoreTests: XCTestCase {
             "Episodes older than 12 hours should re-evaluate as a new episode"
         )
     }
+
+    // MARK: - PR Review Follow-Up Tests
+
+    func testMissingLockTelemetryFailsClosedForAutoSentry() {
+        let settings = AutomationSettings(autoSentryEnabled: true, trustedZones: [])
+        let missingLockJSON = Data("""
+        {
+          "code": "000000",
+          "data": {
+            "vehicleStatus": {
+              "basicVehicleStatus": {
+                "position": { "latitude": 59.3600, "longitude": 18.1100 }
+              }
+            }
+          }
+        }
+        """.utf8)
+        let parsed = ZeekrEUTSPClient.parseEUTSPPayloads(
+            statusData: missingLockJSON,
+            baseState: .emptyLiveBaseline,
+            isFreshTelemetry: true
+        )
+        XCTAssertTrue(parsed.hasConfirmedLocation)
+        XCTAssertFalse(parsed.hasConfirmedLockStatus)
+        XCTAssertEqual(
+            VehicleAutomationPolicy.evaluateAutoSentry(
+                state: parsed,
+                settings: settings,
+                previousEpisode: nil,
+                hasFreshTelemetry: parsed.isFreshTelemetry
+            ),
+            .skipLockStatusUnavailable
+        )
+    }
+
+    func testMalformedAndUnserializableNonAuthJSONOmitsRawPayload() {
+        let malformed = #"{"vin":"L6T79T2E5SN999999","accessToken":"secret-tok","latitude":59.32"#
+        let sanitizedMalformed = ZeekrEUTSPClient.sanitizeJSONText(malformed, isAuthEndpoint: false)
+        XCTAssertFalse(sanitizedMalformed.contains("L6T79T2E5SN999999"))
+        XCTAssertFalse(sanitizedMalformed.contains("secret-tok"))
+        XCTAssertFalse(sanitizedMalformed.contains("59.32"))
+        XCTAssertTrue(sanitizedMalformed.contains("omitted non-JSON payload"))
+
+        let previewMalformed = ZeekrEUTSPClient.sanitizedResponsePreview(
+            from: Data(malformed.utf8),
+            isAuthEndpoint: false
+        )
+        XCTAssertFalse(previewMalformed.contains("L6T79T2E5SN999999"))
+
+        let rawFragment = #""L6T79T2E5SN999999""#
+        let sanitizedFragment = ZeekrEUTSPClient.sanitizeJSONText(rawFragment, isAuthEndpoint: false)
+        XCTAssertFalse(sanitizedFragment.contains("L6T79T2E5SN999999"))
+        XCTAssertEqual(sanitizedFragment, "<omitted unserializable payload>")
+    }
+
+    func testTripOrchestratorPreservesExternalCarScheduleWhenQueueEmpty() {
+        let activeExternal = TravelSchedulePlan(isEnabled: true, dayLabel: "Daily", departureTime: "07:30")
+
+        let preserveResult = TripOrchestrator.buildCarTravelPlan(
+            from: [],
+            masterEnabled: true,
+            hadArmedPlan: false,
+            currentTravelPlan: activeExternal
+        )
+        XCTAssertNil(preserveResult.plan)
+        XCTAssertEqual(preserveResult.signature, "OFF")
+
+        let masterOffResult = TripOrchestrator.buildCarTravelPlan(
+            from: [],
+            masterEnabled: false,
+            hadArmedPlan: false,
+            currentTravelPlan: activeExternal
+        )
+        XCTAssertEqual(masterOffResult.plan?.isEnabled, false)
+
+        let ownedResult = TripOrchestrator.buildCarTravelPlan(
+            from: [],
+            masterEnabled: true,
+            hadArmedPlan: true,
+            currentTravelPlan: activeExternal
+        )
+        XCTAssertEqual(ownedResult.plan?.isEnabled, false)
+    }
+
+    @MainActor
+    func testAutoSentryDoesNotOverwriteConcurrentClimateCommand() async throws {
+        var initial = VehicleState.defaultMock
+        initial.isLocked = true
+        initial.hasConfirmedLockStatus = true
+        initial.isSentryArmed = false
+        initial.isClimateActive = false
+        initial.exteriorTempC = 15.0
+        initial.location = VehicleLocation(locality: "City", latitude: 59.3500, longitude: 18.1000)
+
+        let stubClient = StubAutomationAPIClient(initialState: initial)
+        await stubClient.setCommandDelay { command in
+            if case .setSentry(true) = command { return 80_000_000 }
+            return 0
+        }
+        let store = VehicleStore(apiClient: stubClient, initialState: initial)
+        store.setAutomationNotificationsEnabled(false)
+        store.setAutoSentryEnabled(true)
+
+        try await Task.sleep(for: .milliseconds(15))
+        store.toggleClimate()
+        try await Task.sleep(for: .milliseconds(140))
+
+        XCTAssertTrue(store.state.isSentryArmed)
+        XCTAssertTrue(store.state.isClimateActive, "Auto-Sentry completion must not overwrite a concurrent climate command")
+    }
+
+    @MainActor
+    func testSentryLockEpisodeScopedPerVIN() async throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let keychain = StubKeychainStore()
+        var profileA = ZeekrConnectionProfile(mode: .demo, vin: "VIN_ALPHA_001")
+        try keychain.saveProfile(profileA)
+
+        var initial = VehicleState.defaultMock
+        initial.isLocked = true
+        initial.hasConfirmedLockStatus = true
+        initial.isSentryArmed = false
+        initial.odometerKm = 1000
+        initial.location = VehicleLocation(locality: "City", latitude: 59.3500, longitude: 18.1000)
+
+        let stubClient = StubAutomationAPIClient(initialState: initial)
+        let store = VehicleStore(
+            apiClient: stubClient,
+            initialState: initial,
+            userDefaults: defaults,
+            keychain: keychain
+        )
+        store.setAutomationNotificationsEnabled(false)
+        store.setAutoSentryEnabled(true)
+        try await Task.sleep(for: .milliseconds(60))
+
+        let firstCount = await stubClient.recordedCommands().filter { $0 == .setSentry(armed: true) }.count
+        XCTAssertEqual(firstCount, 1)
+        XCTAssertNotNil(SentryLockEpisode.load(forVIN: "VIN_ALPHA_001", from: defaults))
+        XCTAssertNil(SentryLockEpisode.load(forVIN: "VIN_BETA_002", from: defaults))
+
+        // Switch active VIN to car B parked disarmed at the same coordinates with same odometer
+        await stubClient.setState(initial)
+        profileA.vin = "VIN_BETA_002"
+        store.saveConnectionProfile(profileA)
+        store.refreshStatus(silent: true)
+        try await Task.sleep(for: .milliseconds(60))
+
+        let secondCount = await stubClient.recordedCommands().filter { $0 == .setSentry(armed: true) }.count
+        XCTAssertEqual(secondCount, 2, "Episode from VIN A must not suppress auto-Sentry on VIN B")
+        XCTAssertNotNil(SentryLockEpisode.load(forVIN: "VIN_BETA_002", from: defaults))
+    }
+
+    @MainActor
+    func testHandleScenePhaseActiveReloadsDiscoveredVINFromKeychain() throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let keychain = StubKeychainStore()
+        try keychain.saveProfile(ZeekrConnectionProfile(mode: .liveEU, vin: ""))
+
+        let store = VehicleStore(
+            apiClient: StubAutomationAPIClient(initialState: .defaultMock),
+            initialState: .defaultMock,
+            userDefaults: defaults,
+            keychain: keychain
+        )
+        XCTAssertEqual(store.activeVIN, "LVYZEEKR7X26EU001")
+
+        // Simulate Shortcut discovering and persisting a real VIN in Keychain
+        try keychain.saveProfile(ZeekrConnectionProfile(mode: .liveEU, vin: "L6T79T2E5SN123456"))
+        store.handleScenePhaseActive()
+        XCTAssertEqual(store.activeVIN, "L6T79T2E5SN123456")
+    }
+
+    @MainActor
+    func testEnablingAutoSentryInLiveEUModeDoesNotArmFromOldCachedState() async throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let keychain = StubKeychainStore()
+        try keychain.saveProfile(ZeekrConnectionProfile(mode: .liveEU, vin: "L6T79T2E5SN123456"))
+
+        var cachedState = VehicleState.defaultMock
+        cachedState.isLocked = true
+        cachedState.hasConfirmedLockStatus = true
+        cachedState.hasConfirmedLocation = true
+        cachedState.isFreshTelemetry = true
+        cachedState.isSentryArmed = false
+        cachedState.location = VehicleLocation(locality: "Old Spot", latitude: 59.3500, longitude: 18.1000)
+
+        let store = VehicleStore(
+            apiClient: nil,
+            initialState: cachedState,
+            userDefaults: defaults,
+            keychain: keychain
+        )
+        store.setAutomationNotificationsEnabled(false)
+        store.setAutoSentryEnabled(true)
+        try await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertFalse(store.state.isSentryArmed, "Live EU mode must not immediately arm from previously cached telemetry without a fresh live fetch")
+    }
+
+    @MainActor
+    func testManualBatteryPreconditioningOffOverridesInFlightAutoStart() async throws {
+        var initial = VehicleState.defaultMock
+        initial.isClimateActive = false
+        initial.isBatteryPreconditioningActive = false
+        initial.exteriorTempC = 1.0
+        initial.isFreshTelemetry = true
+
+        let stubClient = StubAutomationAPIClient(initialState: initial)
+        await stubClient.setCommandDelay { command in
+            if command == .setBatteryPreconditioning(true) { return 80_000_000 }
+            return 0
+        }
+        let store = VehicleStore(apiClient: stubClient, initialState: initial)
+        store.setAutomationNotificationsEnabled(false)
+
+        store.toggleClimate()
+        try await Task.sleep(for: .milliseconds(25))
+        store.toggleBatteryPreconditioning() // user explicitly turns off while auto-start is in flight
+        try await Task.sleep(for: .milliseconds(140))
+
+        XCTAssertFalse(store.state.isBatteryPreconditioningActive, "Stale auto-start response must not override a newer manual off command")
+    }
+
+    @MainActor
+    func testAutoBatteryPreconditioningRequiresFreshTelemetry() async throws {
+        let settings = AutomationSettings(autoBatteryPreconditioningEnabled: true, batteryPreconditioningThresholdC: 5.0)
+        var staleColdState = VehicleState.defaultMock
+        staleColdState.isClimateActive = false
+        staleColdState.isBatteryPreconditioningActive = false
+        staleColdState.exteriorTempC = 1.0
+        staleColdState.isFreshTelemetry = false
+
+        XCTAssertFalse(
+            VehicleAutomationPolicy.shouldAutoPreconditionBattery(
+                state: staleColdState,
+                settings: settings,
+                hasFreshTelemetry: true
+            )
+        )
+
+        let stubClient = StubAutomationAPIClient(initialState: staleColdState)
+        let store = VehicleStore(apiClient: stubClient, initialState: staleColdState)
+        store.setAutomationNotificationsEnabled(false)
+
+        store.toggleClimate()
+        try await Task.sleep(for: .milliseconds(60))
+
+        let commands = await stubClient.recordedCommands()
+        XCTAssertFalse(commands.contains(.setBatteryPreconditioning(true)))
+        XCTAssertFalse(store.state.isBatteryPreconditioningActive)
+    }
+
+    @MainActor
+    func testExplicitConfirmationActionsDoNotReverseAlreadyChangedState() async throws {
+        var initial = VehicleState.defaultMock
+        initial.isLocked = false
+        initial.isTailgateOpen = true
+        initial.isFrunkOpen = true
+        initial.isSentryArmed = false
+        initial.isCharging = false
+
+        let stubClient = StubAutomationAPIClient(initialState: initial)
+        let store = VehicleStore(apiClient: stubClient, initialState: initial)
+
+        store.setLocked(false)
+        store.setTailgate(open: true)
+        store.setFrunk(open: true)
+        store.setSentry(armed: false)
+        store.setCharging(active: false)
+        try await Task.sleep(for: .milliseconds(50))
+
+        let commands = await stubClient.recordedCommands()
+        XCTAssertTrue(commands.isEmpty, "Explicit confirmation actions must be no-ops when telemetry already reflects the target state")
+        XCTAssertFalse(store.state.isLocked)
+        XCTAssertTrue(store.state.isTailgateOpen)
+        XCTAssertTrue(store.state.isFrunkOpen)
+        XCTAssertFalse(store.state.isSentryArmed)
+        XCTAssertFalse(store.state.isCharging)
+    }
 }
 
 private final class StubKeychainStore: ZeekrKeychainStoring, @unchecked Sendable {
@@ -1618,13 +1907,22 @@ private actor StubAutomationAPIClient: ZeekrAPIClientProtocol {
     private var commands: [VehicleCommand] = []
     private var shouldFailCommand: (@Sendable (VehicleCommand) -> Bool)?
     private var delayNanoseconds: UInt64 = 0
+    private var commandDelayProvider: (@Sendable (VehicleCommand) -> UInt64)?
 
     init(initialState: VehicleState) {
         self.state = initialState
     }
 
+    func setState(_ newState: VehicleState) {
+        state = newState
+    }
+
     func setDelayNanoseconds(_ ns: UInt64) {
         delayNanoseconds = ns
+    }
+
+    func setCommandDelay(_ provider: (@Sendable (VehicleCommand) -> UInt64)?) {
+        commandDelayProvider = provider
     }
 
     func setShouldFailCommand(_ predicate: (@Sendable (VehicleCommand) -> Bool)?) {
@@ -1653,8 +1951,9 @@ private actor StubAutomationAPIClient: ZeekrAPIClientProtocol {
 
     func sendCommand(_ command: VehicleCommand, vin: String) async throws -> (state: VehicleState, receipt: CommandReceipt) {
         commands.append(command)
-        if delayNanoseconds > 0 {
-            try await Task.sleep(nanoseconds: delayNanoseconds)
+        let effectiveDelay = commandDelayProvider?(command) ?? delayNanoseconds
+        if effectiveDelay > 0 {
+            try await Task.sleep(nanoseconds: effectiveDelay)
         }
         if shouldFailCommand?(command) == true {
             throw ZeekrAPIError.commandRejected(code: "500", reason: "Stubbed command failure")
@@ -1662,6 +1961,7 @@ private actor StubAutomationAPIClient: ZeekrAPIClientProtocol {
         switch command {
         case .setLocked(let locked):
             state.isLocked = locked
+            state.hasConfirmedLockStatus = true
         case .setTargetTemperature(let celsius):
             state.isClimateActive = true
             state.driverTempC = celsius

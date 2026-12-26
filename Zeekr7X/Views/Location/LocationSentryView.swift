@@ -75,7 +75,7 @@ public struct LocationSentryView: View {
             titleVisibility: .visible
         ) {
             Button("Disarm Sentry Mode", role: .destructive) {
-                store.toggleSentry()
+                store.setSentry(armed: false)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -130,7 +130,7 @@ public struct LocationSentryView: View {
         .onChange(of: store.state.isSentryArmed) { _, isArmed in
             updateSentryPulse(isArmed: isArmed)
         }
-        .fullScreenCover(isPresented: $isShowingExpandedMap) {
+        .expandedMapPresentation(isPresented: $isShowingExpandedMap) {
             ExpandedVehicleMapView(
                 location: store.state.location,
                 modelName: store.state.specs.modelName,
@@ -1351,5 +1351,22 @@ private struct ExpandedVehicleMapView: View {
         withAnimation(.easeInOut(duration: 0.3)) {
             cameraPosition = .region(region)
         }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func expandedMapPresentation<Content: View>(
+        isPresented: Binding<Bool>,
+        @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        #if os(macOS)
+        self.sheet(isPresented: isPresented) {
+            content()
+                .frame(minWidth: 393, minHeight: 680)
+        }
+        #else
+        self.fullScreenCover(isPresented: isPresented, content: content)
+        #endif
     }
 }

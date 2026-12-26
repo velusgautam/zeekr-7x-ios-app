@@ -100,7 +100,7 @@ public struct ChargingView: View {
         ) {
             Button("Stop Charging", role: .destructive) {
                 withAnimation(NordicAnimation.nordicEase(duration: 0.26)) {
-                    store.toggleCharging()
+                    store.setCharging(active: false)
                 }
             }
             Button("Cancel", role: .cancel) {}

@@ -62,7 +62,7 @@ public struct ControlsView: View {
             titleVisibility: .visible
         ) {
             Button("Open Tailgate", role: .destructive) {
-                store.toggleTailgate()
+                store.setTailgate(open: true)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -74,7 +74,7 @@ public struct ControlsView: View {
             titleVisibility: .visible
         ) {
             Button("Unlatch Frunk", role: .destructive) {
-                store.toggleFrunk()
+                store.setFrunk(open: true)
             }
             Button("Cancel", role: .cancel) {}
         } message: {

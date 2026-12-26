@@ -58,7 +58,7 @@ public struct HomeView: View {
             titleVisibility: .visible
         ) {
             Button("Unlock Vehicle", role: .destructive) {
-                store.toggleLock()
+                store.setLocked(false)
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -70,7 +70,7 @@ public struct HomeView: View {
             titleVisibility: .visible
         ) {
             Button("Open Tailgate", role: .destructive) {
-                store.toggleTailgate()
+                store.setTailgate(open: true)
             }
             Button("Cancel", role: .cancel) {}
         } message: {

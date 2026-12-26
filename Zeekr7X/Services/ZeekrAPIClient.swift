@@ -2473,7 +2473,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
             if isAuthEndpoint {
                 return "<redacted auth payload>"
             }
-            return String(raw.prefix(400))
+            return "<omitted non-JSON payload (\(raw.utf8.count) bytes)>"
         }
 
         let redacted = redactJSONValue(jsonObject, currentKey: nil, isAuthEndpoint: isAuthEndpoint)
@@ -2485,7 +2485,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
            let text = String(data: serialized, encoding: .utf8) {
             return String(text.prefix(1200))
         }
-        return isAuthEndpoint ? "<redacted auth payload>" : String(raw.prefix(400))
+        return isAuthEndpoint ? "<redacted auth payload>" : "<omitted unserializable payload>"
     }
 
     private static func redactJSONValue(_ value: Any, currentKey: String?, isAuthEndpoint: Bool) -> Any {
@@ -2728,6 +2728,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
     ) -> VehicleState {
         var state = baseState
         state.hasConfirmedLocation = false
+        state.hasConfirmedLockStatus = false
         state.isFreshTelemetry = isFreshTelemetry
 
         if let statusDict = extractPayloadDict(from: statusData) {
@@ -2974,6 +2975,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
         }
         if let locked = firstBool(in: dict, keys: ["locked", "isLocked", "lockStatus"]) {
             state.isLocked = locked
+            state.hasConfirmedLockStatus = true
         }
         if let climate = firstBool(in: dict, keys: ["climateActive", "isClimateActive", "acActive", "preClimateActive"]) {
             state.isClimateActive = climate
@@ -3320,6 +3322,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
             if let lockRaw = safety["centralLockingStatus"] ?? safety["doorLockStatus"] {
                 if let locked = parseCentralLockStatus(lockRaw) {
                     state.isLocked = locked
+                    state.hasConfirmedLockStatus = true
                 }
             }
             if let fl = parseDoorOpenStatus(safety["doorOpenStatusDriver"]) {
@@ -3985,6 +3988,7 @@ public actor MockZeekrAPIClient: ZeekrAPIClientProtocol {
         switch command {
         case .setLocked(let locked):
             state.isLocked = locked
+            state.hasConfirmedLockStatus = true
             toastMessage = locked ? "Zeekr 7X Locked" : "Zeekr 7X Unlocked"
 
         case .setClimate(let active):

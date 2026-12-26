@@ -147,6 +147,11 @@ public struct SentryLockEpisode: Codable, Equatable, Sendable {
     }
 
     static let storageKey = "zeekr7x.sentryLockEpisode"
+    static let storageByVINKey = "zeekr7x.sentryLockEpisodesByVIN"
+
+    private static func normalizedVIN(_ vin: String) -> String {
+        vin.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    }
 
     public static func load(from defaults: UserDefaults = .standard) -> SentryLockEpisode? {
         guard let data = defaults.data(forKey: storageKey) else { return nil }
@@ -160,6 +165,42 @@ public struct SentryLockEpisode: Codable, Equatable, Sendable {
             defaults.removeObject(forKey: storageKey)
         }
     }
+
+    public static func load(forVIN vin: String, from defaults: UserDefaults = .standard) -> SentryLockEpisode? {
+        let key = normalizedVIN(vin)
+        guard !key.isEmpty,
+              let data = defaults.data(forKey: storageByVINKey),
+              let map = try? JSONDecoder().decode([String: SentryLockEpisode].self, from: data)
+        else {
+            return nil
+        }
+        return map[key]
+    }
+
+    public static func save(_ episode: SentryLockEpisode?, forVIN vin: String, to defaults: UserDefaults = .standard) {
+        let key = normalizedVIN(vin)
+        guard !key.isEmpty else { return }
+        var map: [String: SentryLockEpisode] = [:]
+        if let data = defaults.data(forKey: storageByVINKey),
+           let decoded = try? JSONDecoder().decode([String: SentryLockEpisode].self, from: data) {
+            map = decoded
+        }
+        if let episode {
+            map[key] = episode
+        } else {
+            map.removeValue(forKey: key)
+        }
+        if map.isEmpty {
+            defaults.removeObject(forKey: storageByVINKey)
+        } else if let encoded = try? JSONEncoder().encode(map) {
+            defaults.set(encoded, forKey: storageByVINKey)
+        }
+    }
+
+    public static func clearAll(from defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: storageByVINKey)
+        defaults.removeObject(forKey: storageKey)
+    }
 }
 
 // MARK: - Policy
@@ -167,6 +208,7 @@ public struct SentryLockEpisode: Codable, Equatable, Sendable {
 public enum AutoSentryDecision: Equatable, Sendable {
     case arm
     case skipDisabled
+    case skipLockStatusUnavailable
     case skipUnlocked
     case skipAlreadyArmed
     case skipAlreadyHandled
@@ -178,7 +220,7 @@ public enum AutoSentryDecision: Equatable, Sendable {
         switch self {
         case .arm, .skipAlreadyArmed, .skipInsideTrustedZone:
             return true
-        case .skipDisabled, .skipUnlocked, .skipAlreadyHandled, .skipLocationUnavailable:
+        case .skipDisabled, .skipLockStatusUnavailable, .skipUnlocked, .skipAlreadyHandled, .skipLocationUnavailable:
             return false
         }
     }
@@ -232,6 +274,7 @@ public enum VehicleAutomationPolicy {
         hasFreshTelemetry: Bool
     ) -> AutoSentryDecision {
         guard settings.autoSentryEnabled else { return .skipDisabled }
+        guard state.hasConfirmedLockStatus else { return .skipLockStatusUnavailable }
         guard state.isLocked else { return .skipUnlocked }
         guard hasFreshTelemetry,
               state.isFreshTelemetry,
@@ -258,7 +301,7 @@ public enum VehicleAutomationPolicy {
         settings: AutomationSettings,
         hasFreshTelemetry: Bool
     ) -> Bool {
-        guard settings.autoBatteryPreconditioningEnabled, hasFreshTelemetry else { return false }
+        guard settings.autoBatteryPreconditioningEnabled, hasFreshTelemetry, state.isFreshTelemetry else { return false }
         guard !state.isBatteryPreconditioningActive else { return false }
         return state.exteriorTempC < settings.batteryPreconditioningThresholdC
     }
@@ -285,8 +328,12 @@ public final class AutomationNotifier: NSObject, UNUserNotificationCenterDelegat
         guard let center else { return false }
         let settings = await center.notificationSettings()
         switch settings.authorizationStatus {
-        case .authorized, .provisional, .ephemeral:
+        case .authorized, .provisional:
             return true
+        #if os(iOS)
+        case .ephemeral:
+            return true
+        #endif
         case .denied:
             return false
         case .notDetermined:
