@@ -902,18 +902,47 @@ public final class VehicleStore {
         setLocked(!state.isLocked)
     }
 
+    // MARK: - State Machine Stage Snapshots
+
+    public func stageSnapshot(for angle: VehicleCameraAngle) -> VehicleStageSnapshot {
+        VehicleStateMachine.stageSnapshot(
+            for: state,
+            angle: angle,
+            isDarkMode: themeMode == .night,
+            assetExists: NordicAssetImage.exists(named:)
+        )
+    }
+
+    public func chargingStageSnapshot() -> VehicleStageSnapshot {
+        VehicleStateMachine.chargingStageSnapshot(
+            for: state,
+            isDarkMode: themeMode == .night,
+            assetExists: NordicAssetImage.exists(named:)
+        )
+    }
+
     public func setLocked(_ nextLocked: Bool) {
         guard state.isLocked != nextLocked else { return }
+        let transition = VehicleStateMachine.transition(
+            from: state,
+            currentAngle: cameraAngle,
+            event: .userAction(.setLocked(nextLocked))
+        )
+        guard transition.accepted else {
+            if let message = transition.rejectionMessage { showToast(message) }
+            return
+        }
         triggerMediumHaptic()
-        focusCameraAngle(.front34)
-        triggerDRLFlash()
+        focusCameraAngle(transition.nextCameraAngle)
+        if transition.triggersDRLFlash {
+            triggerDRLFlash()
+        }
 
         dispatch(
             .setLocked(nextLocked),
-            optimisticToast: nextLocked ? "Zeekr 7X Locked" : "Zeekr 7X Unlocked"
+            optimisticToast: transition.optimisticToast ?? (nextLocked ? "Zeekr 7X Locked" : "Zeekr 7X Unlocked")
         ) { state in
-            state.isLocked = nextLocked
-            state.hasConfirmedLockStatus = true
+            state = transition.nextState
         }
     }
 
@@ -934,19 +963,24 @@ public final class VehicleStore {
 
     public func setSentry(armed nextArmed: Bool) {
         guard state.isSentryArmed != nextArmed else { return }
-        if nextArmed && !state.isLocked {
+        let transition = VehicleStateMachine.transition(
+            from: state,
+            currentAngle: cameraAngle,
+            event: .userAction(.setSentry(armed: nextArmed))
+        )
+        guard transition.accepted else {
             triggerLightHaptic()
-            showToast("Lock Zeekr 7X first to arm Sentry Mode")
+            if let message = transition.rejectionMessage { showToast(message) }
             return
         }
         triggerMediumHaptic()
-        focusCameraAngle(.front34)
+        focusCameraAngle(transition.nextCameraAngle)
 
         dispatch(
             .setSentry(armed: nextArmed),
-            optimisticToast: nextArmed ? "Sentry Mode Armed · 360° Active" : "Sentry Mode Disarmed"
+            optimisticToast: transition.optimisticToast ?? (nextArmed ? "Sentry Mode Armed · 360° Active" : "Sentry Mode Disarmed")
         ) { state in
-            state.isSentryArmed = nextArmed
+            state.isSentryArmed = transition.nextState.isSentryArmed
         }
     }
 
@@ -1804,14 +1838,19 @@ public final class VehicleStore {
 
     public func setFrunk(open nextOpen: Bool) {
         guard state.isFrunkOpen != nextOpen else { return }
+        let transition = VehicleStateMachine.transition(
+            from: state,
+            currentAngle: cameraAngle,
+            event: .userAction(.setFrunk(open: nextOpen))
+        )
         triggerMediumHaptic()
-        focusCameraAngle(.front34)
+        focusCameraAngle(transition.nextCameraAngle)
 
         dispatch(
             .setFrunk(open: nextOpen),
-            optimisticToast: nextOpen ? "42 L Frunk Unlatched" : "Frunk Closed"
+            optimisticToast: transition.optimisticToast ?? (nextOpen ? "42 L Frunk Unlatched" : "Frunk Closed")
         ) { state in
-            state.isFrunkOpen = nextOpen
+            state.isFrunkOpen = transition.nextState.isFrunkOpen
         }
     }
 
@@ -1821,40 +1860,55 @@ public final class VehicleStore {
 
     public func setTailgate(open nextOpen: Bool) {
         guard state.isTailgateOpen != nextOpen else { return }
+        let transition = VehicleStateMachine.transition(
+            from: state,
+            currentAngle: cameraAngle,
+            event: .userAction(.setTailgate(open: nextOpen))
+        )
         triggerMediumHaptic()
-        focusCameraAngle(.rear34)
+        focusCameraAngle(transition.nextCameraAngle)
 
         dispatch(
             .setTailgate(open: nextOpen),
-            optimisticToast: nextOpen ? "539 L Power Tailgate Opening" : "Tailgate Closing"
+            optimisticToast: transition.optimisticToast ?? (nextOpen ? "539 L Power Tailgate Opening" : "Tailgate Closing")
         ) { state in
-            state.isTailgateOpen = nextOpen
+            state.isTailgateOpen = transition.nextState.isTailgateOpen
         }
     }
 
     public func toggleWindowsVented() {
         let nextVented = !state.isWindowsVented
+        let transition = VehicleStateMachine.transition(
+            from: state,
+            currentAngle: cameraAngle,
+            event: .userAction(.setWindowsVented(nextVented))
+        )
         triggerLightHaptic()
-        focusCameraAngle(nextVented ? .side : .front34)
+        focusCameraAngle(transition.nextCameraAngle)
 
         dispatch(
             .setWindowsVented(nextVented),
-            optimisticToast: nextVented ? "Windows Vented 15%" : "All Windows Closed"
+            optimisticToast: transition.optimisticToast ?? (nextVented ? "Windows Vented 15%" : "All Windows Closed")
         ) { state in
-            state.isWindowsVented = nextVented
+            state.isWindowsVented = transition.nextState.isWindowsVented
         }
     }
 
     public func togglePanoramicSunshade() {
         let nextClosed = !state.isPanoramicSunshadeClosed
+        let transition = VehicleStateMachine.transition(
+            from: state,
+            currentAngle: cameraAngle,
+            event: .userAction(.setPanoramicSunshade(closed: nextClosed))
+        )
         triggerLightHaptic()
-        focusCameraAngle(.rear34)
+        focusCameraAngle(transition.nextCameraAngle)
 
         dispatch(
             .setPanoramicSunshade(closed: nextClosed),
-            optimisticToast: nextClosed ? "Panoramic Sunshade Closing" : "Panoramic Sunshade Opening"
+            optimisticToast: transition.optimisticToast ?? (nextClosed ? "Panoramic Sunshade Closing" : "Panoramic Sunshade Opening")
         ) { state in
-            state.isPanoramicSunshadeClosed = nextClosed
+            state.isPanoramicSunshadeClosed = transition.nextState.isPanoramicSunshadeClosed
         }
     }
 
@@ -1862,19 +1916,24 @@ public final class VehicleStore {
 
     public func toggleChargePort() {
         let nextOpen = !state.isChargePortOpen
-        triggerLightHaptic()
-
-        if nextOpen {
-            withAnimation(NordicAnimation.nordicEase(duration: 0.32)) {
-                cameraAngle = .rear34
-            }
+        let transition = VehicleStateMachine.transition(
+            from: state,
+            currentAngle: cameraAngle,
+            event: .userAction(.setChargePort(open: nextOpen))
+        )
+        guard transition.accepted else {
+            triggerLightHaptic()
+            if let message = transition.rejectionMessage { showToast(message) }
+            return
         }
+        triggerLightHaptic()
+        focusCameraAngle(transition.nextCameraAngle)
 
         dispatch(
             .setChargePort(open: nextOpen),
-            optimisticToast: nextOpen ? "Charge Port Opened" : "Charge Port Closed"
+            optimisticToast: transition.optimisticToast ?? (nextOpen ? "Charge Port Opened" : "Charge Port Closed")
         ) { state in
-            state.isChargePortOpen = nextOpen
+            state.isChargePortOpen = transition.nextState.isChargePortOpen
         }
     }
 
@@ -1884,30 +1943,24 @@ public final class VehicleStore {
 
     public func setCharging(active nextActive: Bool) {
         guard state.isCharging != nextActive else { return }
+        let transition = VehicleStateMachine.transition(
+            from: state,
+            currentAngle: cameraAngle,
+            event: .userAction(.setCharging(active: nextActive))
+        )
         triggerMediumHaptic()
-
-        if nextActive {
-            withAnimation(NordicAnimation.nordicEase(duration: 0.32)) {
-                cameraAngle = .rear34
-            }
-        }
-
-        let toast: String
-        if nextActive {
-            toast = state.isPluggedIn ? "Restarting Charge Session" : "Starting Charge Session"
-        } else {
-            toast = "Stopping Charge Session"
-        }
+        focusCameraAngle(transition.nextCameraAngle)
 
         dispatch(
             .setCharging(active: nextActive),
-            optimisticToast: toast
+            optimisticToast: transition.optimisticToast ?? (nextActive ? "Starting Charge Session" : "Stopping Charge Session")
         ) { state in
-            state.isCharging = nextActive
-            if nextActive {
-                state.isPluggedIn = true
-                state.isChargePortOpen = true
-            }
+            state.isCharging = transition.nextState.isCharging
+            state.isPluggedIn = transition.nextState.isPluggedIn
+            state.isChargePortOpen = transition.nextState.isChargePortOpen
+            state.reportedChargePowerKW = transition.nextState.reportedChargePowerKW
+            state.reportedChargeVoltageV = transition.nextState.reportedChargeVoltageV
+            state.reportedMinutesToFull = transition.nextState.reportedMinutesToFull
         }
     }
 
@@ -2221,7 +2274,19 @@ public final class VehicleStore {
                 return
             }
             do {
-                let result = try await self.activeClient.sendCommand(command, vin: targetVIN)
+                let result: (state: VehicleState, receipt: CommandReceipt)
+                do {
+                    result = try await self.activeClient.sendCommand(command, vin: targetVIN)
+                } catch ZeekrAPIError.sessionExpired where isAsyncCloudCar && self.connectionProfile.hasCredentials && self.connectionProfile.hasSigningKeys {
+                    let refreshed = try await self.activeClient.authenticate(credentials: self.normalizedCredentials())
+                    self.activeSession = refreshed
+                    if self.canPersistKeychain {
+                        try? self.keychain.saveSession(refreshed)
+                    }
+                    self.rebuildClients()
+                    guard self.domainCommandSequences[domain] == domainToken else { return }
+                    result = try await self.activeClient.sendCommand(command, vin: targetVIN)
+                }
                 self.lastConnectionError = nil
 
                 let isLatestForDomain = (self.domainCommandSequences[domain] == domainToken)
@@ -2329,6 +2394,9 @@ public final class VehicleStore {
             state.isCharging = source.isCharging
             state.isPluggedIn = source.isPluggedIn
             state.isChargePortOpen = source.isChargePortOpen
+            state.reportedChargePowerKW = source.reportedChargePowerKW
+            state.reportedChargeVoltageV = source.reportedChargeVoltageV
+            state.reportedMinutesToFull = source.reportedMinutesToFull
         case .chargeLimit:
             state.chargeLimitPercent = source.chargeLimitPercent
         case .chargingPlan:
@@ -2457,7 +2525,14 @@ public final class VehicleStore {
         animation: Animation
     ) {
         postCommandSyncTask?.cancel()
-        let defaultDelays: [UInt64] = Self.isOneShotCommand(command) ? [3_000_000_000] : [3_000_000_000, 6_000_000_000, 10_000_000_000]
+        let defaultDelays: [UInt64]
+        if Self.isOneShotCommand(command) {
+            defaultDelays = [3_000_000_000]
+        } else if case .setCharging = command {
+            defaultDelays = [4_000_000_000, 8_000_000_000, 12_000_000_000, 16_000_000_000]
+        } else {
+            defaultDelays = [3_000_000_000, 6_000_000_000, 10_000_000_000]
+        }
         let delays = reconciliationDelaysNanosecondsOverride ?? defaultDelays
 
         postCommandSyncTask = Task { [weak self] in
@@ -2505,6 +2580,17 @@ public final class VehicleStore {
                     self.lastConnectionError = nil
                     if converged {
                         self.showToast("Synced with Zeekr 7X")
+                    } else {
+                        switch command {
+                        case .setCharging(true):
+                            self.showToast("Charging didn't start · Check charger or Diagnostics")
+                        case .setCharging(false):
+                            self.showToast("Charging still active · Pull to refresh")
+                        case .setChargingPlan:
+                            self.showToast("Car didn't confirm schedule · Wake car & retry")
+                        default:
+                            break
+                        }
                     }
                     if case .setSentry(armed: false) = command, !resolvedLatest.isSentryArmed {
                         self.recordManualSentryDisarmEpisodeIfNeeded(for: resolvedLatest, vin: targetVIN)
@@ -2525,45 +2611,17 @@ public final class VehicleStore {
 
     /// Chooses the single best studio angle to showcase the current live vehicle state.
     private static func bestCameraAngle(for state: VehicleState) -> VehicleCameraAngle {
-        if state.isTailgateOpen {
-            return .rear34
-        }
-        if state.isCharging || state.isPluggedIn || state.isChargePortOpen {
-            return .rear34
-        }
-        if state.isFrunkOpen {
-            return .front34
-        }
-        if state.isWindowsVented {
-            return .side
-        }
-        if state.isPanoramicSunshadeClosed {
-            return .rear34
-        }
-        return .front34
+        VehicleStateMachine.bestCameraAngle(for: state)
     }
 
     private func syncCameraAngleIfNeeded(for latest: VehicleState, previous: VehicleState) {
-        if lastSyncedAt == nil {
-            cameraAngle = Self.bestCameraAngle(for: latest)
-            return
-        }
-
-        let wasShowingPort = previous.isCharging || previous.isPluggedIn || previous.isChargePortOpen
-        let nowShowingPort = latest.isCharging || latest.isPluggedIn || latest.isChargePortOpen
-        if nowShowingPort && !wasShowingPort {
-            cameraAngle = .rear34
-        } else if latest.isTailgateOpen != previous.isTailgateOpen {
-            cameraAngle = latest.isTailgateOpen ? .rear34 : Self.bestCameraAngle(for: latest)
-        } else if latest.isFrunkOpen != previous.isFrunkOpen {
-            cameraAngle = latest.isFrunkOpen ? .front34 : Self.bestCameraAngle(for: latest)
-        } else if latest.isWindowsVented != previous.isWindowsVented {
-            cameraAngle = latest.isWindowsVented ? .side : Self.bestCameraAngle(for: latest)
-        } else if latest.isPanoramicSunshadeClosed != previous.isPanoramicSunshadeClosed {
-            cameraAngle = latest.isPanoramicSunshadeClosed ? .rear34 : Self.bestCameraAngle(for: latest)
-        } else if !nowShowingPort && wasShowingPort {
-            cameraAngle = Self.bestCameraAngle(for: latest)
-        }
+        let transition = VehicleStateMachine.transition(
+            from: previous,
+            currentAngle: cameraAngle,
+            event: .telemetryReceived(latest),
+            hasSyncedBefore: lastSyncedAt != nil
+        )
+        cameraAngle = transition.nextCameraAngle
     }
 
     private static func isOneShotCommand(_ command: VehicleCommand) -> Bool {
@@ -2602,7 +2660,12 @@ public final class VehicleStore {
         case .setChargeLimit(let percent):
             return abs(state.chargeLimitPercent - percent) <= 1
         case .setChargingPlan(let plan):
-            return state.chargingPlan.isEnabled == plan.isEnabled
+            if plan.isEnabled {
+                return state.chargingPlan.isEnabled
+                    && state.chargingPlan.startTime == plan.startTime
+                    && state.chargingPlan.endTime == plan.endTime
+            }
+            return !state.chargingPlan.isEnabled
         case .setTravelPlan(let plan):
             return state.travelPlan.isEnabled == plan.isEnabled
         case .setWindowsVented(let vented):

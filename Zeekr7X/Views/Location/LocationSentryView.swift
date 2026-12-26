@@ -287,14 +287,15 @@ public struct LocationSentryView: View {
 
                     Spacer(minLength: 8)
 
-                    Text(store.state.isCharging ? "Charging" : "Parked")
+                    let pillStatus = locationStatusPill(for: store.state)
+                    Text(pillStatus.label)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(store.state.isCharging ? palette.chargingBlue : palette.accentPine)
+                        .foregroundStyle(pillStatus.tint)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                         .background(
                             Capsule()
-                                .fill(store.state.isCharging ? palette.chargingBlueSoft : palette.accentPineSoft)
+                                .fill(pillStatus.fill)
                         )
                 }
                 .padding(.horizontal, 14)
@@ -323,8 +324,22 @@ public struct LocationSentryView: View {
         }
         .buttonStyle(NordicPressScaleStyle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Vehicle Location: \(store.state.location.locality), \(store.state.isCharging ? "Charging" : "Parked")")
+        .accessibilityLabel("Vehicle Location: \(store.state.location.locality), \(locationStatusPill(for: store.state).label)")
         .accessibilityHint("Double tap to expand interactive map")
+    }
+
+    private func locationStatusPill(for state: VehicleState) -> (label: String, tint: Color, fill: Color) {
+        let badge = VehicleStateMachine.locationBadge(for: state)
+        switch badge.tone {
+        case .chargingBlue:
+            return (badge.title, palette.chargingBlue, palette.chargingBlueSoft)
+        case .pine:
+            return (badge.title, palette.accentPine, palette.accentPineSoft)
+        case .heatAmber:
+            return (badge.title, palette.heatAccent, palette.heatAccentSoft)
+        case .neutral:
+            return (badge.title, palette.textSecondary, palette.bgSurface)
+        }
     }
 
     // MARK: - Sentry Mode Card
@@ -332,7 +347,7 @@ public struct LocationSentryView: View {
     private var sentryModeCard: some View {
         let isArmed = store.state.isSentryArmed
         let isLocked = store.state.isLocked
-        let canToggle = isArmed || isLocked
+        let canToggle = VehicleStateMachine.canArmSentry(in: store.state)
         return Button {
             if isArmed {
                 showDisarmSentryConfirmation = true

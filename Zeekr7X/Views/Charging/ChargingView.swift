@@ -203,30 +203,20 @@ public struct ChargingView: View {
     // MARK: - Header Status Badge
 
     private var headerStatusBadge: some View {
-        let cState = store.state.chargingState
-        let isPortOpenOnly = (cState == .unplugged) && store.state.isChargePortOpen
-        let isHighlighted = cState.isCableConnected || isPortOpenOnly
+        let badge = VehicleStateMachine.chargingHeaderBadge(for: store.state)
         let tint: Color = {
-            switch cState {
-            case .charging: return palette.chargingBlue
-            case .completed: return palette.accentPine
-            case .connectedPaused: return palette.heatAccent
-            case .unplugged: return isPortOpenOnly ? palette.textPrimary : palette.textTertiary
-            }
-        }()
-        let text: String = {
-            switch cState {
-            case .charging: return "Charging"
-            case .completed: return "Target Reached"
-            case .connectedPaused: return "Plugged In"
-            case .unplugged: return isPortOpenOnly ? "Port Open" : "Unplugged"
+            switch badge.tone {
+            case .chargingBlue: return palette.chargingBlue
+            case .pine: return palette.accentPine
+            case .heatAmber: return palette.heatAccent
+            case .neutral: return badge.isHighlighted ? palette.textPrimary : palette.textTertiary
             }
         }()
 
         return NordicStatusPill(
-            text: text,
+            text: badge.title,
             tint: tint,
-            isHighlighted: isHighlighted,
+            isHighlighted: badge.isHighlighted,
             softBackground: tint.opacity(palette.mode == .night ? 0.16 : 0.11),
             borderTint: tint.opacity(0.32)
         )
@@ -238,20 +228,12 @@ public struct ChargingView: View {
         let soc = store.state.stateOfChargePercent
         let specs = store.state.specs
         let isNight = palette.mode == .night
-        let assetBase: String = {
-            if store.state.isCharging {
-                return "zeekr7x-rear34-charging"
-            } else if store.state.isPluggedIn {
-                return "zeekr7x-rear34-connected"
-            } else if store.state.isChargePortOpen {
-                return "zeekr7x-rear34-port-open"
-            } else {
-                return "zeekr7x-side"
-            }
-        }()
-        let resolvedAsset = (isNight && NordicAssetImage.exists(named: "\(assetBase)-dark"))
-            ? "\(assetBase)-dark"
-            : assetBase
+        let snapshot = VehicleStateMachine.chargingStageSnapshot(
+            for: store.state,
+            isDarkMode: isNight,
+            assetExists: NordicAssetImage.exists(named:)
+        )
+        let resolvedAsset = snapshot.assetName
 
         return VStack(spacing: 2) {
             // Crisp Typographic Metric Row
@@ -364,30 +346,28 @@ public struct ChargingView: View {
                         .id(resolvedAsset)
                         .transition(.opacity)
 
-                    if assetBase != "zeekr7x-side" {
-                        ZStack {
-                            ElectricCableFlowOverlay(
-                                angle: .rear34,
-                                isActive: store.state.isCharging,
-                                isAnimating: isVisible && scenePhase == .active && !reduceMotion,
-                                chargePowerKW: store.state.liveChargePowerKW,
-                                isDarkMode: isNight,
-                                electricBlue: palette.chargingBlue,
-                                deepBlue: palette.chargingBlueDeep,
-                                coreWhiteBlue: palette.chargingBlueCore
-                            )
-                            ChargePortStateAuraOverlay(
-                                angle: .rear34,
-                                chargingState: store.state.chargingState,
-                                isChargePortOpen: store.state.isChargePortOpen,
-                                isAnimating: isVisible && scenePhase == .active && !reduceMotion,
-                                electricBlue: palette.chargingBlue,
-                                coreWhiteBlue: palette.chargingBlueCore,
-                                warningAmber: palette.warningAmber
-                            )
-                        }
-                        .allowsHitTesting(false)
+                    ZStack {
+                        ElectricCableFlowOverlay(
+                            angle: snapshot.angle,
+                            isActive: snapshot.overlays.showsCableFlow,
+                            isAnimating: isVisible && scenePhase == .active && !reduceMotion,
+                            chargePowerKW: store.state.liveChargePowerKW,
+                            isDarkMode: isNight,
+                            electricBlue: palette.chargingBlue,
+                            deepBlue: palette.chargingBlueDeep,
+                            coreWhiteBlue: palette.chargingBlueCore
+                        )
+                        ChargePortStateAuraOverlay(
+                            angle: snapshot.angle,
+                            auraMode: snapshot.overlays.portAuraMode,
+                            isAnimating: isVisible && scenePhase == .active && !reduceMotion,
+                            chargePowerKW: store.state.liveChargePowerKW,
+                            isDarkMode: isNight,
+                            electricBlue: palette.chargingBlue,
+                            warningAmber: palette.warningAmber
+                        )
                     }
+                    .allowsHitTesting(false)
                 }
                 .animation(reduceMotion ? nil : NordicAnimation.nordicEase(duration: 0.35), value: resolvedAsset)
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
@@ -480,6 +460,8 @@ public struct ChargingView: View {
                         )
                     }
                     .buttonStyle(NordicPressScaleStyle())
+                    .disabled(store.isCommandInFlight(.charging))
+                    .opacity(store.isCommandInFlight(.charging) ? 0.45 : 1.0)
                 }
                 .padding(16)
                 .nordicCard()
@@ -487,6 +469,7 @@ public struct ChargingView: View {
             case .connectedPaused, .completed:
                 // Compact Top Pill Bar (Variation B): "Target Limit Reached · At 84% (80% cap)" + Restart Pill
                 let reached = soc >= limit
+                let isBusy = store.isCommandInFlight(.charging)
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(reached ? "Target Limit Reached" : "Charging Stopped")
@@ -507,13 +490,19 @@ public struct ChargingView: View {
 
                     Button {
                         withAnimation(NordicAnimation.nordicEase(duration: 0.26)) {
-                            store.toggleCharging()
+                            store.setCharging(active: true)
                         }
                     } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: "bolt.fill")
-                                .font(.system(size: 12, weight: .semibold))
-                            Text("Restart Charging")
+                            if isBusy {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(palette.textOnAccent)
+                            } else {
+                                Image(systemName: "bolt.fill")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            Text(isBusy ? "Restarting…" : "Restart Charging")
                                 .font(.system(size: 13, weight: .semibold))
                                 .lineLimit(1)
                         }
@@ -527,8 +516,8 @@ public struct ChargingView: View {
                         .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(NordicPressScaleStyle())
-                    .disabled(reached)
-                    .opacity(reached ? 0.45 : 1.0)
+                    .disabled(!VehicleStateMachine.canRestartCharging(in: store.state) || isBusy)
+                    .opacity((!VehicleStateMachine.canRestartCharging(in: store.state) || isBusy) ? 0.45 : 1.0)
                 }
                 .padding(.leading, 16)
                 .padding(.trailing, 12)

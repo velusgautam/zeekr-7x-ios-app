@@ -303,17 +303,55 @@ public enum NordicSeason: String, CaseIterable, Sendable {
     case summer
     case autumn
 
-    /// Resolves the active Nordic season from live outside vehicle temperature (°C),
-    /// using calendar month to separate cool-mild Spring from Autumn.
-    public static func resolve(exteriorTempC: Double, date: Date = Date()) -> NordicSeason {
-        if exteriorTempC <= 2.0 {
+    /// Resolves the active Nordic season from calendar period (hemisphere-aware) and live exterior temperature (°C).
+    /// Calendar period anchors the season so mild winter days or heated indoor garages (e.g., 10–20°C in Dec–Feb)
+    /// never switch to autumn, spring, or summer atmospheres.
+    public static func resolve(
+        exteriorTempC: Double,
+        date: Date = Date(),
+        latitude: Double? = nil,
+        calendar: Calendar = .current
+    ) -> NordicSeason {
+        let rawMonth = calendar.component(.month, from: date)
+        let effectiveMonth: Int
+        if let latitude, latitude.isFinite, latitude < -10.0 {
+            effectiveMonth = ((rawMonth - 1 + 6) % 12) + 1
+        } else {
+            effectiveMonth = rawMonth
+        }
+
+        switch effectiveMonth {
+        case 12, 1, 2:
+            // Core winter: always winter regardless of mild weather or heated indoor parking
             return .winter
+        case 3:
+            // Early spring transition: winter when near/below frost, spring when mild (never summer)
+            return exteriorTempC <= 4.0 ? .winter : .spring
+        case 4:
+            // Spring: winter only on a freezing snap, otherwise spring (never summer)
+            return exteriorTempC <= 1.0 ? .winter : .spring
+        case 5:
+            // Late spring: winter on freezing snap, summer only on genuinely warm >= 21°C days
+            if exteriorTempC <= 1.0 { return .winter }
+            if exteriorTempC >= 21.0 { return .summer }
+            return .spring
+        case 6, 7, 8:
+            // Core summer: always summer unless literally freezing (<= 1°C, e.g., alpine pass)
+            return exteriorTempC <= 1.0 ? .winter : .summer
+        case 9:
+            // Early autumn: freezing snap -> winter, warm late-summer >= 21°C -> summer, else autumn
+            if exteriorTempC <= 1.0 { return .winter }
+            if exteriorTempC >= 21.0 { return .summer }
+            return .autumn
+        case 10:
+            // Core autumn: freezing snap -> winter, otherwise autumn (never summer/spring)
+            return exteriorTempC <= 1.0 ? .winter : .autumn
+        case 11:
+            // Late autumn / early winter transition: cold <= 3°C -> winter, otherwise autumn
+            return exteriorTempC <= 3.0 ? .winter : .autumn
+        default:
+            return exteriorTempC <= 2.0 ? .winter : .autumn
         }
-        if exteriorTempC >= 19.0 {
-            return .summer
-        }
-        let month = Calendar.current.component(.month, from: date)
-        return (3...7).contains(month) ? .spring : .autumn
     }
 
     public var displayName: String {

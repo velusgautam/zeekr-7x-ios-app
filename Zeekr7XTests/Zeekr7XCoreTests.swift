@@ -36,16 +36,132 @@ final class Zeekr7XCoreTests: XCTestCase {
         XCTAssertEqual(state.liveChargePowerLabel, "0.0 kW")
         XCTAssertEqual(state.estimatedTimeToLimitLabel, "--")
 
+        // Active charging without telemetry must show "--" instead of fabricated 22 kW / 362 kW values
         state.isCharging = true
         state.chargeMode = .ac22kW
-        XCTAssertEqual(state.liveChargePowerLabel, "22.0 kW")
-        XCTAssertEqual(state.liveChargeVoltageLabel, "400 V 3P")
-        XCTAssertEqual(state.estimatedMinutesToLimit, 5)
+        state.reportedChargePowerKW = nil
+        state.reportedChargeVoltageV = nil
+        state.reportedMinutesToFull = nil
+        XCTAssertEqual(state.liveChargePowerKW, 0.0)
+        XCTAssertEqual(state.liveChargePowerLabel, "--")
+        XCTAssertEqual(state.liveChargeVoltageLabel, "--")
+        XCTAssertNil(state.estimatedMinutesToLimit)
+        XCTAssertEqual(state.estimatedTimeToLimitLabel, "--")
+        XCTAssertEqual(state.chargingNavSubtitle, "Charging · Limit 80%")
+        XCTAssertEqual(state.homeStatusSubtitle, "Charging")
 
+        // Real AC telemetry reported
+        state.reportedChargePowerKW = 11.0
+        state.reportedChargeVoltageV = 400.0
+        XCTAssertEqual(state.liveChargePowerKW, 11.0)
+        XCTAssertEqual(state.liveChargePowerLabel, "11.0 kW")
+        XCTAssertEqual(state.liveChargeVoltageLabel, "400 V 3P")
+        XCTAssertEqual(state.estimatedMinutesToLimit, 10)
+        XCTAssertEqual(state.chargingNavSubtitle, "Charging · 11.0 kW · Limit 80%")
+        XCTAssertEqual(state.homeStatusSubtitle, "Charging · 11.0 kW")
+
+        // Real DC telemetry reported
         state.chargeMode = .dc420kW
+        state.reportedChargePowerKW = 362.0
+        state.reportedChargeVoltageV = 812.0
         XCTAssertEqual(state.liveChargePowerLabel, "362 kW")
         XCTAssertEqual(state.liveChargeVoltageLabel, "812 V DC")
         XCTAssertEqual(state.estimatedMinutesToLimit, 2)
+    }
+
+    func testEstimatedTimeToLimitFormatting() {
+        var state = VehicleState.defaultMock
+        state.isCharging = true
+
+        state.reportedMinutesToFull = nil
+        state.reportedChargePowerKW = nil
+        XCTAssertEqual(state.estimatedTimeToLimitLabel, "--")
+
+        let cases: [(minutes: Int, expected: String)] = [
+            (0, "0 min"),
+            (45, "45 min"),
+            (59, "59 min"),
+            (60, "1h"),
+            (61, "1h 1m"),
+            (120, "2h"),
+            (154, "2h 34m")
+        ]
+        for (minutes, expected) in cases {
+            state.reportedMinutesToFull = minutes
+            XCTAssertEqual(state.estimatedTimeToLimitLabel, expected, "Unexpected formatting for \(minutes) minutes")
+        }
+    }
+
+    func testScheduledChargingPlanWireFormatAndReadback() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 12, minute: 0, second: 0))!
+
+        // Later today stays on same date
+        let laterMs = ZeekrEUTSPClient.nextScheduledTimestampMs(forHHMM: "15:30", now: now, calendar: calendar)
+        let laterExpected = calendar.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 15, minute: 30, second: 0))!
+        XCTAssertEqual(laterMs, String(Int64(laterExpected.timeIntervalSince1970 * 1000.0)))
+
+        // Earlier or equal time advances to tomorrow
+        let earlierMs = ZeekrEUTSPClient.nextScheduledTimestampMs(forHHMM: "01:15", now: now, calendar: calendar)
+        let earlierExpected = calendar.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 1, minute: 15, second: 0))!
+        XCTAssertEqual(earlierMs, String(Int64(earlierExpected.timeIntervalSince1970 * 1000.0)))
+
+        let equalMs = ZeekrEUTSPClient.nextScheduledTimestampMs(forHHMM: "12:00", now: now, calendar: calendar)
+        let equalExpected = calendar.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 12, minute: 0, second: 0))!
+        XCTAssertEqual(equalMs, String(Int64(equalExpected.timeIntervalSince1970 * 1000.0)))
+
+        // Enabled plan includes non-empty future scheduledTime, startTime, endTime, custom timerId & target
+        let enabledPlan = ChargingSchedulePlan(
+            isEnabled: true,
+            startTime: "01:15",
+            endTime: "06:45",
+            bcCycleActive: false,
+            bcTempActive: false,
+            target: "1",
+            timerId: "7",
+            scheduledTime: "1000000000000"
+        )
+        let enabledBody = try ZeekrEUTSPClient.buildChargingPlanRequestBody(for: enabledPlan, now: now, calendar: calendar)
+        let enabledJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: enabledBody) as? [String: Any])
+        XCTAssertEqual(enabledJSON["command"] as? String, "start")
+        XCTAssertEqual(enabledJSON["startTime"] as? String, "01:15")
+        XCTAssertEqual(enabledJSON["endTime"] as? String, "06:45")
+        XCTAssertEqual(enabledJSON["target"] as? String, "1")
+        XCTAssertEqual(enabledJSON["timerId"] as? String, "7")
+        XCTAssertEqual(enabledJSON["scheduledTime"] as? String, earlierMs)
+
+        // Disabled plan omits startTime and endTime and retains non-empty scheduledTime
+        var disabledPlan = enabledPlan
+        disabledPlan.isEnabled = false
+        let disabledBody = try ZeekrEUTSPClient.buildChargingPlanRequestBody(for: disabledPlan, now: now, calendar: calendar)
+        let disabledJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: disabledBody) as? [String: Any])
+        XCTAssertEqual(disabledJSON["command"] as? String, "stop")
+        XCTAssertNil(disabledJSON["startTime"])
+        XCTAssertNil(disabledJSON["endTime"])
+        XCTAssertEqual(disabledJSON["scheduledTime"] as? String, "1000000000000")
+
+        // Readback preserves target, timerId, and scheduledTime
+        let readbackData = Data("""
+        {
+          "code": "000000",
+          "data": {
+            "command": "start",
+            "startTime": "22:30",
+            "endTime": "06:00",
+            "target": "1",
+            "timerId": "5",
+            "scheduledTime": "1798330500000"
+          }
+        }
+        """.utf8)
+        let parsed = ZeekrEUTSPClient.parseEUTSPPayloads(chargingPlanData: readbackData)
+        XCTAssertTrue(parsed.chargingPlan.isEnabled)
+        XCTAssertEqual(parsed.chargingPlan.startTime, "22:30")
+        XCTAssertEqual(parsed.chargingPlan.endTime, "06:00")
+        XCTAssertEqual(parsed.chargingPlan.target, "1")
+        XCTAssertEqual(parsed.chargingPlan.timerId, "5")
+        XCTAssertEqual(parsed.chargingPlan.scheduledTime, "1798330500000")
     }
 
     func testDoorGeometryAndSeatComfortCycling() {
@@ -311,6 +427,316 @@ final class Zeekr7XCoreTests: XCTestCase {
         }
     }
 
+    // MARK: - VehicleStateMachine Tests
+
+    func testVehicleStateMachineVisualResolutionAndOverlays() {
+        let partialAssets: Set<String> = [
+            "zeekr7x-hero", "zeekr7x-hero-dark",
+            "zeekr7x-hero-charging", "zeekr7x-hero-charging-dark",
+            "zeekr7x-hero-connected", "zeekr7x-hero-connected-dark",
+            "zeekr7x-hero-port-open", "zeekr7x-hero-port-open-dark",
+            "zeekr7x-hero-frunk-open", "zeekr7x-hero-frunk-open-dark",
+            "zeekr7x-hero-sentry", "zeekr7x-hero-sentry-dark",
+            "zeekr7x-side", "zeekr7x-side-dark",
+            "zeekr7x-side-charging", "zeekr7x-side-charging-dark",
+            "zeekr7x-side-sentry", "zeekr7x-side-sentry-dark",
+            "zeekr7x-rear34", "zeekr7x-rear34-dark",
+            "zeekr7x-rear34-charging", "zeekr7x-rear34-charging-dark",
+            "zeekr7x-rear34-connected", "zeekr7x-rear34-connected-dark",
+            "zeekr7x-rear34-port-open", "zeekr7x-rear34-port-open-dark",
+            "zeekr7x-rear34-tailgate-open", "zeekr7x-rear34-tailgate-open-dark",
+            "zeekr7x-rear34-sentry", "zeekr7x-rear34-sentry-dark"
+        ]
+        let exists: (String) -> Bool = { partialAssets.contains($0) }
+
+        // 1. Active charging displays cable flow and .charging port aura
+        var state = VehicleState.defaultMock
+        state.isCharging = true
+        state.isPluggedIn = true
+        state.isChargePortOpen = true
+        state.isSentryArmed = false
+        let chargingSnap = VehicleStateMachine.stageSnapshot(for: state, angle: .rear34, isDarkMode: true, assetExists: exists)
+        XCTAssertEqual(chargingSnap.displayedState, .charging)
+        XCTAssertEqual(chargingSnap.assetName, "zeekr7x-rear34-charging-dark")
+        XCTAssertTrue(chargingSnap.isFullDarkStudio)
+        XCTAssertTrue(chargingSnap.overlays.showsCableFlow)
+        XCTAssertEqual(chargingSnap.overlays.portAuraMode, .charging)
+
+        // 2. Frunk open overrides charging on front34 -> cable flow & port aura MUST turn off
+        state.isFrunkOpen = true
+        let frunkOverride = VehicleStateMachine.stageSnapshot(for: state, angle: .front34, isDarkMode: true, assetExists: exists)
+        XCTAssertEqual(frunkOverride.requestedState, .frunkOpen)
+        XCTAssertEqual(frunkOverride.displayedState, .frunkOpen)
+        XCTAssertFalse(frunkOverride.overlays.showsCableFlow)
+        XCTAssertEqual(frunkOverride.overlays.portAuraMode, .none)
+
+        // 3. Tailgate open overrides charging on rear34 -> cable flow & port aura MUST turn off
+        state.isFrunkOpen = false
+        state.isTailgateOpen = true
+        let tailgateOverride = VehicleStateMachine.stageSnapshot(for: state, angle: .rear34, isDarkMode: false, assetExists: exists)
+        XCTAssertEqual(tailgateOverride.displayedState, .tailgateOpen)
+        XCTAssertFalse(tailgateOverride.overlays.showsCableFlow)
+        XCTAssertEqual(tailgateOverride.overlays.portAuraMode, .none)
+
+        // 4. ChargingView projection ignores tailgate/frunk/windows and stays on .rear34 charging
+        state.isFrunkOpen = true
+        state.isTailgateOpen = true
+        state.isWindowsVented = true
+        let chargingHeroSnap = VehicleStateMachine.chargingStageSnapshot(for: state, isDarkMode: true, assetExists: exists)
+        XCTAssertEqual(chargingHeroSnap.angle, .rear34)
+        XCTAssertEqual(chargingHeroSnap.displayedState, .charging)
+        XCTAssertTrue(chargingHeroSnap.overlays.showsCableFlow)
+        XCTAssertEqual(chargingHeroSnap.overlays.portAuraMode, .charging)
+
+        // 5. Fallback when optional port-open asset is missing on .side
+        state.isFrunkOpen = false
+        state.isTailgateOpen = false
+        state.isWindowsVented = false
+        state.isCharging = false
+        state.isPluggedIn = false
+        state.isChargePortOpen = true
+        state.isSentryArmed = true
+        let sideFallback = VehicleStateMachine.stageSnapshot(for: state, angle: .side, isDarkMode: false, assetExists: exists)
+        XCTAssertEqual(sideFallback.requestedState, .portOpen)
+        XCTAssertEqual(sideFallback.displayedState, .sentryArmed)
+        XCTAssertEqual(sideFallback.assetName, "zeekr7x-side-sentry")
+        XCTAssertTrue(sideFallback.overlays.showsSentryAccents)
+        XCTAssertFalse(sideFallback.overlays.showsSentryFloorRingFallback)
+
+        // 6. Sentry floor ring fallback activates on non-sentry transparent Light cutout
+        state.isChargePortOpen = false
+        state.isPluggedIn = true
+        let connectedSentryLight = VehicleStateMachine.stageSnapshot(for: state, angle: .rear34, isDarkMode: false, assetExists: exists)
+        XCTAssertEqual(connectedSentryLight.displayedState, .connected)
+        XCTAssertEqual(connectedSentryLight.overlays.portAuraMode, .connectedIdle)
+        XCTAssertTrue(connectedSentryLight.overlays.showsSentryFloorRingFallback)
+        XCTAssertFalse(connectedSentryLight.overlays.showsSentryAccents)
+
+        // 7. Sentry accents NEVER show on rear34
+        state.isPluggedIn = false
+        let rearSentry = VehicleStateMachine.stageSnapshot(for: state, angle: .rear34, isDarkMode: true, assetExists: exists)
+        XCTAssertEqual(rearSentry.displayedState, .sentryArmed)
+        XCTAssertFalse(rearSentry.overlays.showsSentryAccents)
+    }
+
+    func testVehicleStateMachineActionTransitionsAndGuards() {
+        // 1. Arming Sentry while unlocked is rejected
+        var unlocked = VehicleState.defaultMock
+        unlocked.isLocked = false
+        unlocked.isSentryArmed = false
+        XCTAssertFalse(VehicleStateMachine.canArmSentry(in: unlocked))
+        let rejectedSentry = VehicleStateMachine.transition(
+            from: unlocked,
+            currentAngle: .side,
+            event: .userAction(.setSentry(armed: true))
+        )
+        XCTAssertFalse(rejectedSentry.accepted)
+        XCTAssertEqual(rejectedSentry.rejectionMessage, "Lock Zeekr 7X first to arm Sentry Mode")
+        XCTAssertFalse(rejectedSentry.nextState.isSentryArmed)
+        XCTAssertEqual(rejectedSentry.nextCameraAngle, .side)
+
+        // 2. Arming Sentry while locked succeeds and focuses .front34
+        var locked = unlocked
+        locked.isLocked = true
+        XCTAssertTrue(VehicleStateMachine.canArmSentry(in: locked))
+        let armedSentry = VehicleStateMachine.transition(
+            from: locked,
+            currentAngle: .rear34,
+            event: .userAction(.setSentry(armed: true))
+        )
+        XCTAssertTrue(armedSentry.accepted)
+        XCTAssertTrue(armedSentry.nextState.isSentryArmed)
+        XCTAssertEqual(armedSentry.nextCameraAngle, .front34)
+
+        // 3. Starting charging sets pluggedIn + portOpen, clears live telemetry, focuses .rear34
+        var idle = VehicleState.defaultMock
+        idle.isCharging = false
+        idle.isPluggedIn = false
+        idle.isChargePortOpen = false
+        idle.reportedChargePowerKW = 11.0
+        idle.reportedChargeVoltageV = 400.0
+        idle.reportedMinutesToFull = 35
+        let startCharge = VehicleStateMachine.transition(
+            from: idle,
+            currentAngle: .front34,
+            event: .userAction(.setCharging(active: true))
+        )
+        XCTAssertTrue(startCharge.accepted)
+        XCTAssertTrue(startCharge.nextState.isCharging)
+        XCTAssertTrue(startCharge.nextState.isPluggedIn)
+        XCTAssertTrue(startCharge.nextState.isChargePortOpen)
+        XCTAssertNil(startCharge.nextState.reportedChargePowerKW)
+        XCTAssertNil(startCharge.nextState.reportedChargeVoltageV)
+        XCTAssertNil(startCharge.nextState.reportedMinutesToFull)
+        XCTAssertEqual(startCharge.nextCameraAngle, .rear34)
+
+        // 4. Toggling charge port blocked when cable connected
+        XCTAssertFalse(VehicleStateMachine.canToggleChargePort(in: startCharge.nextState))
+        let blockedPort = VehicleStateMachine.transition(
+            from: startCharge.nextState,
+            currentAngle: .rear34,
+            event: .userAction(.setChargePort(open: false))
+        )
+        XCTAssertFalse(blockedPort.accepted)
+        XCTAssertEqual(blockedPort.rejectionMessage, "Unplug charging cable first")
+
+        // 5. canRestartCharging respects target limit
+        var pluggedPaused = idle
+        pluggedPaused.isPluggedIn = true
+        pluggedPaused.isCharging = false
+        pluggedPaused.stateOfChargePercent = 65
+        pluggedPaused.chargeLimitPercent = 80
+        XCTAssertTrue(VehicleStateMachine.canRestartCharging(in: pluggedPaused))
+        pluggedPaused.stateOfChargePercent = 80
+        XCTAssertFalse(VehicleStateMachine.canRestartCharging(in: pluggedPaused))
+
+        // 6. Telemetry transitions: initial sync vs unchanged telemetry preserving manual angle
+        var chargingState = idle
+        chargingState.isCharging = true
+        let initialSync = VehicleStateMachine.transition(
+            from: idle,
+            currentAngle: .front34,
+            event: .telemetryReceived(chargingState),
+            hasSyncedBefore: false
+        )
+        XCTAssertEqual(initialSync.nextCameraAngle, .rear34)
+
+        let unrelatedTelemetry = VehicleStateMachine.transition(
+            from: chargingState,
+            currentAngle: .side,
+            event: .telemetryReceived(chargingState),
+            hasSyncedBefore: true
+        )
+        XCTAssertEqual(unrelatedTelemetry.nextCameraAngle, .side)
+    }
+
+    func testVehicleStateMachineStatusBadgesAndAtmosphere() {
+        var state = VehicleState.defaultMock
+
+        // Unplugged, port closed
+        state.isCharging = false
+        state.isPluggedIn = false
+        state.isChargePortOpen = false
+        XCTAssertEqual(
+            VehicleStateMachine.chargingHeaderBadge(for: state),
+            VehicleStatusBadge(title: "Unplugged", tone: .neutral, isHighlighted: false)
+        )
+        XCTAssertEqual(
+            VehicleStateMachine.locationBadge(for: state),
+            VehicleStatusBadge(title: "Parked", tone: .pine, isHighlighted: false)
+        )
+
+        // Unplugged, port open
+        state.isChargePortOpen = true
+        XCTAssertEqual(
+            VehicleStateMachine.chargingHeaderBadge(for: state),
+            VehicleStatusBadge(title: "Port Open", tone: .neutral, isHighlighted: true)
+        )
+        XCTAssertEqual(
+            VehicleStateMachine.locationBadge(for: state),
+            VehicleStatusBadge(title: "Parked", tone: .pine, isHighlighted: false)
+        )
+
+        // Plugged in paused below limit
+        state.isPluggedIn = true
+        state.stateOfChargePercent = 60
+        state.chargeLimitPercent = 80
+        XCTAssertEqual(
+            VehicleStateMachine.chargingHeaderBadge(for: state),
+            VehicleStatusBadge(title: "Plugged In", tone: .heatAmber, isHighlighted: true)
+        )
+        XCTAssertEqual(
+            VehicleStateMachine.locationBadge(for: state),
+            VehicleStatusBadge(title: "Plugged In", tone: .heatAmber, isHighlighted: true)
+        )
+
+        // Completed / target reached
+        state.stateOfChargePercent = 80
+        XCTAssertEqual(
+            VehicleStateMachine.chargingHeaderBadge(for: state),
+            VehicleStatusBadge(title: "Target Reached", tone: .pine, isHighlighted: true)
+        )
+        XCTAssertEqual(
+            VehicleStateMachine.locationBadge(for: state),
+            VehicleStatusBadge(title: "Target Reached", tone: .pine, isHighlighted: true)
+        )
+
+        // Actively charging
+        state.isCharging = true
+        XCTAssertEqual(
+            VehicleStateMachine.chargingHeaderBadge(for: state),
+            VehicleStatusBadge(title: "Charging", tone: .chargingBlue, isHighlighted: true)
+        )
+        XCTAssertEqual(
+            VehicleStateMachine.locationBadge(for: state),
+            VehicleStatusBadge(title: "Charging", tone: .chargingBlue, isHighlighted: true)
+        )
+
+        // Winter atmosphere stays .winter even at 10°C in December
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let december = calendar.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 12))!
+        state.exteriorTempC = 10.0
+        state.hasConfirmedLocation = true
+        state.location = VehicleLocation(locality: "Stockholm", latitude: 59.3293, longitude: 18.0686)
+        XCTAssertEqual(
+            VehicleStateMachine.atmosphereSeason(for: state, date: december, calendar: calendar),
+            .winter
+        )
+    }
+
+    func testNordicSeasonResolutionRespectsCalendarAndTemperature() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        func date(month: Int) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: month, day: 15, hour: 12))!
+        }
+
+        // Core winter (Dec, Jan, Feb): always winter even at 10°C mild weather or 20°C indoor garage
+        for month in [12, 1, 2] {
+            for temp in [-5.0, 10.0, 20.0] {
+                XCTAssertEqual(
+                    NordicSeason.resolve(exteriorTempC: temp, date: date(month: month), latitude: 59.3293, calendar: calendar),
+                    .winter,
+                    "Expected .winter in month \(month) at \(temp)°C (Stockholm)"
+                )
+            }
+        }
+
+        // Transitional March & November
+        XCTAssertEqual(NordicSeason.resolve(exteriorTempC: 2.0, date: date(month: 3), calendar: calendar), .winter)
+        XCTAssertEqual(NordicSeason.resolve(exteriorTempC: 10.0, date: date(month: 3), calendar: calendar), .spring)
+        XCTAssertEqual(NordicSeason.resolve(exteriorTempC: 20.0, date: date(month: 3), calendar: calendar), .spring)
+
+        XCTAssertEqual(NordicSeason.resolve(exteriorTempC: 2.0, date: date(month: 11), calendar: calendar), .winter)
+        XCTAssertEqual(NordicSeason.resolve(exteriorTempC: 10.0, date: date(month: 11), calendar: calendar), .autumn)
+        XCTAssertEqual(NordicSeason.resolve(exteriorTempC: 20.0, date: date(month: 11), calendar: calendar), .autumn)
+
+        // Core summer (Jun, Jul, Aug): summer unless freezing <= 1°C
+        for month in [6, 7, 8] {
+            XCTAssertEqual(NordicSeason.resolve(exteriorTempC: 10.0, date: date(month: month), calendar: calendar), .summer)
+            XCTAssertEqual(NordicSeason.resolve(exteriorTempC: 24.0, date: date(month: month), calendar: calendar), .summer)
+            XCTAssertEqual(NordicSeason.resolve(exteriorTempC: 1.0, date: date(month: month), calendar: calendar), .winter)
+        }
+
+        // Shoulder months May & September: promote to summer only at >= 21°C
+        XCTAssertEqual(NordicSeason.resolve(exteriorTempC: 12.0, date: date(month: 5), calendar: calendar), .spring)
+        XCTAssertEqual(NordicSeason.resolve(exteriorTempC: 21.0, date: date(month: 5), calendar: calendar), .summer)
+        XCTAssertEqual(NordicSeason.resolve(exteriorTempC: 12.0, date: date(month: 9), calendar: calendar), .autumn)
+        XCTAssertEqual(NordicSeason.resolve(exteriorTempC: 21.0, date: date(month: 9), calendar: calendar), .summer)
+
+        // Southern Hemisphere (Sydney, latitude: -33.8688)
+        XCTAssertEqual(
+            NordicSeason.resolve(exteriorTempC: 22.0, date: date(month: 12), latitude: -33.8688, calendar: calendar),
+            .summer
+        )
+        XCTAssertEqual(
+            NordicSeason.resolve(exteriorTempC: 15.0, date: date(month: 7), latitude: -33.8688, calendar: calendar),
+            .winter
+        )
+    }
+
     func testStudioAssetResolutionAcrossChargingAndSentryStates() {
         let bundledAssets: Set<String> = [
             "zeekr7x-hero", "zeekr7x-hero-dark",
@@ -318,13 +744,26 @@ final class Zeekr7XCoreTests: XCTestCase {
             "zeekr7x-hero-connected", "zeekr7x-hero-connected-dark",
             "zeekr7x-hero-charging", "zeekr7x-hero-charging-dark",
             "zeekr7x-hero-sentry", "zeekr7x-hero-sentry-dark",
+            "zeekr7x-hero-windows-vented", "zeekr7x-hero-windows-vented-dark",
+            "zeekr7x-hero-frunk-open", "zeekr7x-hero-frunk-open-dark",
+            "zeekr7x-hero-tailgate-open", "zeekr7x-hero-tailgate-open-dark",
             "zeekr7x-side", "zeekr7x-side-dark",
-            "zeekr7x-side-sentry-dark",
+            "zeekr7x-side-port-open", "zeekr7x-side-port-open-dark",
+            "zeekr7x-side-connected", "zeekr7x-side-connected-dark",
+            "zeekr7x-side-charging", "zeekr7x-side-charging-dark",
+            "zeekr7x-side-sentry", "zeekr7x-side-sentry-dark",
+            "zeekr7x-side-windows-vented", "zeekr7x-side-windows-vented-dark",
+            "zeekr7x-side-frunk-open", "zeekr7x-side-frunk-open-dark",
+            "zeekr7x-side-tailgate-open", "zeekr7x-side-tailgate-open-dark",
             "zeekr7x-rear34", "zeekr7x-rear34-dark",
-            "zeekr7x-rear34-sentry-dark",
             "zeekr7x-rear34-port-open", "zeekr7x-rear34-port-open-dark",
             "zeekr7x-rear34-connected", "zeekr7x-rear34-connected-dark",
-            "zeekr7x-rear34-charging", "zeekr7x-rear34-charging-dark"
+            "zeekr7x-rear34-charging", "zeekr7x-rear34-charging-dark",
+            "zeekr7x-rear34-sentry", "zeekr7x-rear34-sentry-dark",
+            "zeekr7x-rear34-windows-vented", "zeekr7x-rear34-windows-vented-dark",
+            "zeekr7x-rear34-frunk-open", "zeekr7x-rear34-frunk-open-dark",
+            "zeekr7x-rear34-tailgate-open", "zeekr7x-rear34-tailgate-open-dark",
+            "zeekr7x-rear34-sunshade-closed", "zeekr7x-rear34-sunshade-closed-dark"
         ]
         let exists: (String) -> Bool = { bundledAssets.contains($0) }
 
@@ -334,13 +773,15 @@ final class Zeekr7XCoreTests: XCTestCase {
         state.isWindowsVented = false
         state.isPanoramicSunshadeClosed = false
 
-        // Port Open Only (Unplugged)
+        // Port Open Only (Unplugged) — consistent across all 3 angles in Dark & Light
         state.isChargePortOpen = true
         state.isPluggedIn = false
         state.isCharging = false
         state.isSentryArmed = false
         XCTAssertEqual(VehicleCameraAngle.front34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-hero-port-open-dark")
         XCTAssertEqual(VehicleCameraAngle.front34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-hero-port-open")
+        XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-side-port-open-dark")
+        XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-side-port-open")
         XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-rear34-port-open-dark")
         XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-rear34-port-open")
 
@@ -349,6 +790,8 @@ final class Zeekr7XCoreTests: XCTestCase {
         state.isSentryArmed = true
         XCTAssertEqual(VehicleCameraAngle.front34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-hero-connected-dark")
         XCTAssertEqual(VehicleCameraAngle.front34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-hero-connected")
+        XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-side-connected-dark")
+        XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-side-connected")
         XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-rear34-connected-dark")
         XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-rear34-connected")
 
@@ -356,10 +799,12 @@ final class Zeekr7XCoreTests: XCTestCase {
         state.isCharging = true
         XCTAssertEqual(VehicleCameraAngle.front34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-hero-charging-dark")
         XCTAssertEqual(VehicleCameraAngle.front34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-hero-charging")
+        XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-side-charging-dark")
+        XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-side-charging")
         XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-rear34-charging-dark")
         XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-rear34-charging")
 
-        // Sentry Armed (when closed & unplugged)
+        // Sentry Armed (when closed & unplugged) — consistent across all 3 angles in Dark & Light
         state.isCharging = false
         state.isPluggedIn = false
         state.isChargePortOpen = false
@@ -367,9 +812,46 @@ final class Zeekr7XCoreTests: XCTestCase {
         XCTAssertEqual(VehicleCameraAngle.front34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-hero-sentry-dark")
         XCTAssertEqual(VehicleCameraAngle.front34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-hero-sentry")
         XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-side-sentry-dark")
-        XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-side")
+        XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-side-sentry")
         XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-rear34-sentry-dark")
-        XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-rear34")
+        XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-rear34-sentry")
+
+        // Windows Vented
+        state.isSentryArmed = false
+        state.isWindowsVented = true
+        XCTAssertEqual(VehicleCameraAngle.front34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-hero-windows-vented-dark")
+        XCTAssertEqual(VehicleCameraAngle.front34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-hero-windows-vented")
+        XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-side-windows-vented-dark")
+        XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-side-windows-vented")
+        XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-rear34-windows-vented-dark")
+        XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-rear34-windows-vented")
+
+        // Sunshade Closed (rear34 only)
+        state.isWindowsVented = false
+        state.isPanoramicSunshadeClosed = true
+        XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-rear34-sunshade-closed-dark")
+        XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-rear34-sunshade-closed")
+
+        // Frunk Open (takes priority over charging on front34/side, tailgate takes priority on rear34)
+        state.isPanoramicSunshadeClosed = false
+        state.isFrunkOpen = true
+        state.isCharging = true
+        XCTAssertEqual(VehicleCameraAngle.front34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-hero-frunk-open-dark")
+        XCTAssertEqual(VehicleCameraAngle.front34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-hero-frunk-open")
+        XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-side-frunk-open-dark")
+        XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-side-frunk-open")
+        XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-rear34-frunk-open-dark")
+        XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-rear34-frunk-open")
+
+        // Tailgate Open
+        state.isFrunkOpen = false
+        state.isTailgateOpen = true
+        XCTAssertEqual(VehicleCameraAngle.front34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-hero-tailgate-open-dark")
+        XCTAssertEqual(VehicleCameraAngle.front34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-hero-tailgate-open")
+        XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-side-tailgate-open-dark")
+        XCTAssertEqual(VehicleCameraAngle.side.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-side-tailgate-open")
+        XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: true, assetExists: exists).name, "zeekr7x-rear34-tailgate-open-dark")
+        XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-rear34-tailgate-open")
     }
 
     func testPanoramicSunshadeTelemetryAndCommands() {
@@ -2353,6 +2835,42 @@ final class Zeekr7XCoreTests: XCTestCase {
             store.state.isBatteryPreconditioningActive,
             "Climate chain reconciliation must run even when Warm All seat commands advance global commandSequence"
         )
+    }
+
+    @MainActor
+    func testSetChargingClearsStaleTelemetryAndRestoresOnRollback() async throws {
+        var initial = VehicleState.defaultMock
+        initial.isPluggedIn = true
+        initial.isChargePortOpen = true
+        initial.isCharging = false
+        initial.reportedChargePowerKW = 22.0
+        initial.reportedChargeVoltageV = 400.0
+        initial.reportedMinutesToFull = 95
+
+        let stubClient = StubAutomationAPIClient(initialState: initial)
+        await stubClient.setDelayNanoseconds(60_000_000)
+        await stubClient.setShouldFailCommand { command in
+            if case .setCharging(true) = command { return true }
+            return false
+        }
+
+        let store = VehicleStore(apiClient: stubClient, initialState: initial)
+        store.setCharging(active: true)
+
+        XCTAssertTrue(store.state.isCharging)
+        XCTAssertNil(store.state.reportedChargePowerKW)
+        XCTAssertNil(store.state.reportedChargeVoltageV)
+        XCTAssertNil(store.state.reportedMinutesToFull)
+        XCTAssertEqual(store.state.liveChargePowerLabel, "--")
+        XCTAssertEqual(store.state.liveChargeVoltageLabel, "--")
+        XCTAssertEqual(store.state.estimatedTimeToLimitLabel, "--")
+
+        try await Task.sleep(for: .milliseconds(120))
+
+        XCTAssertFalse(store.state.isCharging)
+        XCTAssertEqual(store.state.reportedChargePowerKW, 22.0)
+        XCTAssertEqual(store.state.reportedChargeVoltageV, 400.0)
+        XCTAssertEqual(store.state.reportedMinutesToFull, 95)
     }
 
     private static func makeEphemeralRSAPublicKeyBase64() throws -> String {

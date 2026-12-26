@@ -160,7 +160,7 @@ public struct ControlsView: View {
             }
 
             // 6. Charge Port Lid (Interactive when unplugged)
-            let isCableConnected = store.state.isPluggedIn || store.state.isCharging
+            let isCableConnected = !VehicleStateMachine.canToggleChargePort(in: store.state)
             let isPortOrCableOpen = store.state.isChargePortOpen || isCableConnected
             ExteriorControlTile(
                 title: "Charge Port",

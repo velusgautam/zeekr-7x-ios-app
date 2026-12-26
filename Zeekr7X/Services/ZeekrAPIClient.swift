@@ -2097,17 +2097,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
         switch command {
         case .setChargingPlan(let plan):
             endpoint = .setChargingPlan(vin: vin)
-            let dto = SetChargingPlanRequestDTO(
-                bcCycleActive: plan.bcCycleActive,
-                bcTempActive: plan.bcTempActive,
-                command: plan.isEnabled ? "start" : "stop",
-                endTime: plan.endTime,
-                scheduledTime: "",
-                startTime: plan.startTime,
-                target: "2",
-                timerId: "2"
-            )
-            bodyData = try encodeJSON(dto)
+            bodyData = try Self.buildChargingPlanRequestBody(for: plan)
             contextLabel = "Command · Charging Plan"
 
         case .setTravelPlan(let plan):
@@ -2164,7 +2154,11 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
                     setting: payload.setting
                 )
                 bodyData = try encodeJSON(wireBody)
-                contextLabel = "Command · \(payload.serviceId)"
+                if payload.serviceId == "RCS" {
+                    contextLabel = "Command · RCS (\(payload.command))"
+                } else {
+                    contextLabel = "Command · \(payload.serviceId)"
+                }
             }
         }
 
@@ -2942,6 +2936,15 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
         if let bcTemp = parseBool(dict["bcTempActive"]) {
             plan.bcTempActive = bcTemp
         }
+        if let target = firstStringOrIntString(in: dict, keys: ["target"]), !target.isEmpty {
+            plan.target = target
+        }
+        if let timerId = firstStringOrIntString(in: dict, keys: ["timerId"]), !timerId.isEmpty {
+            plan.timerId = timerId
+        }
+        if let scheduledTime = firstStringOrIntString(in: dict, keys: ["scheduledTime"]), !scheduledTime.isEmpty {
+            plan.scheduledTime = scheduledTime
+        }
         state.chargingPlan = plan
     }
 
@@ -3013,16 +3016,53 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
         state.travelPlan = plan
     }
 
-    private static func nextScheduledTimestampMs(forHHMM hhmm: String) -> String {
+    internal static func buildChargingPlanRequestBody(
+        for plan: ChargingSchedulePlan,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) throws -> Data {
+        let trimmedTarget = plan.target.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedTimerId = plan.timerId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedScheduledTime = plan.scheduledTime.trimmingCharacters(in: .whitespacesAndNewlines)
+        let scheduledTime: String
+        if plan.isEnabled {
+            scheduledTime = nextScheduledTimestampMs(forHHMM: plan.startTime, now: now, calendar: calendar)
+        } else if !trimmedScheduledTime.isEmpty {
+            scheduledTime = trimmedScheduledTime
+        } else {
+            scheduledTime = nextScheduledTimestampMs(forHHMM: plan.startTime, now: now, calendar: calendar)
+        }
+        let dto = SetChargingPlanRequestDTO(
+            bcCycleActive: plan.bcCycleActive,
+            bcTempActive: plan.bcTempActive,
+            command: plan.isEnabled ? "start" : "stop",
+            endTime: plan.isEnabled ? plan.endTime : nil,
+            scheduledTime: scheduledTime,
+            startTime: plan.isEnabled ? plan.startTime : nil,
+            target: trimmedTarget.isEmpty ? "2" : trimmedTarget,
+            timerId: trimmedTimerId.isEmpty ? "2" : trimmedTimerId
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return try encoder.encode(dto)
+    }
+
+    internal static func nextScheduledTimestampMs(
+        forHHMM hhmm: String,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> String {
         let parts = hhmm.split(separator: ":").compactMap { Int($0) }
-        guard parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { return "" }
-        let calendar = Calendar.current
-        let now = Date()
+        guard parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else {
+            return String(Int64(now.addingTimeInterval(3600).timeIntervalSince1970 * 1000.0))
+        }
         var comps = calendar.dateComponents([.year, .month, .day], from: now)
         comps.hour = parts[0]
         comps.minute = parts[1]
         comps.second = 0
-        guard var target = calendar.date(from: comps) else { return "" }
+        guard var target = calendar.date(from: comps) else {
+            return String(Int64(now.addingTimeInterval(3600).timeIntervalSince1970 * 1000.0))
+        }
         if target <= now {
             target = calendar.date(byAdding: .day, value: 1, to: target) ?? target
         }
@@ -3264,7 +3304,15 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
                 state.reportedChargePowerKW = (dcVoltage * dcCurrent) / 1000.0
             } else if acVoltage > 10.0 && acCurrent > 0.1 {
                 // Single/3-phase AC estimate if qrvs chargePower is absent
-                state.reportedChargePowerKW = (acVoltage * acCurrent) / 1000.0
+                let phaseFactor = acVoltage >= 300.0 ? sqrt(3.0) : 1.0
+                state.reportedChargePowerKW = (phaseFactor * acVoltage * acCurrent) / 1000.0
+            } else if !state.isCharging
+                        || ev["chargePower"] != nil
+                        || ev["chargingPower"] != nil
+                        || ev["dcChargePower"] != nil
+                        || ev["chargeIAct"] != nil
+                        || ev["dcChargePileIAct"] != nil {
+                state.reportedChargePowerKW = nil
             }
 
             if let dischargeRaw = ev["disChargeSts"] {
@@ -3971,9 +4019,9 @@ private struct SetChargingPlanRequestDTO: Encodable {
     let bcCycleActive: Bool
     let bcTempActive: Bool
     let command: String
-    let endTime: String
+    let endTime: String?
     let scheduledTime: String
-    let startTime: String
+    let startTime: String?
     let target: String
     let timerId: String
 }
@@ -4119,8 +4167,14 @@ public actor MockZeekrAPIClient: ZeekrAPIClientProtocol {
             if active {
                 state.isPluggedIn = true
                 state.isChargePortOpen = true
+                state.reportedChargePowerKW = state.chargeMode == .dc420kW ? 362.0 : 11.0
+                state.reportedChargeVoltageV = state.chargeMode == .dc420kW ? 812.0 : 400.0
+                state.reportedMinutesToFull = nil
                 toastMessage = "Charging Started"
             } else {
+                state.reportedChargePowerKW = nil
+                state.reportedChargeVoltageV = nil
+                state.reportedMinutesToFull = nil
                 toastMessage = "Charging Stopped"
             }
 

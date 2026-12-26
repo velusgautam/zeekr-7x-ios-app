@@ -12,7 +12,7 @@ public struct HomeView: View {
     @State private var showTailgateConfirmation = false
 
     private var activeSeason: NordicSeason {
-        NordicSeason.resolve(exteriorTempC: store.state.exteriorTempC)
+        VehicleStateMachine.atmosphereSeason(for: store.state)
     }
 
     public let onNavigate: (AppRoute) -> Void

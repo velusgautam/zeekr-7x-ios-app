@@ -18,81 +18,19 @@ public enum VehicleCameraAngle: String, CaseIterable, Codable, Sendable, Identif
     }
 
     /// Resolves the highest-priority full-scene studio photograph for the current vehicle state
-    /// and theme (Light / Dark), automatically using dedicated full-scene renders as they are bundled.
+    /// and theme (Light / Dark) via `VehicleStateMachine`.
     public func resolvedStudioAssetName(
         for state: VehicleState,
         isDarkMode: Bool,
         assetExists: (String) -> Bool
     ) -> (name: String, isFullDarkStudio: Bool) {
-        var baseCandidates: [String] = []
-
-        switch self {
-        case .front34:
-            if state.isFrunkOpen {
-                baseCandidates.append("zeekr7x-hero-frunk-open")
-            }
-            if state.isCharging {
-                baseCandidates.append("zeekr7x-hero-charging")
-            } else if state.isPluggedIn {
-                baseCandidates.append("zeekr7x-hero-connected")
-            } else if state.isChargePortOpen {
-                baseCandidates.append("zeekr7x-hero-port-open")
-            }
-            if state.isSentryArmed {
-                baseCandidates.append("zeekr7x-hero-sentry")
-            }
-            if state.isWindowsVented {
-                baseCandidates.append("zeekr7x-hero-windows-vented")
-            }
-            baseCandidates.append("zeekr7x-hero")
-
-        case .side:
-            if state.isSentryArmed {
-                baseCandidates.append("zeekr7x-side-sentry")
-            }
-            if state.isWindowsVented {
-                baseCandidates.append("zeekr7x-side-windows-vented")
-            }
-            baseCandidates.append("zeekr7x-side")
-
-        case .rear34:
-            if state.isTailgateOpen {
-                baseCandidates.append("zeekr7x-rear34-tailgate-open")
-            }
-            if state.isCharging {
-                baseCandidates.append("zeekr7x-rear34-charging")
-            } else if state.isPluggedIn {
-                baseCandidates.append("zeekr7x-rear34-connected")
-            } else if state.isChargePortOpen {
-                baseCandidates.append("zeekr7x-rear34-port-open")
-            }
-            if state.isSentryArmed {
-                baseCandidates.append("zeekr7x-rear34-sentry")
-            }
-            if state.isPanoramicSunshadeClosed {
-                baseCandidates.append("zeekr7x-rear34-sunshade-closed")
-            }
-            baseCandidates.append("zeekr7x-rear34")
-        }
-
-        for base in baseCandidates {
-            if isDarkMode {
-                let darkName = "\(base)-dark"
-                if assetExists(darkName) {
-                    return (darkName, true)
-                }
-            } else {
-                let lightName = "\(base)-light"
-                if assetExists(lightName) {
-                    return (lightName, false)
-                }
-            }
-            if assetExists(base) {
-                return (base, false)
-            }
-        }
-
-        return (assetName, false)
+        let snapshot = VehicleStateMachine.stageSnapshot(
+            for: state,
+            angle: self,
+            isDarkMode: isDarkMode,
+            assetExists: assetExists
+        )
+        return (snapshot.assetName, snapshot.isFullDarkStudio)
     }
 
     public var title: String {
@@ -428,23 +366,32 @@ public struct ChargingSchedulePlan: Equatable, Codable, Sendable {
     public var endTime: String
     public var bcCycleActive: Bool
     public var bcTempActive: Bool
+    public var target: String
+    public var timerId: String
+    public var scheduledTime: String
 
     public init(
         isEnabled: Bool = false,
         startTime: String = "01:15",
         endTime: String = "06:45",
         bcCycleActive: Bool = false,
-        bcTempActive: Bool = false
+        bcTempActive: Bool = false,
+        target: String = "2",
+        timerId: String = "2",
+        scheduledTime: String = ""
     ) {
         self.isEnabled = isEnabled
         self.startTime = startTime
         self.endTime = endTime
         self.bcCycleActive = bcCycleActive
         self.bcTempActive = bcTempActive
+        self.target = target
+        self.timerId = timerId
+        self.scheduledTime = scheduledTime
     }
 
     private enum CodingKeys: String, CodingKey {
-        case isEnabled, startTime, endTime, bcCycleActive, bcTempActive
+        case isEnabled, startTime, endTime, bcCycleActive, bcTempActive, target, timerId, scheduledTime
     }
 
     public init(from decoder: Decoder) throws {
@@ -454,6 +401,9 @@ public struct ChargingSchedulePlan: Equatable, Codable, Sendable {
         self.endTime = try container.decodeIfPresent(String.self, forKey: .endTime) ?? "06:45"
         self.bcCycleActive = try container.decodeIfPresent(Bool.self, forKey: .bcCycleActive) ?? false
         self.bcTempActive = try container.decodeIfPresent(Bool.self, forKey: .bcTempActive) ?? false
+        self.target = try container.decodeIfPresent(String.self, forKey: .target) ?? "2"
+        self.timerId = try container.decodeIfPresent(String.self, forKey: .timerId) ?? "2"
+        self.scheduledTime = try container.decodeIfPresent(String.self, forKey: .scheduledTime) ?? ""
     }
 
     public var windowSummary: String {
@@ -1128,27 +1078,18 @@ public struct VehicleState: Equatable, Codable, Sendable {
     }
 
     public var liveChargePowerKW: Double {
-        guard isCharging else { return 0.0 }
-        if let reportedChargePowerKW, reportedChargePowerKW > 0 {
-            return reportedChargePowerKW
+        guard isCharging, let reportedChargePowerKW, reportedChargePowerKW > 0 else {
+            return 0.0
         }
-        switch chargeMode {
-        case .ac22kW: return 22.0
-        case .dc420kW: return 362.0
-        }
+        return reportedChargePowerKW
     }
 
     public var liveChargePowerLabel: String {
         guard isCharging else { return "0.0 kW" }
-        if let reportedChargePowerKW, reportedChargePowerKW > 0 {
-            return reportedChargePowerKW >= 100
-                ? "\(Int(reportedChargePowerKW.rounded())) kW"
-                : String(format: "%.1f kW", reportedChargePowerKW)
-        }
-        switch chargeMode {
-        case .ac22kW: return "22.0 kW"
-        case .dc420kW: return "362 kW"
-        }
+        guard let reportedChargePowerKW, reportedChargePowerKW > 0 else { return "--" }
+        return reportedChargePowerKW >= 100
+            ? "\(Int(reportedChargePowerKW.rounded())) kW"
+            : String(format: "%.1f kW", reportedChargePowerKW)
     }
 
     public var liveChargeVoltageLabel: String {
@@ -1158,14 +1099,9 @@ public struct VehicleState: Equatable, Codable, Sendable {
             case .dc420kW: return "800 V"
             }
         }
-        if let v = reportedChargeVoltageV, v > 0 {
-            let suffix = chargeMode == .dc420kW ? " DC" : " 3P"
-            return "\(Int(v.rounded())) V\(suffix)"
-        }
-        switch chargeMode {
-        case .ac22kW: return "400 V 3P"
-        case .dc420kW: return "812 V DC"
-        }
+        guard let v = reportedChargeVoltageV, v > 0 else { return "--" }
+        let suffix = chargeMode == .dc420kW ? " DC" : " 3P"
+        return "\(Int(v.rounded())) V\(suffix)"
     }
 
     public var estimatedMinutesToLimit: Int? {
@@ -1175,14 +1111,18 @@ public struct VehicleState: Equatable, Codable, Sendable {
         }
         let kwhNeeded = max(0, Double(chargeLimitPercent - stateOfChargePercent) / 100.0 * specs.usableBatteryKWh)
         guard kwhNeeded > 0 else { return 0 }
-        let fallbackPowerKW = chargeMode == .dc420kW ? 280.0 : 22.0
-        let effectivePowerKW = (reportedChargePowerKW ?? 0) > 0.5 ? reportedChargePowerKW! : fallbackPowerKW
-        let rawMinutes = Int((kwhNeeded / effectivePowerKW * 60.0).rounded())
+        guard let reportedChargePowerKW, reportedChargePowerKW > 0.5 else { return nil }
+        let rawMinutes = Int((kwhNeeded / reportedChargePowerKW * 60.0).rounded())
         return chargeMode == .dc420kW ? max(2, rawMinutes) : max(5, rawMinutes)
     }
 
     public var estimatedTimeToLimitLabel: String {
         guard let mins = estimatedMinutesToLimit else { return "--" }
+        if mins > 59 {
+            let hours = mins / 60
+            let remainder = mins % 60
+            return remainder == 0 ? "\(hours)h" : "\(hours)h \(remainder)m"
+        }
         return "\(mins) min"
     }
 
@@ -1204,6 +1144,9 @@ public struct VehicleState: Equatable, Codable, Sendable {
         case .charging:
             if let power = reportedChargePowerKW, power > 0.1 {
                 return "Charging · \(liveChargePowerLabel)"
+            }
+            if reportedChargeVoltageV == nil {
+                return "Charging"
             }
             return chargeMode == .dc420kW ? "Fast Charging · DC" : "Charging · AC"
         case .connectedPaused:
@@ -1228,7 +1171,10 @@ public struct VehicleState: Equatable, Codable, Sendable {
     public var chargingNavSubtitle: String {
         switch chargingState {
         case .charging:
-            return "Charging · \(liveChargePowerLabel) · Limit \(chargeLimitPercent)%"
+            if let power = reportedChargePowerKW, power > 0.1 {
+                return "Charging · \(liveChargePowerLabel) · Limit \(chargeLimitPercent)%"
+            }
+            return "Charging · Limit \(chargeLimitPercent)%"
         case .connectedPaused:
             return "Cable Connected · Stopped · Limit \(chargeLimitPercent)%"
         case .completed:
