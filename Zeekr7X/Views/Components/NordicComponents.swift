@@ -27,8 +27,15 @@ public enum NordicPasteboard {
             UIPasteboard.general.string = text
         }
         #elseif os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        let item = NSPasteboardItem()
+        item.setString(text, forType: .string)
+        if localOnly {
+            item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+            item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        }
+        pasteboard.writeObjects([item])
         #endif
     }
 }
@@ -414,14 +421,27 @@ private struct NordicInteractivePopGestureEnabler: UIViewControllerRepresentable
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
         DispatchQueue.main.async {
             guard let navController = uiViewController.navigationController else { return }
-            context.coordinator.navigationController = navController
+            if context.coordinator.navigationController !== navController {
+                context.coordinator.previousDelegate = navController.interactivePopGestureRecognizer?.delegate
+                context.coordinator.navigationController = navController
+            }
             navController.interactivePopGestureRecognizer?.isEnabled = true
             navController.interactivePopGestureRecognizer?.delegate = context.coordinator
         }
     }
 
+    static func dismantleUIViewController(_ uiViewController: UIViewController, coordinator: Coordinator) {
+        guard let navController = coordinator.navigationController else { return }
+        if navController.interactivePopGestureRecognizer?.delegate === coordinator {
+            navController.interactivePopGestureRecognizer?.delegate = coordinator.previousDelegate
+        }
+        coordinator.navigationController = nil
+        coordinator.previousDelegate = nil
+    }
+
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         weak var navigationController: UINavigationController?
+        weak var previousDelegate: UIGestureRecognizerDelegate?
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let navController = navigationController else { return false }

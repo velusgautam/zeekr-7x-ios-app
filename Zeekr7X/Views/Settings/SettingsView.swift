@@ -7,6 +7,8 @@ import SwiftUI
 public struct SettingsView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var pendingAuthTask: Task<Void, Never>?
 
     public let onNavigate: (AppRoute) -> Void
 
@@ -102,7 +104,7 @@ public struct SettingsView: View {
 
                 // Interactive VIN Row (tap to copy)
                 Button {
-                    NordicPasteboard.copy(store.activeVIN, localOnly: true)
+                    NordicPasteboard.copy(store.activeVIN, localOnly: true, expiresAfter: 120)
                     store.showToast("VIN Copied")
                 } label: {
                     HStack(spacing: 10) {
@@ -119,6 +121,7 @@ public struct SettingsView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                             .truncationMode(.middle)
+                            .privacySensitive()
 
                         Image(systemName: "doc.on.doc")
                             .font(.system(size: 11, weight: .medium))
@@ -129,10 +132,16 @@ public struct SettingsView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(NordicRowButtonStyle(highlightColor: palette.bgSurface))
+                #if os(macOS)
+                .accessibilityHint("Tap to copy VIN to this Mac")
+                #else
+                .accessibilityHint("Tap to copy VIN for 2 minutes")
+                #endif
 
                 if let plate = store.state.plateNumber, !plate.isEmpty {
                     NordicHairline(inset: 14)
                     infoRow(label: "License Plate", value: plate, monospaced: true)
+                        .privacySensitive()
                 }
 
                 NordicHairline(inset: 14)
@@ -287,18 +296,47 @@ public struct SettingsView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
+                    let isSystemSelected = !store.hasManualThemeOverride
+                    Button {
+                        store.clearThemeOverride(systemColorScheme: colorScheme)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "circle.lefthalf.filled")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("System")
+                                .font(.system(size: 12.5, weight: isSystemSelected ? .semibold : .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .foregroundStyle(isSystemSelected ? palette.accentPine : palette.textSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(
+                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                                .fill(isSystemSelected ? palette.accentPineSoft : palette.bgSurface)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                                .strokeBorder(
+                                    isSystemSelected ? palette.accentPineBorder : palette.borderHairline,
+                                    lineWidth: 1
+                                )
+                        )
+                    }
+                    .buttonStyle(NordicPressScaleStyle())
+                    .accessibilityAddTraits(isSystemSelected ? .isSelected : [])
+
                     ForEach(NordicThemeMode.allCases, id: \.self) { mode in
-                        let isSelected = (store.themeMode == mode)
+                        let isSelected = store.hasManualThemeOverride && (store.themeMode == mode)
                         Button {
                             store.setTheme(mode)
                         } label: {
-                            HStack(spacing: 7) {
+                            HStack(spacing: 5) {
                                 Image(systemName: mode == .night ? "moon.stars.fill" : "sun.max.fill")
-                                    .font(.system(size: 13, weight: .semibold))
-                                Text(mode.rawValue)
-                                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text(mode.rawValue.replacingOccurrences(of: "Nordic ", with: ""))
+                                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
+                                    .minimumScaleFactor(0.8)
                             }
                             .foregroundStyle(isSelected ? palette.accentPine : palette.textSecondary)
                             .frame(maxWidth: .infinity, minHeight: 44)
@@ -315,14 +353,52 @@ public struct SettingsView: View {
                             )
                         }
                         .buttonStyle(NordicPressScaleStyle())
+                        .accessibilityLabel(mode.rawValue)
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
 
-                Text("Your selected theme is remembered across app restarts and applied to the launch loader.")
+                Text("System follows your device Light/Dark appearance. Manual selection persists across restarts.")
                     .font(.system(size: 11.5, weight: .regular))
                     .foregroundStyle(palette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                NordicHairline()
+
+                Toggle(
+                    isOn: Binding(
+                        get: { store.automationSettings.requireDeviceAuthForSensitiveActions },
+                        set: { enabled in
+                            if enabled {
+                                store.setRequireDeviceAuthForSensitiveActions(true)
+                            } else if store.isDeviceAuthAvailable {
+                                pendingAuthTask?.cancel()
+                                pendingAuthTask = store.performDeviceAuthenticatedAction(
+                                    reason: "Authenticate to disable Face ID / Passcode protection."
+                                ) {
+                                    store.setRequireDeviceAuthForSensitiveActions(false)
+                                }
+                            } else {
+                                store.setRequireDeviceAuthForSensitiveActions(false)
+                            }
+                        }
+                    )
+                ) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Require Face ID / Passcode")
+                            .font(NordicFont.scaled(.footnote, weight: .semibold))
+                            .foregroundStyle(palette.textPrimary)
+                        Text("Protects unlock, frunk, tailgate, windows, and Sentry disarm in Live EU mode.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .tint(palette.accentPine)
+            }
+            .onDisappear {
+                pendingAuthTask?.cancel()
+                pendingAuthTask = nil
             }
             .padding(14)
             .nordicCard()
@@ -369,6 +445,10 @@ public struct SettingsView: View {
                 if monospaced {
                     Text(value)
                         .font(NordicFont.scaled(.caption, weight: .semibold, design: .monospaced))
+                } else if tabular {
+                    Text(value)
+                        .font(NordicFont.scaled(.footnote, weight: .medium))
+                        .nordicTabular()
                 } else {
                     Text(value)
                         .font(NordicFont.scaled(.footnote, weight: .medium))
@@ -377,21 +457,8 @@ public struct SettingsView: View {
             .foregroundStyle(palette.textPrimary)
             .lineLimit(1)
             .minimumScaleFactor(0.85)
-            .modifier(OptionalTabularModifier(enabled: tabular))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11.5)
-    }
-}
-
-private struct OptionalTabularModifier: ViewModifier {
-    let enabled: Bool
-
-    func body(content: Content) -> some View {
-        if enabled {
-            content.nordicTabular()
-        } else {
-            content
-        }
     }
 }

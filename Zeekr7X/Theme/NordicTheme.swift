@@ -38,11 +38,9 @@ public struct NordicPalette: Equatable, Sendable {
     public let mode: NordicThemeMode
 
     // Core Surfaces
-    public let studioBackdrop: Color
     public let bgPrimary: Color
     public let bgElevated: Color
     public let bgSurface: Color
-    public let bgSurfaceHover: Color
 
     // Borders
     public let borderHairline: Color
@@ -83,8 +81,6 @@ public struct NordicPalette: Equatable, Sendable {
     // Translucent Overlays & Map
     public let toolbarBg: Color
     public let mapBg: Color
-    public let mapRoad: Color
-    public let mapWater: Color
 
     // Hero Studio Lighting Stops
     public let heroSpotlightColor: Color
@@ -102,12 +98,6 @@ public struct NordicPalette: Equatable, Sendable {
     public static let coolMistPrimary = Color(hex: 0x38BDF8, alpha: 0.55)
     public static let coolMistSecondary = Color(hex: 0x7DD3FC, alpha: 0.22)
 
-    public static let blueprintBodyTop = Color(hex: 0x2A513E)
-    public static let blueprintBodyMid = Color(hex: 0x193326)
-    public static let blueprintBodyBottom = Color(hex: 0x0E1D16)
-    public static let blueprintDoorFill = Color(hex: 0x2F5B45)
-    public static let blueprintAccent = Color(hex: 0x34D399)
-
     public static let mapPinDot = Color(hex: 0x34D399)
 
     // Instance accessors for ergonomic `palette.<token>` usage in views
@@ -117,22 +107,29 @@ public struct NordicPalette: Equatable, Sendable {
     public var heatMistSecondary: Color { Self.heatMistSecondary }
     public var coolMistPrimary: Color { Self.coolMistPrimary }
     public var coolMistSecondary: Color { Self.coolMistSecondary }
-    public var blueprintBodyTop: Color { Self.blueprintBodyTop }
-    public var blueprintBodyMid: Color { Self.blueprintBodyMid }
-    public var blueprintBodyBottom: Color { Self.blueprintBodyBottom }
-    public var blueprintDoorFill: Color { Self.blueprintDoorFill }
-    public var blueprintAccent: Color { Self.blueprintAccent }
     public var mapPinDot: Color { Self.mapPinDot }
+
+    /// Single shared mapping from semantic badge tones to themed foreground, fill, and border colors.
+    public func toneColors(for tone: VehicleStatusBadge.SemanticTone) -> (fg: Color, bg: Color, border: Color) {
+        switch tone {
+        case .chargingBlue:
+            return (chargingBlue, chargingBlueSoft, chargingBlueBorder)
+        case .pine:
+            return (accentPine, accentPineSoft, accentPineBorder)
+        case .heatAmber:
+            return (heatAccent, heatAccentSoft, heatAccentBorder)
+        case .neutral:
+            return (textSecondary, bgSurface, borderHairline)
+        }
+    }
 
     // MARK: Presets
 
     public static let night = NordicPalette(
         mode: .night,
-        studioBackdrop: Color(hex: 0x050606),
         bgPrimary: Color(hex: 0x0B0D0C),
         bgElevated: Color(hex: 0x141715),
         bgSurface: Color(hex: 0x1A1E1C),
-        bgSurfaceHover: Color(hex: 0x222825),
         borderHairline: Color.white.opacity(0.08),
         borderSubtle: Color.white.opacity(0.13),
         textPrimary: Color(hex: 0xF4F6F5),
@@ -157,8 +154,6 @@ public struct NordicPalette: Equatable, Sendable {
         mapPinStroke: Color(hex: 0x0B0D0C),
         toolbarBg: Color(hex: 0x141715, alpha: 0.85),
         mapBg: Color(hex: 0x111513),
-        mapRoad: Color(hex: 0x202724),
-        mapWater: Color(hex: 0x0D191E),
         heroSpotlightColor: Color(hex: 0x2A4A3A, alpha: 0.28),
         floorShadowInner: Color(hex: 0x000000, alpha: 0.82),
         floorShadowMid: Color(hex: 0x000000, alpha: 0.35),
@@ -167,11 +162,9 @@ public struct NordicPalette: Equatable, Sendable {
 
     public static let frost = NordicPalette(
         mode: .frost,
-        studioBackdrop: Color(hex: 0xE7EAE6),
         bgPrimary: Color(hex: 0xF5F6F4),
         bgElevated: Color(hex: 0xFFFFFF),
         bgSurface: Color(hex: 0xECEFEA),
-        bgSurfaceHover: Color(hex: 0xE2E6E0),
         borderHairline: Color(hex: 0x0F1814, alpha: 0.07),
         borderSubtle: Color(hex: 0x0F1814, alpha: 0.12),
         textPrimary: Color(hex: 0x111614),
@@ -196,8 +189,6 @@ public struct NordicPalette: Equatable, Sendable {
         mapPinStroke: Color.white,
         toolbarBg: Color(hex: 0xFFFFFF, alpha: 0.86),
         mapBg: Color(hex: 0xE8ECE7),
-        mapRoad: Color(hex: 0xFFFFFF),
-        mapWater: Color(hex: 0xD4E4EA),
         heroSpotlightColor: Color(hex: 0xFFFFFF, alpha: 0.95),
         floorShadowInner: Color(hex: 0x0F1814, alpha: 0.24),
         floorShadowMid: Color(hex: 0x0F1814, alpha: 0.09),
@@ -240,8 +231,6 @@ public enum NordicAnimation {
     }
 
     public static let themeTransition: Animation = nordicEase(duration: 0.35)
-    public static let doorSwing: Animation = nordicEase(duration: 0.65)
-    public static let suspensionShift: Animation = nordicEase(duration: 0.65)
     public static let toastAppear: Animation = nordicEase(duration: 0.28)
     public static let snappyEase: Animation = nordicEase(duration: 0.22)
     public static let interactiveSpring: Animation = .spring(response: 0.22, dampingFraction: 0.74)
@@ -268,9 +257,10 @@ public struct NordicThemeModifier: ViewModifier {
     }
 
     public func body(content: Content) -> some View {
+        // Palette injection only: `.preferredColorScheme` is owned once at the app/window seam
+        // so automatic Light/Dark system syncing is never overridden by default `.night` mode.
         content
             .environment(\.nordicPalette, mode.palette)
-            .preferredColorScheme(mode.colorScheme)
     }
 }
 
@@ -312,7 +302,11 @@ public enum NordicSeason: String, CaseIterable, Sendable {
         latitude: Double? = nil,
         calendar: Calendar = .current
     ) -> NordicSeason {
-        let rawMonth = calendar.component(.month, from: date)
+        // Always resolve calendar months using Gregorian calendar while preserving the supplied time zone
+        // so non-Gregorian user settings (Islamic, Hebrew, etc.) never map summer months to winter.
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let rawMonth = gregorian.component(.month, from: date)
         let effectiveMonth: Int
         if let latitude, latitude.isFinite, latitude < -10.0 {
             effectiveMonth = ((rawMonth - 1 + 6) % 12) + 1

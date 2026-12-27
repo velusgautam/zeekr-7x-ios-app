@@ -1,214 +1,19 @@
 import Foundation
 import Security
 
-// MARK: - Connection Mode
-
-/// Transport mode selecting between the offline 2026 Zeekr 7X simulator
-/// and the live EU TSP cloud.
-public enum ConnectionMode: String, CaseIterable, Codable, Sendable {
-    case demo = "Demo (Offline)"
-    case liveEU = "Live EU Cloud"
-
-    public var shortLabel: String {
-        switch self {
-        case .demo: "Demo"
-        case .liveEU: "EU Cloud"
-        }
-    }
-}
-
-// MARK: - Connection Profile
-
-/// Persisted connection configuration for EU TSP cloud credentials/signing keys.
-///
-/// Stored exclusively in the iOS Keychain via `ZeekrKeychainStore` using
-/// `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`.
-public struct ZeekrConnectionProfile: Equatable, Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
-    public var mode: ConnectionMode
-    public var authGatewayHost: String
-    public var gatewayHost: String
-    public var email: String
-    public var password: String
-    public var countryCode: String
-    public var vin: String
-    public var appId: String
-    public var hmacAccessKey: String
-    public var hmacSecretKey: String
-    public var prodSecret: String
-    public var passwordPublicKey: String
-    public var vinKey: String
-    public var vinIV: String
-
-    public init(
-        mode: ConnectionMode = .liveEU,
-        authGatewayHost: String = "gateway-pub-azure.zeekr.eu",
-        gatewayHost: String = "eu-snc-tsp-api-gw.zeekrlife.com",
-        email: String = "",
-        password: String = "",
-        countryCode: String = "SE",
-        vin: String = "",
-        appId: String = "",
-        hmacAccessKey: String = "",
-        hmacSecretKey: String = "",
-        prodSecret: String = "",
-        passwordPublicKey: String = "",
-        vinKey: String = "",
-        vinIV: String = ""
-    ) {
-        self.mode = mode
-        self.authGatewayHost = authGatewayHost
-        self.gatewayHost = gatewayHost
-        self.email = email
-        self.password = password
-        self.countryCode = countryCode
-        self.vin = vin
-        self.appId = appId
-        self.hmacAccessKey = hmacAccessKey
-        self.hmacSecretKey = hmacSecretKey
-        self.prodSecret = prodSecret
-        self.passwordPublicKey = passwordPublicKey
-        self.vinKey = vinKey
-        self.vinIV = vinIV
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case mode
-        case authGatewayHost
-        case gatewayHost
-        case email
-        case password
-        case countryCode
-        case vin
-        case appId
-        case hmacAccessKey
-        case hmacSecretKey
-        case prodSecret
-        case passwordPublicKey
-        case vinKey
-        case vinIV
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.mode = (try? container.decodeIfPresent(ConnectionMode.self, forKey: .mode)) ?? .liveEU
-        self.authGatewayHost = try container.decodeIfPresent(String.self, forKey: .authGatewayHost) ?? "gateway-pub-azure.zeekr.eu"
-        self.gatewayHost = try container.decodeIfPresent(String.self, forKey: .gatewayHost) ?? "eu-snc-tsp-api-gw.zeekrlife.com"
-        self.email = try container.decodeIfPresent(String.self, forKey: .email) ?? ""
-        self.password = try container.decodeIfPresent(String.self, forKey: .password) ?? ""
-        self.countryCode = try container.decodeIfPresent(String.self, forKey: .countryCode) ?? "SE"
-        self.vin = try container.decodeIfPresent(String.self, forKey: .vin) ?? ""
-        self.appId = try container.decodeIfPresent(String.self, forKey: .appId) ?? ""
-        self.hmacAccessKey = try container.decodeIfPresent(String.self, forKey: .hmacAccessKey) ?? ""
-        self.hmacSecretKey = try container.decodeIfPresent(String.self, forKey: .hmacSecretKey) ?? ""
-        self.prodSecret = try container.decodeIfPresent(String.self, forKey: .prodSecret) ?? ""
-        self.passwordPublicKey = try container.decodeIfPresent(String.self, forKey: .passwordPublicKey) ?? ""
-        self.vinKey = try container.decodeIfPresent(String.self, forKey: .vinKey) ?? ""
-        self.vinIV = try container.decodeIfPresent(String.self, forKey: .vinIV) ?? ""
-    }
-
-    public var description: String {
-        "ZeekrConnectionProfile(mode: \(mode.rawValue), authGatewayHost: \(authGatewayHost), gatewayHost: \(gatewayHost), countryCode: \(countryCode), hasCredentials: \(hasCredentials), hasSigningKeys: \(hasSigningKeys), hasVIN: \(!vin.isEmpty))"
-    }
-
-    public var debugDescription: String { description }
-
-    /// Safely constructs `https://\(authGatewayHost)`, falling back to `ZeekrEUConfiguration.productionEU.authBaseURL`.
-    public var authGatewayURL: URL {
-        Self.resolveHTTPSURL(
-            from: authGatewayHost,
-            fallback: ZeekrEUConfiguration.productionEU.authBaseURL
-        )
-    }
-
-    /// Safely constructs `https://\(gatewayHost)`, falling back to `ZeekrEUConfiguration.productionEU.baseURL`.
-    public var gatewayURL: URL {
-        Self.resolveHTTPSURL(
-            from: gatewayHost,
-            fallback: ZeekrEUConfiguration.productionEU.baseURL
-        )
-    }
-
-    public static func resolveHTTPSURL(from hostInput: String) -> URL? {
-        var trimmed = hostInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return nil
-        }
-
-        if trimmed.lowercased().hasPrefix("https://") {
-            trimmed = String(trimmed.dropFirst("https://".count))
-        } else if trimmed.lowercased().hasPrefix("http://") {
-            return nil
-        } else if trimmed.contains("://") {
-            return nil
-        }
-
-        while trimmed.hasSuffix("/") {
-            trimmed.removeLast()
-        }
-
-        guard
-            !trimmed.isEmpty,
-            !trimmed.contains("@"),
-            !trimmed.contains("?"),
-            !trimmed.contains("#"),
-            !trimmed.contains("/"),
-            !trimmed.contains("\\"),
-            let components = URLComponents(string: "https://\(trimmed)"),
-            components.scheme?.lowercased() == "https",
-            let host = components.host,
-            !host.isEmpty,
-            components.user == nil,
-            components.password == nil,
-            components.query == nil,
-            components.fragment == nil,
-            components.path.isEmpty || components.path == "/",
-            let url = components.url
-        else {
-            return nil
-        }
-
-        return url
-    }
-
-    private static func resolveHTTPSURL(from hostInput: String, fallback: URL) -> URL {
-        resolveHTTPSURL(from: hostInput) ?? fallback
-    }
-
-    public var hasCredentials: Bool {
-        !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
-    }
-
-    public var hasSigningKeys: Bool {
-        !hmacAccessKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !hmacSecretKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    public func toSigningSecrets() -> ZeekrSigningSecrets? {
-        guard hasSigningKeys else { return nil }
-        let trimmedAccessKey = hmacAccessKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedAppId = appId.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ZeekrSigningSecrets(
-            appId: trimmedAppId.isEmpty ? trimmedAccessKey : trimmedAppId,
-            hmacAccessKey: trimmedAccessKey,
-            hmacSecretKey: hmacSecretKey.trimmingCharacters(in: .whitespacesAndNewlines),
-            prodSecret: prodSecret.trimmingCharacters(in: .whitespacesAndNewlines),
-            passwordPublicKey: passwordPublicKey.trimmingCharacters(in: .whitespacesAndNewlines),
-            vinKey: vinKey.trimmingCharacters(in: .whitespacesAndNewlines),
-            vinIV: vinIV.trimmingCharacters(in: .whitespacesAndNewlines)
-        )
-    }
-}
-
 // MARK: - Keychain Error
 
 public enum ZeekrKeychainError: Error, LocalizedError, Equatable, Sendable {
     case encodingFailed(String)
+    case decodingFailed(String)
     case unhandledStatus(OSStatus)
 
     public var errorDescription: String? {
         switch self {
         case .encodingFailed(let detail):
             return "Failed to encode Keychain item: \(detail)"
+        case .decodingFailed(let detail):
+            return "Failed to decode Keychain item: \(detail)"
         case .unhandledStatus(let status):
             if let message = SecCopyErrorMessageString(status, nil) as String? {
                 return "Keychain error (\(status)): \(message)"
@@ -231,14 +36,38 @@ public protocol ZeekrKeychainStoring: Sendable {
     func loadProfileResult() -> Result<ZeekrConnectionProfile?, ZeekrKeychainError>
     func saveProfile(_ profile: ZeekrConnectionProfile) throws
     func loadSession() -> ZeekrSession?
+    func loadSessionResult() -> Result<ZeekrSession?, ZeekrKeychainError>
     func saveSession(_ session: ZeekrSession) throws
     func clearSession()
+    func clearSessionThrowing() throws
+    func clearAll()
+    func clearAllThrowing() throws
     func loadOrCreateDeviceId() -> String
+}
+
+public extension ZeekrKeychainStoring {
+    func loadSessionResult() -> Result<ZeekrSession?, ZeekrKeychainError> {
+        .success(loadSession())
+    }
+
+    func clearSessionThrowing() throws {
+        clearSession()
+    }
+
+    func clearAll() {
+        clearSession()
+    }
+
+    func clearAllThrowing() throws {
+        clearAll()
+    }
 }
 
 /// Secure device-only Keychain persistence for the Zeekr EU connection profile and bearer session.
 public struct ZeekrKeychainStore: ZeekrKeychainStoring, Sendable {
     public static let shared = ZeekrKeychainStore()
+
+    private static let deviceIdLock = NSLock()
 
     private enum Account {
         static let profile = "zeekr.connection.profile"
@@ -260,7 +89,7 @@ public struct ZeekrKeychainStore: ZeekrKeychainStoring, Sendable {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             guard let profile = try? decoder.decode(ZeekrConnectionProfile.self, from: data) else {
-                return .failure(.encodingFailed("Corrupted connection profile data"))
+                return .failure(.decodingFailed("Corrupted connection profile data"))
             }
             return .success(profile)
         case .notFound:
@@ -293,13 +122,29 @@ public struct ZeekrKeychainStore: ZeekrKeychainStoring, Sendable {
 
     // MARK: Session
 
+    public func loadSessionResult() -> Result<ZeekrSession?, ZeekrKeychainError> {
+        switch readDataResult(account: Account.session) {
+        case .found(let data):
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            guard let session = try? decoder.decode(ZeekrSession.self, from: data) else {
+                return .failure(.decodingFailed("Corrupted session data"))
+            }
+            return .success(session)
+        case .notFound:
+            return .success(nil)
+        case .error(let status):
+            return .failure(.unhandledStatus(status))
+        }
+    }
+
     public func loadSession() -> ZeekrSession? {
-        guard case .found(let data) = readDataResult(account: Account.session) else {
+        switch loadSessionResult() {
+        case .success(let session):
+            return session
+        case .failure:
             return nil
         }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(ZeekrSession.self, from: data)
     }
 
     public func saveSession(_ session: ZeekrSession) throws {
@@ -318,24 +163,56 @@ public struct ZeekrKeychainStore: ZeekrKeychainStoring, Sendable {
         try? deleteItem(account: Account.session)
     }
 
+    public func clearSessionThrowing() throws {
+        try deleteItem(account: Account.session)
+    }
+
     public func clearAll() {
         try? deleteItem(account: Account.profile)
         try? deleteItem(account: Account.session)
     }
 
-    public func clearSessionThrowing() throws {
-        try deleteItem(account: Account.session)
+    public func clearAllThrowing() throws {
+        var firstError: Error?
+        do {
+            try deleteItem(account: Account.profile)
+        } catch {
+            firstError = error
+        }
+        do {
+            try deleteItem(account: Account.session)
+        } catch {
+            if firstError == nil {
+                firstError = error
+            }
+        }
+        if let firstError {
+            throw firstError
+        }
     }
 
+    /// Loads or creates a persistent per-install device UUID.
+    /// Never overwrites Keychain on transient read errors (only generates and persists on `.notFound`).
     public func loadOrCreateDeviceId() -> String {
-        if case .found(let data) = readDataResult(account: Account.deviceId),
-           let existing = String(data: data, encoding: .utf8),
-           !existing.isEmpty {
-            return existing
+        Self.deviceIdLock.withLock {
+            switch readDataResult(account: Account.deviceId) {
+            case .found(let data):
+                if let existing = String(data: data, encoding: .utf8), !existing.isEmpty {
+                    return existing
+                }
+                // Corrupted empty data: replace only if explicitly present as empty/corrupt.
+                let created = UUID().uuidString.lowercased()
+                try? upsertData(Data(created.utf8), account: Account.deviceId)
+                return created
+            case .notFound:
+                let created = UUID().uuidString.lowercased()
+                try? upsertData(Data(created.utf8), account: Account.deviceId)
+                return created
+            case .error:
+                // Transient Keychain failure (e.g. locked device): return ephemeral ID without overwriting Keychain.
+                return UUID().uuidString.lowercased()
+            }
         }
-        let created = UUID().uuidString.lowercased()
-        try? upsertData(Data(created.utf8), account: Account.deviceId)
-        return created
     }
 
     // MARK: Security.framework Primitives
@@ -385,10 +262,18 @@ public struct ZeekrKeychainStore: ZeekrKeychainStoring, Sendable {
                 updateQuery as CFDictionary,
                 attributesToUpdate as CFDictionary
             )
-            guard updateStatus == errSecSuccess else {
-                throw ZeekrKeychainError.unhandledStatus(updateStatus)
+            if updateStatus == errSecSuccess {
+                return
             }
-            return
+            if updateStatus == errSecItemNotFound {
+                // Handle concurrent delete between SecItemAdd and SecItemUpdate by retrying add once.
+                let retryStatus = SecItemAdd(addQuery as CFDictionary, nil)
+                guard retryStatus == errSecSuccess else {
+                    throw ZeekrKeychainError.unhandledStatus(retryStatus)
+                }
+                return
+            }
+            throw ZeekrKeychainError.unhandledStatus(updateStatus)
         }
 
         throw ZeekrKeychainError.unhandledStatus(addStatus)

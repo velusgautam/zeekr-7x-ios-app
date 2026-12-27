@@ -14,6 +14,8 @@ public struct ControlsView: View {
     @State private var flashTask: Task<Void, Never>?
     @State private var showOpenTailgateConfirmation = false
     @State private var showOpenFrunkConfirmation = false
+    @State private var showVentWindowsConfirmation = false
+    @State private var pendingAuthTask: Task<Void, Never>?
 
     private let twoColumnGrid = [
         GridItem(.flexible(), spacing: NordicSpacing.gridGap),
@@ -54,6 +56,8 @@ public struct ControlsView: View {
         .onDisappear {
             flashTask?.cancel()
             flashTask = nil
+            pendingAuthTask?.cancel()
+            pendingAuthTask = nil
             isFlashingMatrixLEDs = false
         }
         .confirmationDialog(
@@ -62,7 +66,10 @@ public struct ControlsView: View {
             titleVisibility: .visible
         ) {
             Button("Open Tailgate", role: .destructive) {
-                store.setTailgate(open: true)
+                pendingAuthTask?.cancel()
+                pendingAuthTask = store.performDeviceAuthenticatedAction(reason: "Authenticate to open the power tailgate.") {
+                    store.setTailgate(open: true)
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -74,11 +81,29 @@ public struct ControlsView: View {
             titleVisibility: .visible
         ) {
             Button("Unlatch Frunk", role: .destructive) {
-                store.setFrunk(open: true)
+                pendingAuthTask?.cancel()
+                pendingAuthTask = store.performDeviceAuthenticatedAction(reason: "Authenticate to unlatch the front trunk.") {
+                    store.setFrunk(open: true)
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The front trunk hood cannot be closed remotely once unlatched.")
+        }
+        .confirmationDialog(
+            "Vent All Windows?",
+            isPresented: $showVentWindowsConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Vent Windows", role: .destructive) {
+                pendingAuthTask?.cancel()
+                pendingAuthTask = store.performDeviceAuthenticatedAction(reason: "Authenticate to vent all vehicle windows.") {
+                    store.setWindows(vented: true)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This lowers all four windows to 15% and reduces cabin security.")
         }
     }
 
@@ -95,7 +120,11 @@ public struct ControlsView: View {
                 systemImage: "wind",
                 isActive: store.state.isWindowsVented
             ) {
-                store.toggleWindowsVented()
+                if store.state.isWindowsVented {
+                    store.toggleWindowsVented()
+                } else {
+                    showVentWindowsConfirmation = true
+                }
             }
 
             // 2. Matrix LEDs

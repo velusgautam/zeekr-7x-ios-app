@@ -21,7 +21,7 @@ public struct HeroStageView: View {
             set: { newAngle in
                 guard store.cameraAngle != newAngle else { return }
                 withAnimation(NordicAnimation.nordicEase(duration: 0.30)) {
-                    store.cameraAngle = newAngle
+                    store.setCameraAngle(newAngle)
                 }
             }
         )
@@ -152,46 +152,33 @@ public struct HeroStageView: View {
                     .allowsHitTesting(false)
                 }
 
-                // 2. Subtle Nordic Studio Floor Horizon & Pine Glow
-                VStack {
-                    Spacer()
-                    EllipticalGradient(
-                        stops: [
-                            .init(color: palette.floorGlowColor, location: 0.0),
-                            .init(color: Color.clear, location: 0.75)
-                        ],
-                        center: .center,
-                        startRadiusFraction: 0.0,
-                        endRadiusFraction: 0.6
-                    )
-                    .frame(height: 64)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 14)
+                if isNight {
+                    // 2. Subtle Nordic Studio Floor Horizon & Pine Glow (Dark transparent fallback only)
+                    VStack {
+                        Spacer()
+                        EllipticalGradient(
+                            stops: [
+                                .init(color: palette.floorGlowColor, location: 0.0),
+                                .init(color: Color.clear, location: 0.75)
+                            ],
+                            center: .center,
+                            startRadiusFraction: 0.0,
+                            endRadiusFraction: 0.6
+                        )
+                        .frame(height: 64)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 14)
+                    }
+                    .allowsHitTesting(false)
                 }
-                .allowsHitTesting(false)
-
-                // 3. Ground Contact Shadow
-                VStack {
-                    Spacer()
-                    EllipticalGradient(
-                        stops: [
-                            .init(color: palette.floorShadowInner, location: 0.0),
-                            .init(color: palette.floorShadowMid, location: 0.55),
-                            .init(color: Color.clear, location: 1.0)
-                        ],
-                        center: .center,
-                        startRadiusFraction: 0.0,
-                        endRadiusFraction: 0.55
-                    )
-                    .frame(height: 36)
-                    .padding(.horizontal, 34)
-                    .padding(.bottom, 18)
-                }
-                .allowsHitTesting(false)
             }
 
-            // 4. Unified 16:9 Studio Vehicle + Image-Space Overlays (identical scale & framing in Light & Dark)
+            // 3. Unified 16:9 Studio Vehicle + Image-Space Ground Shadow & Overlays (identical scale & framing in Light & Dark)
             ZStack {
+                if !snapshot.isFullDarkStudio {
+                    VehicleGroundShadowView(angle: angle, isDarkMode: isNight)
+                }
+
                 Group {
                     if snapshot.isFullDarkStudio {
                         NordicAssetImage(snapshot.assetName, contentMode: .fit)
@@ -394,37 +381,17 @@ public struct HeroStageView: View {
     // MARK: - Per-Angle Overlay Coordinates
 
     private func drlLayout(in size: CGSize, angle: VehicleCameraAngle) -> (position: CGPoint, size: CGSize, rotation: Double) {
-        switch angle {
-        case .front34:
-            return (
-                position: CGPoint(x: size.width * 0.28, y: size.height * 0.54),
-                size: CGSize(width: size.width * 0.34, height: size.height * 0.14),
-                rotation: -4
-            )
-        case .side:
-            return (
-                position: CGPoint(x: size.width * 0.14, y: size.height * 0.50),
-                size: CGSize(width: size.width * 0.13, height: size.height * 0.11),
-                rotation: -2
-            )
-        case .rear34:
-            return (
-                position: CGPoint(x: size.width * 0.34, y: size.height * 0.47),
-                size: CGSize(width: size.width * 0.34, height: size.height * 0.11),
-                rotation: 5
-            )
-        }
+        let g = VehicleAngleGeometry.forAngle(angle)
+        return (
+            position: CGPoint(x: size.width * g.drlCenter.x, y: size.height * g.drlCenter.y),
+            size: CGSize(width: size.width * g.drlSize.width, height: size.height * g.drlSize.height),
+            rotation: g.drlRotationDegrees
+        )
     }
 
     private func climateMistAnchor(in size: CGSize, angle: VehicleCameraAngle) -> CGPoint {
-        switch angle {
-        case .front34:
-            return CGPoint(x: size.width * 0.54, y: size.height * 0.27)
-        case .side:
-            return CGPoint(x: size.width * 0.52, y: size.height * 0.28)
-        case .rear34:
-            return CGPoint(x: size.width * 0.50, y: size.height * 0.27)
-        }
+        let g = VehicleAngleGeometry.forAngle(angle)
+        return CGPoint(x: size.width * g.mistCenter.x, y: size.height * g.mistCenter.y)
     }
 }
 
@@ -690,33 +657,27 @@ internal struct SentryFloorRingBackground: View {
                 let breath = reduceMotion ? 0.65 : (0.5 - 0.5 * cos(elapsed * .pi * 0.85))
 
                 let ellipsePath: Path = {
-                    switch angle {
-                    case .side:
+                    let g = VehicleAngleGeometry.forAngle(angle)
+                    if g.sentryRingRotationDegrees == 0 {
+                        let rw = g.sentryRingSize.width * w
+                        let rh = g.sentryRingSize.height * h
                         let rect = CGRect(
-                            x: (0.51 - 0.45) * w,
-                            y: (0.71 - 0.085) * h,
-                            width: 0.90 * w,
-                            height: 0.17 * h
+                            x: g.sentryRingCenter.x * w - rw / 2,
+                            y: g.sentryRingCenter.y * h - rh / 2,
+                            width: rw,
+                            height: rh
                         )
                         return Path(ellipseIn: rect)
-                    case .rear34:
-                        let cx = 0.505 * w
-                        let cy = 0.61 * h
-                        let rx = 0.48 * w
-                        let ry = 0.23 * h
+                    } else {
+                        let cx = g.sentryRingCenter.x * w
+                        let cy = g.sentryRingCenter.y * h
+                        let rx = g.sentryRingSize.width * w / 2
+                        let ry = g.sentryRingSize.height * h / 2
                         let raw = Path(ellipseIn: CGRect(x: -rx, y: -ry, width: rx * 2, height: ry * 2))
                         var transform = CGAffineTransform.identity
                         transform = transform.translatedBy(x: cx, y: cy)
-                        transform = transform.rotated(by: 22.0 * .pi / 180.0)
+                        transform = transform.rotated(by: g.sentryRingRotationDegrees * .pi / 180.0)
                         return raw.applying(transform)
-                    case .front34:
-                        let rect = CGRect(
-                            x: (0.50 - 0.43) * w,
-                            y: (0.72 - 0.095) * h,
-                            width: 0.86 * w,
-                            height: 0.19 * h
-                        )
-                        return Path(ellipseIn: rect)
                     }
                 }()
 
@@ -734,6 +695,63 @@ internal struct SentryFloorRingBackground: View {
         }
         .allowsHitTesting(false)
         .transition(.opacity)
+    }
+}
+
+/// Image-space layered studio floor shadow anchored to the exact normalized tire contact points
+/// of each camera angle, eliminating the floating gap on Light-mode transparent cutouts.
+internal struct VehicleGroundShadowView: View {
+    let angle: VehicleCameraAngle
+    let isDarkMode: Bool
+
+    var body: some View {
+        let spec = VehicleAngleGeometry.forAngle(angle).groundShadow
+        let ink = isDarkMode ? Color.black : Color(hex: 0x0E1512)
+
+        Canvas { context, size in
+            drawLayer(spec.ambientEllipses, in: &context, size: size, ink: ink, blurRadius: size.width * 0.022)
+            drawLayer(spec.underbodyEllipses, in: &context, size: size, ink: ink, blurRadius: size.width * 0.011)
+            drawLayer(spec.tireContacts, in: &context, size: size, ink: ink, blurRadius: size.width * 0.0045)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func drawLayer(
+        _ ellipses: [GroundShadowEllipse],
+        in context: inout GraphicsContext,
+        size: CGSize,
+        ink: Color,
+        blurRadius: CGFloat
+    ) {
+        context.drawLayer { layer in
+            layer.addFilter(.blur(radius: blurRadius))
+            for ellipse in ellipses {
+                let cx = ellipse.center.x * size.width
+                let cy = ellipse.center.y * size.height
+                let ew = ellipse.size.width * size.width
+                let eh = ellipse.size.height * size.height
+                let opacityScale = isDarkMode ? 1.25 : 1.0
+                let peak = min(1.0, ellipse.opacity * opacityScale)
+
+                var ellipseCtx = layer
+                ellipseCtx.translateBy(x: cx, y: cy)
+                ellipseCtx.rotate(by: .degrees(ellipse.rotationDegrees))
+                ellipseCtx.scaleBy(x: max(1, ew / 2.0), y: max(1, eh / 2.0))
+                ellipseCtx.fill(
+                    Path(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2)),
+                    with: .radialGradient(
+                        Gradient(stops: [
+                            .init(color: ink.opacity(peak), location: 0.0),
+                            .init(color: ink.opacity(peak * 0.62), location: 0.48),
+                            .init(color: .clear, location: 1.0)
+                        ]),
+                        center: .zero,
+                        startRadius: 0,
+                        endRadius: 1.0
+                    )
+                )
+            }
+        }
     }
 }
 
@@ -798,10 +816,14 @@ internal struct SentryArmedOverlay: View {
                 )
             }
 
-            drawCameraGlint(in: &context, at: CGPoint(x: w * 0.544, y: h * 0.410), pulse: mirrorPulse)
+            for glint in VehicleAngleGeometry.forAngle(.front34).cameraGlintPoints {
+                drawCameraGlint(in: &context, at: CGPoint(x: w * glint.x, y: h * glint.y), pulse: mirrorPulse)
+            }
 
         case .side:
-            drawCameraGlint(in: &context, at: CGPoint(x: w * 0.376, y: h * 0.420), pulse: mirrorPulse)
+            for glint in VehicleAngleGeometry.forAngle(.side).cameraGlintPoints {
+                drawCameraGlint(in: &context, at: CGPoint(x: w * glint.x, y: h * glint.y), pulse: mirrorPulse)
+            }
 
         case .rear34:
             break
@@ -833,13 +855,7 @@ private func sinePhase(date: Date, period: Double) -> Double {
 
 private extension VehicleCameraAngle {
     func chargeSocketAnchor(in size: CGSize) -> CGPoint {
-        switch self {
-        case .rear34:
-            return CGPoint(x: size.width * 0.557, y: size.height * 0.578)
-        case .front34:
-            return CGPoint(x: size.width * 0.812, y: size.height * 0.448)
-        case .side:
-            return CGPoint(x: size.width * 0.752, y: size.height * 0.455)
-        }
+        let p = VehicleAngleGeometry.forAngle(self).portSocketCenter
+        return CGPoint(x: size.width * p.x, y: size.height * p.y)
     }
 }

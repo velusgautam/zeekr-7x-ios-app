@@ -342,7 +342,7 @@ public enum VehicleStateMachine {
         let overlays = VehicleOverlaySet(
             showsCableFlow: showsCableFlow,
             portAuraMode: portAuraMode,
-            showsSentryAccents: angle != .rear34 && state.isSentryArmed && displayedState == .sentryArmed,
+            showsSentryAccents: angle != .rear34 && state.isSentryArmed && (displayedState == .sentryArmed || isFullDarkStudio),
             showsSentryFloorRingFallback: !isFullDarkStudio && state.isSentryArmed && displayedState != .sentryArmed,
             showsClimateMist: state.isClimateActive,
             isClimateHeatingMist: state.isClimateHeatingMist
@@ -395,7 +395,7 @@ public enum VehicleStateMachine {
         calendar: Calendar = .current
     ) -> NordicSeason {
         NordicSeason.resolve(
-            exteriorTempC: state.exteriorTempC,
+            exteriorTempC: state.hasConfirmedExteriorTemp ? state.exteriorTempC : 10.0,
             date: date,
             latitude: state.hasConfirmedLocation ? state.location.latitude : nil,
             calendar: calendar
@@ -429,7 +429,8 @@ public enum VehicleStateMachine {
         from current: VehicleState,
         currentAngle: VehicleCameraAngle,
         event: VehicleTransitionEvent,
-        hasSyncedBefore: Bool = true
+        hasSyncedBefore: Bool = true,
+        allowSimulatedPlugIn: Bool = false
     ) -> VehicleTransitionResult {
         switch event {
         case .userSelectedCamera(let angle):
@@ -453,7 +454,12 @@ public enum VehicleStateMachine {
             )
 
         case .userAction(let action):
-            return applyUserAction(action, to: current, currentAngle: currentAngle)
+            return applyUserAction(
+                action,
+                to: current,
+                currentAngle: currentAngle,
+                allowSimulatedPlugIn: allowSimulatedPlugIn
+            )
         }
     }
 
@@ -488,7 +494,8 @@ public enum VehicleStateMachine {
     private static func applyUserAction(
         _ action: VehicleAction,
         to current: VehicleState,
-        currentAngle: VehicleCameraAngle
+        currentAngle: VehicleCameraAngle,
+        allowSimulatedPlugIn: Bool
     ) -> VehicleTransitionResult {
         var next = current
 
@@ -496,6 +503,10 @@ public enum VehicleStateMachine {
         case .setLocked(let nextLocked):
             next.isLocked = nextLocked
             next.hasConfirmedLockStatus = true
+            if !nextLocked {
+                // Maintain invariant: Sentry Mode requires a locked vehicle.
+                next.isSentryArmed = false
+            }
             return VehicleTransitionResult(
                 nextState: next,
                 nextCameraAngle: .front34,
@@ -575,6 +586,22 @@ public enum VehicleStateMachine {
             )
 
         case .setCharging(let nextActive):
+            if nextActive && !allowSimulatedPlugIn && !canRestartCharging(in: current) {
+                let reason: String
+                if !current.chargingState.isCableConnected {
+                    reason = "Plug in a charging cable first"
+                } else if current.stateOfChargePercent >= current.chargeLimitPercent {
+                    reason = "Battery is already at your \(current.chargeLimitPercent)% charge limit"
+                } else {
+                    reason = "Charging is already active"
+                }
+                return VehicleTransitionResult(
+                    nextState: current,
+                    nextCameraAngle: currentAngle,
+                    accepted: false,
+                    rejectionMessage: reason
+                )
+            }
             next.isCharging = nextActive
             next.reportedChargePowerKW = nil
             next.reportedChargeVoltageV = nil

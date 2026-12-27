@@ -191,50 +191,51 @@ final class Zeekr7XCoreTests: XCTestCase {
 
     // MARK: - EU TSP Request Signing (HMAC-SHA256)
 
-    func testDeterministicHMACRequestSignature() {
-        let secrets = ZeekrSigningSecrets(
+    func testHost1AndHost2RequestSigningIsDeterministic() {
+        var host1Request = URLRequest(url: URL(string: "https://gateway-pub-azure.zeekr.eu/zeekr-cuc-idaas/user/tspCode?tspClientId=abc")!)
+        host1Request.httpMethod = "GET"
+        ZeekrRequestSigner.applyHost1HMACHeaders(
+            to: &host1Request,
+            accessKey: "test-access-key",
+            secretKey: "test-secret-key-never-commit",
+            countryCode: "SE",
+            authToken: "sample-token",
+            gmtDate: "Fri, 26 Dec 2026 12:00:00 GMT"
+        )
+        var host1Repeat = URLRequest(url: URL(string: "https://gateway-pub-azure.zeekr.eu/zeekr-cuc-idaas/user/tspCode?tspClientId=abc")!)
+        host1Repeat.httpMethod = "GET"
+        ZeekrRequestSigner.applyHost1HMACHeaders(
+            to: &host1Repeat,
+            accessKey: "test-access-key",
+            secretKey: "test-secret-key-never-commit",
+            countryCode: "SE",
+            authToken: "sample-token",
+            gmtDate: "Fri, 26 Dec 2026 12:00:00 GMT"
+        )
+        XCTAssertEqual(host1Request.value(forHTTPHeaderField: "X-HMAC-SIGNATURE"), host1Repeat.value(forHTTPHeaderField: "X-HMAC-SIGNATURE"))
+        XCTAssertEqual(host1Request.value(forHTTPHeaderField: "X-HMAC-ALGORITHM"), "hmac-sha256")
+        XCTAssertEqual(host1Request.value(forHTTPHeaderField: "X-HMAC-ACCESS-KEY"), "test-access-key")
+        XCTAssertEqual(host1Request.value(forHTTPHeaderField: "authorization"), "sample-token")
+
+        var host2Request = URLRequest(url: URL(string: "https://eu-snc-tsp-api-gw.zeekrlife.com/ms-remote-control/v1.0/remoteControl/control")!)
+        host2Request.httpMethod = "POST"
+        host2Request.httpBody = Data(#"{"serviceId":"RDL","command":"start"}"#.utf8)
+        ZeekrRequestSigner.applyHost2AppSigHeaders(
+            to: &host2Request,
+            prodSecret: "test-prod-secret",
             appId: "zeekr-eu-ios-test",
-            hmacAccessKey: "test-access-key",
-            hmacSecretKey: "test-secret-key-never-commit"
-        )
-        let signer = ZeekrRequestSigner(
-            secrets: secrets,
-            signatureVersion: ZeekrEUConfiguration.productionEU.apiSignatureVersion
-        )
-
-        let body = Data(#"{"serviceId":"RDL","command":"lock"}"#.utf8)
-        let headersA = signer.sign(
-            method: "PUT",
-            path: "/remote-control/vehicle/telematics/L6T79T2E5SN000001",
-            query: "",
-            body: body,
+            bearerToken: "sample-bearer",
+            encryptedVIN: "ENCRYPTED_VIN_B64",
+            deviceId: "device-001",
             timestampMs: 1_765_280_000_000,
-            nonce: "fixed-nonce-001",
-            accessToken: "sample-bearer"
+            nonce: "fixed-nonce-001"
         )
-        let headersB = signer.sign(
-            method: "PUT",
-            path: "/remote-control/vehicle/telematics/L6T79T2E5SN000001",
-            query: "",
-            body: body,
-            timestampMs: 1_765_280_000_000,
-            nonce: "fixed-nonce-001",
-            accessToken: "sample-bearer"
-        )
-
-        XCTAssertEqual(headersA["X-SIGNATURE"], headersB["X-SIGNATURE"])
-        XCTAssertFalse((headersA["X-SIGNATURE"] ?? "").isEmpty)
-        let bodyDigestBase64 = Data(SHA256.hash(data: body)).base64EncodedString()
-        let canonical = "PUT\n/remote-control/vehicle/telematics/L6T79T2E5SN000001\n\n\(bodyDigestBase64)\n1765280000000\nfixed-nonce-001"
-        let expectedMAC = HMAC<SHA256>.authenticationCode(
-            for: Data(canonical.utf8),
-            using: SymmetricKey(data: Data("test-secret-key-never-commit".utf8))
-        )
-        XCTAssertEqual(headersA["X-SIGNATURE"], Data(expectedMAC).base64EncodedString())
-        XCTAssertEqual(headersA["X-APP-ID"], "zeekr-eu-ios-test")
-        XCTAssertEqual(headersA["X-TIMESTAMP"], "1765280000000")
-        XCTAssertEqual(headersA["X-OPERATOR-CODE"], "ZEEKR_EU")
-        XCTAssertEqual(headersA["Authorization"], "Bearer sample-bearer")
+        XCTAssertFalse((host2Request.value(forHTTPHeaderField: "X-SIGNATURE") ?? "").isEmpty)
+        XCTAssertEqual(host2Request.value(forHTTPHeaderField: "X-APP-ID"), "zeekr-eu-ios-test")
+        XCTAssertEqual(host2Request.value(forHTTPHeaderField: "X-TIMESTAMP"), "1765280000000")
+        XCTAssertEqual(host2Request.value(forHTTPHeaderField: "X-PROJECT-ID"), "ZEEKR_EU")
+        XCTAssertEqual(host2Request.value(forHTTPHeaderField: "authorization"), "sample-bearer")
+        XCTAssertEqual(host2Request.value(forHTTPHeaderField: "X-VIN"), "ENCRYPTED_VIN_B64")
     }
 
     func testLiveClientRequiresSecrets() async {
@@ -427,6 +428,86 @@ final class Zeekr7XCoreTests: XCTestCase {
         }
     }
 
+    func testSoCAndDynamicVsWLTPRangeParsingResilience() {
+        // 1. Fractional chargeLevel and distanceToEmptyOnBatteryOnly keep dynamic and WLTP distinct
+        let fractionalStatus = Data(#"""
+        {"data":{"additionalVehicleStatus":{"electricVehicleStatus":{"chargeLevel":"74.6","distanceToEmptyOnBatteryOnly":"312.4"}}}}
+        """#.utf8)
+        let fractional = ZeekrEUTSPClient.parseEUTSPPayloads(statusData: fractionalStatus, baseState: .emptyLiveBaseline)
+        XCTAssertEqual(fractional.stateOfChargePercent, 75)
+        XCTAssertEqual(fractional.reportedRangeKm, 312)
+        XCTAssertEqual(fractional.estimatedRangeKm, 312)
+        XCTAssertEqual(fractional.wltpEstimatedRangeKm, 407)
+        XCTAssertNotEqual(fractional.estimatedRangeKm, fractional.wltpEstimatedRangeKm)
+
+        // 2. Fallback to stateOfCharge when chargeLevel is blank
+        let stateOfChargeFallback = Data(#"""
+        {"data":{"additionalVehicleStatus":{"electricVehicleStatus":{"chargeLevel":"","stateOfCharge":"82","distanceToEmptyOnBatteryOnly":"345"}}}}
+        """#.utf8)
+        let socFallback = ZeekrEUTSPClient.parseEUTSPPayloads(statusData: stateOfChargeFallback, baseState: .emptyLiveBaseline)
+        XCTAssertEqual(socFallback.stateOfChargePercent, 82)
+        XCTAssertEqual(socFallback.estimatedRangeKm, 345)
+        XCTAssertEqual(socFallback.wltpEstimatedRangeKm, 445)
+
+        // 3. Fallback to basicVehicleStatus.distanceToEmpty when EV DTE is "0"
+        let basicDteFallback = Data(#"""
+        {"data":{"basicVehicleStatus":{"distanceToEmpty":"355"},"additionalVehicleStatus":{"electricVehicleStatus":{"chargeLevel":"80","distanceToEmptyOnBatteryOnly":"0"}}}}
+        """#.utf8)
+        let dteFallback = ZeekrEUTSPClient.parseEUTSPPayloads(statusData: basicDteFallback, baseState: .emptyLiveBaseline)
+        XCTAssertEqual(dteFallback.stateOfChargePercent, 80)
+        XCTAssertEqual(dteFallback.reportedRangeKm, 355)
+        XCTAssertEqual(dteFallback.estimatedRangeKm, 355)
+        XCTAssertEqual(dteFallback.wltpEstimatedRangeKm, 434)
+
+        // 4. Partial poll omitting chargeLevel must not clobber known baseState SoC via inferredSoc
+        var knownBase = VehicleState.emptyLiveBaseline
+        knownBase.stateOfChargePercent = 80
+        knownBase.reportedRangeKm = 350
+        let partialRangeOnly = Data(#"""
+        {"data":{"additionalVehicleStatus":{"electricVehicleStatus":{"distanceToEmptyOnBatteryOnly":"340"}}}}
+        """#.utf8)
+        let partial = ZeekrEUTSPClient.parseEUTSPPayloads(statusData: partialRangeOnly, baseState: knownBase)
+        XCTAssertEqual(partial.stateOfChargePercent, 80)
+        XCTAssertEqual(partial.reportedRangeKm, 340)
+        XCTAssertEqual(partial.estimatedRangeKm, 340)
+        XCTAssertEqual(partial.wltpEstimatedRangeKm, 434)
+
+        // 5. getLatestSoc must not overwrite authoritative status SoC, while still updating limit;
+        //    when status omits SoC, tenths-scaled currentSoc normalizes cleanly (785 -> 79).
+        let latestSocClobber = Data(#"""
+        {"data":{"soc":"850","currentSoc":"780"}}
+        """#.utf8)
+        let withAuthoritativeStatus = ZeekrEUTSPClient.parseEUTSPPayloads(
+            statusData: basicDteFallback,
+            latestSocData: latestSocClobber,
+            baseState: .emptyLiveBaseline
+        )
+        XCTAssertEqual(withAuthoritativeStatus.stateOfChargePercent, 80)
+        XCTAssertEqual(withAuthoritativeStatus.chargeLimitPercent, 85)
+
+        let latestSocZero = Data(#"""
+        {"data":{"soc":"850","currentSoc":"0"}}
+        """#.utf8)
+        let zeroGuarded = ZeekrEUTSPClient.parseEUTSPPayloads(
+            statusData: basicDteFallback,
+            latestSocData: latestSocZero,
+            baseState: .emptyLiveBaseline
+        )
+        XCTAssertEqual(zeroGuarded.stateOfChargePercent, 80)
+        XCTAssertEqual(zeroGuarded.chargeLimitPercent, 85)
+
+        let latestSocTenths = Data(#"""
+        {"data":{"soc":"900","currentSoc":"785"}}
+        """#.utf8)
+        let fromLatestOnly = ZeekrEUTSPClient.parseEUTSPPayloads(
+            statusData: Data(#"{"data":{}}"#.utf8),
+            latestSocData: latestSocTenths,
+            baseState: .emptyLiveBaseline
+        )
+        XCTAssertEqual(fromLatestOnly.stateOfChargePercent, 79)
+        XCTAssertEqual(fromLatestOnly.chargeLimitPercent, 90)
+    }
+
     // MARK: - VehicleStateMachine Tests
 
     func testVehicleStateMachineVisualResolutionAndOverlays() {
@@ -559,7 +640,8 @@ final class Zeekr7XCoreTests: XCTestCase {
         let startCharge = VehicleStateMachine.transition(
             from: idle,
             currentAngle: .front34,
-            event: .userAction(.setCharging(active: true))
+            event: .userAction(.setCharging(active: true)),
+            allowSimulatedPlugIn: true
         )
         XCTAssertTrue(startCharge.accepted)
         XCTAssertTrue(startCharge.nextState.isCharging)
@@ -956,82 +1038,39 @@ final class Zeekr7XCoreTests: XCTestCase {
         XCTAssertEqual(frunkOpen.serviceId, "RDU")
         XCTAssertEqual(frunkOpen.command, "start")
         XCTAssertEqual(frunkOpen.serviceParameters, [ZeekrServiceParameter(key: "target", value: "hood")])
-        XCTAssertFalse(ZeekrEUTSPClient.usesEcarxSystemB(serviceId: frunkOpen.serviceId))
 
         // Tailgate (System A: RDU/stop open, RDL/start close with target=trunk)
         let tailgateOpen = ZeekrCommandPayload.from(.setTailgate(open: true))
         XCTAssertEqual(tailgateOpen.serviceId, "RDU")
         XCTAssertEqual(tailgateOpen.command, "stop")
         XCTAssertEqual(tailgateOpen.serviceParameters, [ZeekrServiceParameter(key: "target", value: "trunk")])
-        XCTAssertFalse(ZeekrEUTSPClient.usesEcarxSystemB(serviceId: tailgateOpen.serviceId))
 
         let tailgateClose = ZeekrCommandPayload.from(.setTailgate(open: false))
         XCTAssertEqual(tailgateClose.serviceId, "RDL")
         XCTAssertEqual(tailgateClose.command, "start")
         XCTAssertEqual(tailgateClose.serviceParameters, [ZeekrServiceParameter(key: "target", value: "trunk")])
-        XCTAssertFalse(ZeekrEUTSPClient.usesEcarxSystemB(serviceId: tailgateClose.serviceId))
 
         // Charge Port (System A)
         let portOpen = ZeekrCommandPayload.from(.setChargePort(open: true))
         XCTAssertEqual(portOpen.serviceId, "RDO")
         XCTAssertEqual(portOpen.command, "start")
         XCTAssertEqual(portOpen.serviceParameters, [ZeekrServiceParameter(key: "target", value: "front-charge-lid")])
-        XCTAssertFalse(ZeekrEUTSPClient.usesEcarxSystemB(serviceId: portOpen.serviceId))
 
         let portClose = ZeekrCommandPayload.from(.setChargePort(open: false))
         XCTAssertEqual(portClose.serviceId, "RDC")
         XCTAssertEqual(portClose.command, "stop")
         XCTAssertEqual(portClose.serviceParameters, [ZeekrServiceParameter(key: "target", value: "front-charge-lid")])
-        XCTAssertFalse(ZeekrEUTSPClient.usesEcarxSystemB(serviceId: portClose.serviceId))
 
         // Sentry (System A, lowercase "rsm" key)
         let sentryOn = ZeekrCommandPayload.from(.setSentry(armed: true))
         XCTAssertEqual(sentryOn.serviceId, "RSM")
         XCTAssertEqual(sentryOn.command, "start")
         XCTAssertEqual(sentryOn.serviceParameters, [ZeekrServiceParameter(key: "rsm", value: "6")])
-        XCTAssertFalse(ZeekrEUTSPClient.usesEcarxSystemB(serviceId: sentryOn.serviceId))
 
         let sentryOff = ZeekrCommandPayload.from(.setSentry(armed: false))
         XCTAssertEqual(sentryOff.serviceId, "RSM")
         XCTAssertEqual(sentryOff.command, "stop")
         XCTAssertEqual(sentryOff.serviceParameters, [ZeekrServiceParameter(key: "rsm", value: "6")])
-    }
-
-    func testSystemBEcarxControlEndpointAndSigning() async throws {
-        let vin = "L6T79T2E5SN000001"
-        let endpoint = ZeekrEUTSPEndpoint.ecarxControl(vin: vin)
-        XCTAssertEqual(endpoint.httpMethod, "PUT")
-        XCTAssertEqual(endpoint.path, "/remote-control/vehicle/telematics/\(vin)")
-        XCTAssertEqual(endpoint.vinForHeader, vin)
-        XCTAssertTrue(endpoint.requiresAuthentication)
-
-        let secrets = ZeekrSigningSecrets(
-            appId: "test-app-id",
-            hmacAccessKey: "test-access-key",
-            hmacSecretKey: "test-hmac-secret",
-            prodSecret: "test-prod-secret",
-            vinKey: "0123456789ABCDEF",
-            vinIV: "FEDCBA9876543210"
-        )
-        let session = ZeekrSession(
-            accessToken: "bearer-token",
-            refreshToken: "refresh-token",
-            userId: "12345",
-            expiresAt: Date().addingTimeInterval(3600)
-        )
-        let client = ZeekrEUTSPClient(
-            configuration: .productionEU,
-            secrets: secrets,
-            session: session
-        )
-        let body = Data(#"{"command":"start","creator":"tc","operationScheduling":{},"serviceId":"RDU_2","serviceParameters":[{"key":"target","value":"trunk"}],"timestamp":"1765280000000","userId":"12345"}"#.utf8)
-        let request = try await client.buildSignedRequest(endpoint: endpoint, bodyData: body)
-
-        XCTAssertEqual(request.httpMethod, "PUT")
-        XCTAssertEqual(request.url?.path, "/remote-control/vehicle/telematics/\(vin)")
-        XCTAssertFalse((request.value(forHTTPHeaderField: "X-SIGNATURE") ?? "").isEmpty)
-        XCTAssertFalse((request.value(forHTTPHeaderField: "X-VIN") ?? "").isEmpty)
-        XCTAssertNotEqual(request.value(forHTTPHeaderField: "X-VIN"), vin)
     }
 
     func testAppHeartbeatAndTailgateSystemASigning() async throws {
@@ -1781,12 +1820,13 @@ final class Zeekr7XCoreTests: XCTestCase {
     }
 
     func testParseIntRejectsOverflowAndBooleans() {
-        XCTAssertNil(ZeekrEUTSPClient.parseInt(Double.infinity))
-        XCTAssertNil(ZeekrEUTSPClient.parseInt(1e30))
-        XCTAssertNil(ZeekrEUTSPClient.parseInt(true))
-        XCTAssertNil(ZeekrEUTSPClient.parseInt(NSNumber(value: true)))
-        XCTAssertEqual(ZeekrEUTSPClient.parseInt(42.6), 43)
-        XCTAssertEqual(ZeekrEUTSPClient.parseInt("17"), 17)
+        XCTAssertNil(ZeekrTSPWireCodec.parseInt(Double.infinity))
+        XCTAssertNil(ZeekrTSPWireCodec.parseInt(1e30))
+        XCTAssertNil(ZeekrTSPWireCodec.parseInt(true))
+        XCTAssertNil(ZeekrTSPWireCodec.parseInt(NSNumber(value: true)))
+        XCTAssertNil(ZeekrTSPWireCodec.parseInt(42.6))
+        XCTAssertEqual(ZeekrTSPWireCodec.parseInt(42.0), 42)
+        XCTAssertEqual(ZeekrTSPWireCodec.parseInt("17"), 17)
     }
 
     func testValidateJSONEnvelopeRejectsHTMLAndErrorCodes() async throws {
@@ -1924,6 +1964,7 @@ final class Zeekr7XCoreTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let stubKeychain = StubKeychainStore()
+        try stubKeychain.saveProfile(ZeekrConnectionProfile(mode: .liveEU, vin: "L6T79T2E5SN123456"))
         let stubClient = StubAutomationAPIClient(initialState: .defaultMock)
         await stubClient.setShouldFailCommand { command in
             if case .setTravelPlan = command { return true }
@@ -2251,7 +2292,7 @@ final class Zeekr7XCoreTests: XCTestCase {
             userDefaults: defaults,
             keychain: keychain
         )
-        XCTAssertEqual(store.activeVIN, "LVYZEEKR7X26EU001")
+        XCTAssertEqual(store.activeVIN, "")
 
         // Simulate Shortcut discovering and persisting a real VIN in Keychain
         try keychain.saveProfile(ZeekrConnectionProfile(mode: .liveEU, vin: "L6T79T2E5SN123456"))
@@ -2560,7 +2601,9 @@ final class Zeekr7XCoreTests: XCTestCase {
             hmacAccessKey: "ak",
             hmacSecretKey: "sk",
             prodSecret: "ps",
-            passwordPublicKey: testKey
+            passwordPublicKey: testKey,
+            vinKey: "0123456789ABCDEF",
+            vinIV: "FEDCBA9876543210"
         )
         let credentials = ZeekrCredentials(email: "test@example.com", password: "secret", countryCode: "SE")
 
@@ -2634,14 +2677,11 @@ final class Zeekr7XCoreTests: XCTestCase {
 
     func testHeartbeatHTTP200WithCode079001MarksEndpointUnsupported() async throws {
         let testID = UUID().uuidString
-        let lock = NSLock()
-        var heartbeatCount = 0
+        let heartbeatCounter = LockedValue(0)
         let urlSession = MockURLProtocol.makeSession(testID: testID) { request in
             let path = request.url?.path ?? ""
             if path.contains("heartbeat") || path.contains("online") || path.contains("terminal") {
-                lock.lock()
-                heartbeatCount += 1
-                lock.unlock()
+                heartbeatCounter.withLock { $0 += 1 }
                 return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"079001","message":"unsupported"}"#)
             }
             return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"000000","data":{}}"#)
@@ -2652,7 +2692,9 @@ final class Zeekr7XCoreTests: XCTestCase {
             appId: "app",
             hmacAccessKey: "ak",
             hmacSecretKey: "sk",
-            prodSecret: "ps"
+            prodSecret: "ps",
+            vinKey: "0123456789ABCDEF",
+            vinIV: "FEDCBA9876543210"
         )
         let session = ZeekrSession(
             accessToken: "tok",
@@ -2671,9 +2713,7 @@ final class Zeekr7XCoreTests: XCTestCase {
         _ = try await client.sendCommand(.setLocked(true), vin: "L6T79T2E5SN123456")
         _ = try await client.sendCommand(.setLocked(true), vin: "L6T79T2E5SN123456")
 
-        lock.lock()
-        let finalCount = heartbeatCount
-        lock.unlock()
+        let finalCount = heartbeatCounter.withLock { $0 }
         XCTAssertEqual(finalCount, 1, "HTTP 200 heartbeat with code 079001 must disable subsequent heartbeat attempts")
     }
 
@@ -2714,18 +2754,17 @@ final class Zeekr7XCoreTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        let lock = NSLock()
-        var statusFetchCount = 0
-        var batteryStartSent = false
+        let statusFetchCounter = LockedValue(0)
+        let batteryStartFlag = LockedValue(false)
 
         let testID = UUID().uuidString
         let urlSession = MockURLProtocol.makeSession(testID: testID) { request in
             let path = request.url?.path ?? ""
             if path.contains("/vehicle/status/latest") {
-                lock.lock()
-                statusFetchCount += 1
-                let count = statusFetchCount
-                lock.unlock()
+                let count = statusFetchCounter.withLock { value -> Int in
+                    value += 1
+                    return value
+                }
                 let climateOn = (count >= 2) ? "true" : "false"
                 let statusJSON = """
                 {
@@ -2767,9 +2806,7 @@ final class Zeekr7XCoreTests: XCTestCase {
                     bodyString = String(data: data, encoding: .utf8) ?? ""
                 }
                 if bodyString.contains("ZAN") {
-                    lock.lock()
-                    batteryStartSent = true
-                    lock.unlock()
+                    batteryStartFlag.withLock { $0 = true }
                 } else if bodyString.contains("\"AC\"") {
                     // Delay climate start so seat/steering commands finish first and advance commandSequence
                     try await Task.sleep(for: .milliseconds(50))
@@ -2789,7 +2826,9 @@ final class Zeekr7XCoreTests: XCTestCase {
                 appId: "app",
                 hmacAccessKey: "ak",
                 hmacSecretKey: "sk",
-                prodSecret: "ps"
+                prodSecret: "ps",
+                vinKey: "0123456789ABCDEF",
+                vinIV: "FEDCBA9876543210"
             )
         )
         try keychain.saveSession(
@@ -2824,10 +2863,8 @@ final class Zeekr7XCoreTests: XCTestCase {
         store.activateWarmAll()
         try await Task.sleep(for: .milliseconds(350))
 
-        lock.lock()
-        let didSendBatteryStart = batteryStartSent
-        let totalStatusFetches = statusFetchCount
-        lock.unlock()
+        let didSendBatteryStart = batteryStartFlag.withLock { $0 }
+        let totalStatusFetches = statusFetchCounter.withLock { $0 }
         XCTAssertTrue(didSendBatteryStart, "Expected automatic battery preconditioning (ZAN) to be sent after climate start")
         XCTAssertGreaterThanOrEqual(totalStatusFetches, 2, "Expected independent climate reconciliation to poll vehicle status")
         XCTAssertTrue(store.state.isClimateActive)
@@ -2873,6 +2910,24 @@ final class Zeekr7XCoreTests: XCTestCase {
         XCTAssertEqual(store.state.reportedMinutesToFull, 95)
     }
 
+    func testGroundShadowGeometryIsNormalizedForAllCameraAngles() {
+        for angle in VehicleCameraAngle.allCases {
+            let shadow = VehicleAngleGeometry.forAngle(angle).groundShadow
+            XCTAssertFalse(shadow.ambientEllipses.isEmpty, "\(angle) must define ambient shadow ellipse")
+            XCTAssertFalse(shadow.underbodyEllipses.isEmpty, "\(angle) must define underbody shadow ellipse")
+            XCTAssertFalse(shadow.tireContacts.isEmpty, "\(angle) must define tire contact shadows")
+
+            let allEllipses = shadow.ambientEllipses + shadow.underbodyEllipses + shadow.tireContacts
+            for ellipse in allEllipses {
+                XCTAssertTrue((0.0...1.0).contains(ellipse.center.x), "\(angle) center.x out of bounds")
+                XCTAssertTrue((0.0...1.0).contains(ellipse.center.y), "\(angle) center.y out of bounds")
+                XCTAssertGreaterThan(ellipse.size.width, 0.0, "\(angle) width must be positive")
+                XCTAssertGreaterThan(ellipse.size.height, 0.0, "\(angle) height must be positive")
+                XCTAssertTrue((0.0...1.0).contains(ellipse.opacity) && ellipse.opacity > 0.0, "\(angle) opacity must be in (0, 1]")
+            }
+        }
+    }
+
     private static func makeEphemeralRSAPublicKeyBase64() throws -> String {
         let attributes: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
@@ -2889,17 +2944,31 @@ final class Zeekr7XCoreTests: XCTestCase {
     }
 }
 
+private final class LockedValue<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: T
+
+    init(_ initial: T) {
+        self.storage = initial
+    }
+
+    func withLock<R>(_ operation: (inout T) -> R) -> R {
+        lock.withLock { operation(&storage) }
+    }
+}
+
 private final class StubKeychainStore: ZeekrKeychainStoring, @unchecked Sendable {
+    private let lock = NSLock()
     private var profile = ZeekrConnectionProfile()
     private var session: ZeekrSession?
     private let deviceId = "test-device-id"
 
-    func loadProfile() -> ZeekrConnectionProfile { profile }
-    func loadProfileResult() -> Result<ZeekrConnectionProfile?, ZeekrKeychainError> { .success(profile) }
-    func saveProfile(_ profile: ZeekrConnectionProfile) throws { self.profile = profile }
-    func loadSession() -> ZeekrSession? { session }
-    func saveSession(_ session: ZeekrSession) throws { self.session = session }
-    func clearSession() { session = nil }
+    func loadProfile() -> ZeekrConnectionProfile { lock.withLock { profile } }
+    func loadProfileResult() -> Result<ZeekrConnectionProfile?, ZeekrKeychainError> { .success(lock.withLock { profile }) }
+    func saveProfile(_ profile: ZeekrConnectionProfile) throws { lock.withLock { self.profile = profile } }
+    func loadSession() -> ZeekrSession? { lock.withLock { session } }
+    func saveSession(_ session: ZeekrSession) throws { lock.withLock { self.session = session } }
+    func clearSession() { lock.withLock { session = nil } }
     func loadOrCreateDeviceId() -> String { deviceId }
 }
 

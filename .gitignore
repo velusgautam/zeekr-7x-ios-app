@@ -73,3 +73,6 @@ GEMENI.md
 
 # Local Reference Repositories
 openzeekr/
+
+# Local Git Worktrees
+.worktrees/

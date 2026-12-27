@@ -1,0 +1,5 @@
+// Debug build configuration for Zeekr7X.
+// Includes optional local gitignored Secrets.xcconfig for local development only.
+
+#include "Base.xcconfig"
+#include? "Secrets.xcconfig"

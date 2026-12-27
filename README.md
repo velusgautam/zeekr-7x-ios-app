@@ -162,28 +162,45 @@ Zeekr7X/
 ├── App/
 │   └── Zeekr7XApp.swift               # App entry point, BGTaskScheduler trip sync, macOS preview window
 ├── Models/
-│   └── VehicleState.swift             # Immutable vehicle snapshot, FutureTripSchedule, specs & studio resolver
+│   ├── VehicleState.swift             # Immutable vehicle snapshot, specs, doors, seats & telemetry helpers
+│   ├── VehicleScheduling.swift        # FutureTripSchedule, Charging/Travel plans & TripOrchestrator
+│   ├── VehicleStateMachine.swift      # Visual stage resolver, overlays, guards & state transitions
+│   └── VehicleCommandReconciliation.swift # Domain serialization, convergence checks & rollback mapping
 ├── Theme/
 │   └── NordicTheme.swift              # Nordic Night/Frost palettes, 8pt grid, motion curves, seasons
 ├── ViewModels/
-│   └── VehicleStore.swift             # @Observable store, Trip Orchestrator queue/sync, optimistic commands
+│   └── VehicleStore.swift             # @Observable store, endpoint health, trip sync & command pipeline
 ├── Services/
-│   ├── ZeekrAPIClient.swift           # EU TSP auth & vehicle telemetry/command endpoints
-│   └── ZeekrKeychainStore.swift       # Encrypted credential, VIN, and bearer session persistence
+│   ├── TSP/
+│   │   ├── ZeekrTSPConfig.swift       # Connection profile (host allowlist), config, secrets & errors
+│   │   ├── ZeekrTSPRequestSigning.swift # Host 1 HMAC, Host 2 AppSig, RSA (>=2048) & AES-128-CBC VIN
+│   │   ├── ZeekrDiagnosticRedactor.swift # Privacy-hardened HTTP diagnostic redactor
+│   │   ├── ZeekrTSPWireCodec.swift    # Command encoder & resilient CX1E-EU telemetry parser
+│   │   ├── ZeekrEUTSPClient.swift     # Redirect-blocking EU TSP actor client
+│   │   └── MockZeekrAPIClient.swift   # Stateful offline demo simulator
+│   ├── ZeekrKeychainStore.swift       # Device-only Keychain persistence with Result APIs
+│   ├── ProtectedLocalStore.swift      # Backup-excluded Application Support storage + hashed VIN keys
+│   ├── DeviceAuthGate.swift           # Optional Face ID / Touch ID / Passcode gate for controls
+│   ├── VehicleAutomation.swift        # Trusted zones, policies, geocoding & notifications
+│   ├── AutoSentryCoordinator.swift    # Per-VIN serialized Shortcut auto-sentry coordinator
+│   └── VehicleIntents.swift           # App Intents adapter for CarPlay/Bluetooth automations
 ├── Views/
 │   ├── RootNavigationView.swift       # NavigationStack, adaptive LaunchLoadingView, toasts
-│   ├── Home/                          # HomeView, swipeable 3-angle HeroStageView & live overlays
+│   ├── Home/                          # HomeView, swipeable 3-angle HeroStageView & VehicleAngleGeometry
 │   ├── Controls/                      # Frunk, Tailgate, Windows, Sunshade, Matrix LEDs, Lock
-│   ├── Climate/                       # Spatial Nappa cabin, seat heat/vent, steering heat, spectrum
-│   ├── Charging/                      # 800V DC / 22 kW AC telemetry, future-date scheduled trips, V2L
-│   ├── Location/                      # Map view & Sentry Mode 360° perimeter guard
-│   ├── Settings/                      # Vehicle specs, theme switcher & EU Cloud diagnostics
-│   └── Components/                    # Shared Nordic glyphs, seasonal particles, nav headers
+│   ├── Climate/                       # Spatial Nappa cabin, ClimatePresentation & ThermalSpectrumSlider
+│   ├── Charging/                      # 800V DC / 22 kW AC telemetry, ChargingPresentation & trips
+│   ├── Location/                      # Map view, trusted zones & Sentry Mode 360° perimeter guard
+│   ├── Settings/                      # Vehicle specs, theme switcher, biometric lock & EU Cloud diagnostics
+│   └── Components/                    # Shared Nordic glyphs, scrub gesture, seasonal particles, nav headers
 ├── Config/
-│   ├── Secrets.xcconfig.template      # Local EU TSP build config template (real secrets gitignored)
-│   └── zeekr_secrets.json.template    # Optional JSON key bundle template (real secrets gitignored)
+│   ├── Base.xcconfig                  # Shared safe build settings (no secrets)
+│   ├── Debug.xcconfig                 # Includes optional local gitignored Secrets.xcconfig (Debug only)
+│   ├── Release.xcconfig               # Excludes local Secrets.xcconfig
+│   └── zeekr_secrets.json.template    # Optional Debug-only JSON key template (real secrets gitignored)
+│   # Local templates (not shipped): Secrets.xcconfig.template, Local.xcconfig.template
 └── Resources/
-    └── Assets.xcassets                # Minimalist AppIcon, LaunchBackground, 22 studio vehicle renders
+    └── Assets.xcassets                # Minimalist AppIcon, LaunchBackground, studio vehicle renders
 ```
 
 ---
@@ -198,8 +215,8 @@ Zeekr7X/
 ### 1. Instant Demo Mode (Zero Setup)
 
 ```bash
-git clone https://github.com/velugautam/zeekr-7x-ios.git
-cd zeekr-7x-ios
+git clone https://github.com/velusgautam/zeekr-7x-ios-app.git
+cd zeekr-7x-ios-app
 open Zeekr7X.xcodeproj
 ```
 
@@ -208,15 +225,17 @@ Select any iOS Simulator (e.g. **iPhone 16 Pro**) and press `Cmd + R`. The app l
 ### 2. Live Zeekr EU Cloud Mode
 
 > [!IMPORTANT]
-> **Use a secondary shared Zeekr account.** Zeekr's EU cloud enforces single-session logins per account—sharing your car in the official Zeekr app to a secondary email prevents session kickouts.
+> **Use a dedicated secondary shared Zeekr account.** Zeekr's EU cloud enforces single-session logins per account—share your car in the official Zeekr app to a secondary email used **only** by this app (not shared with Home Assistant or other integrations) to prevent repeated sign-outs.
 
-1. Copy the template config files (both destination paths are `.gitignore`d and must **never** be committed):
+> [!WARNING]
+> **Never share a Debug build created with real keys.** Enter your extracted signing keys directly in **Settings → EU Cloud** (stored in device-only iOS Keychain). `Secrets.xcconfig` and `zeekr_secrets.json` are excluded from Release builds and used only for local Debug development (note: Debug auto-import reads `zeekr_secrets.json` or Xcode scheme `ZEEKR_*` environment variables).
+
+1. Open **Settings → EU Cloud** in the app and enter your secondary EU account credentials, VIN, and locally extracted EU HMAC signing material (`hmac_access_key`, `hmac_secret_key`, `prod_secret`, `password_public_key`, `vin_key`, `vin_iv`) from [`Wysie/zeekr_key_extractor`](https://github.com/Wysie/zeekr_key_extractor).
+2. *(Optional, Debug-only)* Copy the template config files (both destination paths are `.gitignore`d and must **never** be committed):
    ```bash
    cp Zeekr7X/Config/Secrets.xcconfig.template Zeekr7X/Config/Secrets.xcconfig
    cp Zeekr7X/Config/zeekr_secrets.json.template Zeekr7X/Config/zeekr_secrets.json
    ```
-2. Populate your locally extracted EU HMAC signing material (`hmac_access_key`, `hmac_secret_key`, `prod_secret`, `password_public_key`, `vin_key`, `vin_iv`) using [`Wysie/zeekr_key_extractor`](https://github.com/Wysie/zeekr_key_extractor).
-3. In the app, navigate to **Settings → EU Cloud** to enter your secondary EU account credentials, VIN, or paste/import keys directly into encrypted iOS Keychain storage.
 
 ---
 

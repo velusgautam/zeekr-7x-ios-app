@@ -10,6 +10,7 @@ public struct ConnectionSettingsView: View {
     @State private var hasLoadedProfile = false
     @State private var expandedDiagnosticIDs: Set<UUID> = []
     @State private var showSignOutConfirmation = false
+    @State private var showWipeAllConfirmation = false
     @State private var showOverwriteSecretsConfirmation = false
 
     private var hasUnsavedChanges: Bool {
@@ -84,10 +85,26 @@ public struct ConnectionSettingsView: View {
         ) {
             Button("Sign Out", role: .destructive) {
                 store.signOut()
+                draftProfile.password = ""
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This clears your active bearer session and discovered vehicles. Saved credentials in Keychain stay intact.")
+            Text("This clears your active bearer session, saved password, cached telemetry, and diagnostics. Signing keys remain in Keychain.")
+        }
+        .confirmationDialog(
+            "Wipe All Saved Keys & Credentials?",
+            isPresented: $showWipeAllConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Wipe Everything", role: .destructive) {
+                store.wipeAllSavedCredentialsAndKeys()
+                var reset = store.connectionProfile
+                reset.mode = .liveEU
+                draftProfile = reset
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently deletes your email, password, VIN, bearer session, and all extracted signing keys from Keychain.")
         }
         .confirmationDialog(
             "Overwrite Existing Signing Keys?",
@@ -210,7 +227,7 @@ public struct ConnectionSettingsView: View {
                     var updated = draftProfile
                     updated.mode = .liveEU
                     draftProfile = updated
-                    store.connectionProfile = updated
+                    store.saveConnectionProfile(updated)
                     store.signInAndDiscoverVehicles()
                 } label: {
                     HStack(spacing: NordicSpacing.sm) {
@@ -273,7 +290,7 @@ public struct ConnectionSettingsView: View {
                     .buttonStyle(NordicPressScaleStyle())
                     .disabled(store.isSyncing)
 
-                    if store.activeSession != nil {
+                    if store.activeSession != nil || store.connectionProfile.hasCredentials {
                         Button {
                             showSignOutConfirmation = true
                         } label: {
@@ -297,6 +314,23 @@ public struct ConnectionSettingsView: View {
                         }
                         .buttonStyle(NordicPressScaleStyle())
                     }
+                }
+
+                if store.connectionProfile.hasCredentials || store.connectionProfile.hasSigningKeys || store.activeSession != nil {
+                    Button(role: .destructive) {
+                        showWipeAllConfirmation = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "trash")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("Wipe Saved Keys & Credentials")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(palette.sentryRed)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -343,6 +377,7 @@ public struct ConnectionSettingsView: View {
                     text: $draftProfile.email,
                     isEmail: true
                 )
+                .privacySensitive()
 
                 NordicSecureFieldRow(
                     label: "Password",
@@ -385,6 +420,7 @@ public struct ConnectionSettingsView: View {
                     isMonospaced: true,
                     isUppercase: true
                 )
+                .privacySensitive()
 
                 if !store.discoveredVehicles.isEmpty {
                     VStack(alignment: .leading, spacing: NordicSpacing.sm) {
@@ -427,12 +463,14 @@ public struct ConnectionSettingsView: View {
                         Text(plate)
                             .font(.system(size: 10, weight: .medium, design: .monospaced))
                             .foregroundStyle(palette.textSecondary)
+                            .privacySensitive()
                     }
                 }
 
                 Text(vehicle.vin)
                     .font(.system(size: 11, weight: .regular, design: .monospaced))
                     .foregroundStyle(isSelected ? palette.accentPine : palette.textSecondary)
+                    .privacySensitive()
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -538,7 +576,7 @@ public struct ConnectionSettingsView: View {
                     .buttonStyle(NordicPressScaleStyle())
 
                     Button {
-                        if draftProfile.hasSigningKeys {
+                        if draftProfile.hasSigningKeys || store.connectionProfile.hasSigningKeys {
                             showOverwriteSecretsConfirmation = true
                         } else if store.importSecretsFromBundle() {
                             var imported = store.connectionProfile
@@ -613,6 +651,47 @@ public struct ConnectionSettingsView: View {
                     .padding(.vertical, -10)
                     .accessibilityLabel("Clear API diagnostics")
                 }
+            }
+
+            let failingEndpoints = store.endpointHealth.values
+                .filter { $0.consecutiveFailures > 0 }
+                .sorted { $0.path < $1.path }
+            if !failingEndpoints.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("ENDPOINT HEALTH")
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(0.8)
+                        .foregroundStyle(palette.warningAmber)
+
+                    ForEach(failingEndpoints) { record in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(record.path)
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(palette.textPrimary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Text(
+                                record.lastTSPCode == "079001"
+                                    ? "Refused (079001 · owner account required)"
+                                    : "\(record.consecutiveFailures)x failing · \(record.lastSummary)"
+                            )
+                            .font(.system(size: 11))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(2)
+                            .privacySensitive()
+                        }
+                    }
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                        .fill(palette.warningAmber.opacity(0.10))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                        .strokeBorder(palette.warningAmber.opacity(0.28), lineWidth: 1)
+                )
             }
 
             if store.diagnostics.isEmpty {
@@ -742,6 +821,7 @@ public struct ConnectionSettingsView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: NordicSpacing.sm) {
@@ -750,6 +830,7 @@ public struct ConnectionSettingsView: View {
                             .font(.system(size: 11, weight: .regular, design: .monospaced))
                             .foregroundStyle(palette.textPrimary)
                             .textSelection(.enabled)
+                            .privacySensitive()
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(10)
