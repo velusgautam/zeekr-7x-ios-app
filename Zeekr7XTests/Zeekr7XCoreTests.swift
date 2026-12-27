@@ -2840,6 +2840,24 @@ final class Zeekr7XCoreTests: XCTestCase {
         XCTAssertEqual(store.state.reportedMinutesToFull, 95)
     }
 
+    func testGroundShadowGeometryIsNormalizedForAllCameraAngles() {
+        for angle in VehicleCameraAngle.allCases {
+            let shadow = VehicleAngleGeometry.forAngle(angle).groundShadow
+            XCTAssertFalse(shadow.ambientEllipses.isEmpty, "\(angle) must define ambient shadow ellipse")
+            XCTAssertFalse(shadow.underbodyEllipses.isEmpty, "\(angle) must define underbody shadow ellipse")
+            XCTAssertFalse(shadow.tireContacts.isEmpty, "\(angle) must define tire contact shadows")
+
+            let allEllipses = shadow.ambientEllipses + shadow.underbodyEllipses + shadow.tireContacts
+            for ellipse in allEllipses {
+                XCTAssertTrue((0.0...1.0).contains(ellipse.center.x), "\(angle) center.x out of bounds")
+                XCTAssertTrue((0.0...1.0).contains(ellipse.center.y), "\(angle) center.y out of bounds")
+                XCTAssertGreaterThan(ellipse.size.width, 0.0, "\(angle) width must be positive")
+                XCTAssertGreaterThan(ellipse.size.height, 0.0, "\(angle) height must be positive")
+                XCTAssertTrue((0.0...1.0).contains(ellipse.opacity) && ellipse.opacity > 0.0, "\(angle) opacity must be in (0, 1]")
+            }
+        }
+    }
+
     private static func makeEphemeralRSAPublicKeyBase64() throws -> String {
         let attributes: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
