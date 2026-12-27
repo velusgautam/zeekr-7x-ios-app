@@ -592,6 +592,7 @@ public struct VehicleState: Equatable, Codable, Sendable {
     public var hasConfirmedLocation: Bool
     public var hasConfirmedLockStatus: Bool
     public var hasConfirmedExteriorTemp: Bool
+    public var hasConfirmedTravelPlan: Bool
     public var isFreshTelemetry: Bool
 
     public var isRearSeatsHeated: Bool {
@@ -677,6 +678,7 @@ public struct VehicleState: Equatable, Codable, Sendable {
         hasConfirmedLocation: Bool = true,
         hasConfirmedLockStatus: Bool = true,
         hasConfirmedExteriorTemp: Bool = true,
+        hasConfirmedTravelPlan: Bool = true,
         isFreshTelemetry: Bool = true
     ) {
         self.specs = specs
@@ -729,6 +731,7 @@ public struct VehicleState: Equatable, Codable, Sendable {
         self.hasConfirmedLocation = hasConfirmedLocation
         self.hasConfirmedLockStatus = hasConfirmedLockStatus
         self.hasConfirmedExteriorTemp = hasConfirmedExteriorTemp
+        self.hasConfirmedTravelPlan = hasConfirmedTravelPlan
         self.isFreshTelemetry = isFreshTelemetry
     }
 
@@ -754,6 +757,7 @@ public struct VehicleState: Equatable, Codable, Sendable {
         hasConfirmedLocation: false,
         hasConfirmedLockStatus: false,
         hasConfirmedExteriorTemp: false,
+        hasConfirmedTravelPlan: false,
         isFreshTelemetry: false
     )
 
