@@ -117,63 +117,7 @@ public struct HeroStageView: View {
         )
 
         return ZStack {
-            if !snapshot.isFullDarkStudio {
-                // 1. Studio Atmosphere & Overhead Softbox Backlight (for transparent studio renders)
-                EllipticalGradient(
-                    stops: isNight
-                        ? [
-                            .init(color: Color(hex: 0x3D5A50, alpha: 0.34), location: 0.0),
-                            .init(color: Color(hex: 0x1D2E29, alpha: 0.22), location: 0.44),
-                            .init(color: Color.clear, location: 0.78)
-                        ]
-                        : [
-                            .init(color: palette.heroSpotlightColor, location: 0.0),
-                            .init(color: Color.clear, location: 0.72)
-                        ],
-                    center: UnitPoint(x: 0.5, y: isNight ? 0.34 : 0.42),
-                    startRadiusFraction: 0.0,
-                    endRadiusFraction: 0.78
-                )
-                .allowsHitTesting(false)
-
-                if isNight {
-                    EllipticalGradient(
-                        stops: [
-                            .init(color: Color.white.opacity(0.09), location: 0.0),
-                            .init(color: Color(hex: 0x6EE7B7, alpha: 0.04), location: 0.48),
-                            .init(color: Color.clear, location: 0.80)
-                        ],
-                        center: UnitPoint(x: 0.5, y: 0.24),
-                        startRadiusFraction: 0.0,
-                        endRadiusFraction: 0.52
-                    )
-                    .frame(height: 120)
-                    .offset(y: -48)
-                    .allowsHitTesting(false)
-                }
-
-                if isNight {
-                    // 2. Subtle Nordic Studio Floor Horizon & Pine Glow (Dark transparent fallback only)
-                    VStack {
-                        Spacer()
-                        EllipticalGradient(
-                            stops: [
-                                .init(color: palette.floorGlowColor, location: 0.0),
-                                .init(color: Color.clear, location: 0.75)
-                            ],
-                            center: .center,
-                            startRadiusFraction: 0.0,
-                            endRadiusFraction: 0.6
-                        )
-                        .frame(height: 64)
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 14)
-                    }
-                    .allowsHitTesting(false)
-                }
-            }
-
-            // 3. Unified 16:9 Studio Vehicle + Image-Space Ground Shadow & Overlays (identical scale & framing in Light & Dark)
+            // Unified 16:9 Studio Vehicle + Image-Space Ground Shadow & Overlays (identical scale & framing in Light & Dark)
             ZStack {
                 if !snapshot.isFullDarkStudio {
                     VehicleGroundShadowView(angle: angle, isDarkMode: isNight)

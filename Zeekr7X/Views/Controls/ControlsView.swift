@@ -38,11 +38,6 @@ public struct ControlsView: View {
                     exteriorControlsGrid
                         .padding(.horizontal, NordicSpacing.horizontalMargin)
                         .padding(.top, NordicSpacing.lg)
-
-                    // 2026 Chassis Spec Footer
-                    chassisSpecFooter
-                        .padding(.horizontal, NordicSpacing.horizontalMargin)
-                        .padding(.top, NordicSpacing.lg)
                         .padding(.bottom, NordicSpacing.bottomSafeScroll)
                 }
                 .nordicReadableWidth()
@@ -61,7 +56,7 @@ public struct ControlsView: View {
             isFlashingMatrixLEDs = false
         }
         .confirmationDialog(
-            "Open 539 L Power Tailgate?",
+            "Open Power Tailgate?",
             isPresented: $showOpenTailgateConfirmation,
             titleVisibility: .visible
         ) {
@@ -76,7 +71,7 @@ public struct ControlsView: View {
             Text("Ensure adequate overhead and rear clearance before opening.")
         }
         .confirmationDialog(
-            "Unlatch 42 L Frunk?",
+            "Unlatch Frunk?",
             isPresented: $showOpenFrunkConfirmation,
             titleVisibility: .visible
         ) {
@@ -91,7 +86,7 @@ public struct ControlsView: View {
             Text("The front trunk hood cannot be closed remotely once unlatched.")
         }
         .confirmationDialog(
-            "Vent All Windows?",
+            "Vent Windows?",
             isPresented: $showVentWindowsConfirmation,
             titleVisibility: .visible
         ) {
@@ -111,12 +106,9 @@ public struct ControlsView: View {
 
     private var exteriorControlsGrid: some View {
         LazyVGrid(columns: twoColumnGrid, spacing: NordicSpacing.gridGap) {
-            // 1. Windows
             ExteriorControlTile(
                 title: "Windows",
-                subtitle: store.state.isWindowsVented
-                    ? "Vented · Tap to Close"
-                    : "Closed · Tap to Vent",
+                subtitle: store.state.isWindowsVented ? "Vented" : "Closed",
                 systemImage: "wind",
                 isActive: store.state.isWindowsVented
             ) {
@@ -127,42 +119,31 @@ public struct ControlsView: View {
                 }
             }
 
-            // 2. Matrix LEDs
             ExteriorControlTile(
                 title: "Matrix LEDs",
-                subtitle: isFlashingMatrixLEDs
-                    ? "Welcome Sequence…"
-                    : "Flash Welcome Light",
+                subtitle: isFlashingMatrixLEDs ? "Flashing" : "Flash",
                 systemImage: "headlight.high.beam.fill",
                 isActive: isFlashingMatrixLEDs
             ) {
                 triggerMatrixLEDFlash()
             }
 
-            // 3. Panoramic Sunshade (2026 standard electric sunshade)
             ExteriorControlTile(
-                title: "Pano Sunshade",
-                subtitle: store.state.isPanoramicSunshadeClosed
-                    ? "Closed · Tap to Open"
-                    : "Open · Tap to Close",
+                title: "Sunshade",
+                subtitle: store.state.isPanoramicSunshadeClosed ? "Closed" : "Open",
                 systemImage: store.state.isPanoramicSunshadeClosed
                     ? "blinds.horizontal.closed"
                     : "sun.max",
-                isActive: store.state.isPanoramicSunshadeClosed,
-                statusTag: store.state.isPanoramicSunshadeClosed ? "Closed" : "Open"
+                isActive: store.state.isPanoramicSunshadeClosed
             ) {
                 store.togglePanoramicSunshade()
             }
 
-            // 4. Power Tailgate (539 L)
             ExteriorControlTile(
-                title: "Power Tailgate",
-                subtitle: store.state.isTailgateOpen
-                    ? "Open · \(store.state.specs.tailgateVolumeLiters) L Cargo"
-                    : "\(store.state.specs.tailgateVolumeLiters) L · Adjustable Height",
+                title: "Tailgate",
+                subtitle: store.state.isTailgateOpen ? "Open" : "Closed",
                 systemImage: "suv.side.rear.open",
-                isActive: store.state.isTailgateOpen,
-                statusTag: store.state.isTailgateOpen ? "Open" : "Closed"
+                isActive: store.state.isTailgateOpen
             ) {
                 if store.state.isTailgateOpen {
                     store.toggleTailgate()
@@ -171,15 +152,11 @@ public struct ControlsView: View {
                 }
             }
 
-            // 5. Frunk (42 L)
             ExteriorControlTile(
                 title: "Frunk",
-                subtitle: store.state.isFrunkOpen
-                    ? "Unlatched · \(store.state.specs.frunkVolumeLiters) L"
-                    : "\(store.state.specs.frunkVolumeLiters) L · Tap to Open",
+                subtitle: store.state.isFrunkOpen ? "Unlatched" : "Closed",
                 systemImage: "car.top.door.front.left.open",
-                isActive: store.state.isFrunkOpen,
-                statusTag: store.state.isFrunkOpen ? "Open" : "Closed"
+                isActive: store.state.isFrunkOpen
             ) {
                 if store.state.isFrunkOpen {
                     store.toggleFrunk()
@@ -188,35 +165,20 @@ public struct ControlsView: View {
                 }
             }
 
-            // 6. Charge Port Lid (Interactive when unplugged)
             let isCableConnected = !VehicleStateMachine.canToggleChargePort(in: store.state)
             let isPortOrCableOpen = store.state.isChargePortOpen || isCableConnected
             ExteriorControlTile(
                 title: "Charge Port",
                 subtitle: isCableConnected
-                    ? "Open · Cable Connected"
-                    : (store.state.isChargePortOpen ? "Open · Tap to Close" : "Closed · Tap to Open"),
+                    ? "Cable connected"
+                    : (store.state.isChargePortOpen ? "Open" : "Closed"),
                 systemImage: "bolt.fill",
                 isActive: isPortOrCableOpen,
-                statusTag: isCableConnected ? "Cable" : (isPortOrCableOpen ? "Open" : "Closed"),
                 action: isCableConnected ? nil : {
                     store.toggleChargePort()
                 }
             )
         }
-    }
-
-    // MARK: - 2026 Chassis Spec Footer
-
-    private var chassisSpecFooter: some View {
-        let specs = store.state.specs
-
-        return Text("\(specs.tireSize) · \(specs.minGroundClearanceMm) mm Min Clearance · 6 Drive Modes incl. Off-Road")
-            .font(NordicFont.scaled(.caption2, weight: .regular))
-            .foregroundStyle(palette.textTertiary)
-            .multilineTextAlignment(.center)
-            .nordicTabular()
-            .frame(maxWidth: .infinity)
     }
 
     // MARK: - Matrix LED Flash Action
@@ -264,7 +226,6 @@ private struct ExteriorControlTile: View {
     let subtitle: String
     let systemImage: String
     let isActive: Bool
-    var statusTag: String? = nil
     var action: (() -> Void)? = nil
 
     var body: some View {
@@ -288,35 +249,12 @@ private struct ExteriorControlTile: View {
 
     private var tileContent: some View {
         VStack(alignment: .leading, spacing: NordicSpacing.sm) {
-            HStack(alignment: .center) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(isActive ? palette.accentPine : palette.textSecondary)
-                    .frame(width: 20, height: 18, alignment: .leading)
+            Image(systemName: systemImage)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(isActive ? palette.accentPine : palette.textSecondary)
+                .frame(width: 22, height: 22, alignment: .leading)
 
-                Spacer(minLength: 4)
-
-                if let statusTag {
-                    Text(statusTag)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(isActive ? palette.accentPine : palette.textSecondary)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2.5)
-                        .background(
-                            isActive ? palette.accentPine.opacity(0.14) : palette.bgSurface,
-                            in: Capsule()
-                        )
-                } else if isActive {
-                    Circle()
-                        .fill(palette.accentPine)
-                        .frame(width: 6, height: 6)
-                }
-            }
-            .frame(height: 22)
-
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(NordicFont.scaled(.footnote, weight: .semibold))
                     .foregroundStyle(isActive ? palette.accentPine : palette.textPrimary)
@@ -324,14 +262,14 @@ private struct ExteriorControlTile: View {
                     .minimumScaleFactor(0.85)
 
                 Text(subtitle)
-                    .font(NordicFont.scaled(.caption2, weight: .regular))
+                    .font(NordicFont.scaled(.caption, weight: .regular))
                     .nordicTabular()
                     .foregroundStyle(palette.textSecondary)
-                    .lineLimit(2)
+                    .lineLimit(1)
                     .minimumScaleFactor(0.82)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 92, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 84, maxHeight: .infinity, alignment: .topLeading)
         .padding(.horizontal, 14)
         .padding(.vertical, 13)
         .nordicCard(
