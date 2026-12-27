@@ -152,46 +152,33 @@ public struct HeroStageView: View {
                     .allowsHitTesting(false)
                 }
 
-                // 2. Subtle Nordic Studio Floor Horizon & Pine Glow
-                VStack {
-                    Spacer()
-                    EllipticalGradient(
-                        stops: [
-                            .init(color: palette.floorGlowColor, location: 0.0),
-                            .init(color: Color.clear, location: 0.75)
-                        ],
-                        center: .center,
-                        startRadiusFraction: 0.0,
-                        endRadiusFraction: 0.6
-                    )
-                    .frame(height: 64)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 14)
+                if isNight {
+                    // 2. Subtle Nordic Studio Floor Horizon & Pine Glow (Dark transparent fallback only)
+                    VStack {
+                        Spacer()
+                        EllipticalGradient(
+                            stops: [
+                                .init(color: palette.floorGlowColor, location: 0.0),
+                                .init(color: Color.clear, location: 0.75)
+                            ],
+                            center: .center,
+                            startRadiusFraction: 0.0,
+                            endRadiusFraction: 0.6
+                        )
+                        .frame(height: 64)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 14)
+                    }
+                    .allowsHitTesting(false)
                 }
-                .allowsHitTesting(false)
-
-                // 3. Ground Contact Shadow
-                VStack {
-                    Spacer()
-                    EllipticalGradient(
-                        stops: [
-                            .init(color: palette.floorShadowInner, location: 0.0),
-                            .init(color: palette.floorShadowMid, location: 0.55),
-                            .init(color: Color.clear, location: 1.0)
-                        ],
-                        center: .center,
-                        startRadiusFraction: 0.0,
-                        endRadiusFraction: 0.55
-                    )
-                    .frame(height: 36)
-                    .padding(.horizontal, 34)
-                    .padding(.bottom, 18)
-                }
-                .allowsHitTesting(false)
             }
 
-            // 4. Unified 16:9 Studio Vehicle + Image-Space Overlays (identical scale & framing in Light & Dark)
+            // 3. Unified 16:9 Studio Vehicle + Image-Space Ground Shadow & Overlays (identical scale & framing in Light & Dark)
             ZStack {
+                if !snapshot.isFullDarkStudio {
+                    VehicleGroundShadowView(angle: angle, isDarkMode: isNight)
+                }
+
                 Group {
                     if snapshot.isFullDarkStudio {
                         NordicAssetImage(snapshot.assetName, contentMode: .fit)
@@ -734,6 +721,63 @@ internal struct SentryFloorRingBackground: View {
         }
         .allowsHitTesting(false)
         .transition(.opacity)
+    }
+}
+
+/// Image-space layered studio floor shadow anchored to the exact normalized tire contact points
+/// of each camera angle, eliminating the floating gap on Light-mode transparent cutouts.
+internal struct VehicleGroundShadowView: View {
+    let angle: VehicleCameraAngle
+    let isDarkMode: Bool
+
+    var body: some View {
+        let spec = VehicleAngleGeometry.forAngle(angle).groundShadow
+        let ink = isDarkMode ? Color.black : Color(hex: 0x0E1512)
+
+        Canvas { context, size in
+            drawLayer(spec.ambientEllipses, in: &context, size: size, ink: ink, blurRadius: size.width * 0.022)
+            drawLayer(spec.underbodyEllipses, in: &context, size: size, ink: ink, blurRadius: size.width * 0.011)
+            drawLayer(spec.tireContacts, in: &context, size: size, ink: ink, blurRadius: size.width * 0.0045)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func drawLayer(
+        _ ellipses: [GroundShadowEllipse],
+        in context: inout GraphicsContext,
+        size: CGSize,
+        ink: Color,
+        blurRadius: CGFloat
+    ) {
+        context.drawLayer { layer in
+            layer.addFilter(.blur(radius: blurRadius))
+            for ellipse in ellipses {
+                let cx = ellipse.center.x * size.width
+                let cy = ellipse.center.y * size.height
+                let ew = ellipse.size.width * size.width
+                let eh = ellipse.size.height * size.height
+                let opacityScale = isDarkMode ? 1.25 : 1.0
+                let peak = min(1.0, ellipse.opacity * opacityScale)
+
+                var ellipseCtx = layer
+                ellipseCtx.translateBy(x: cx, y: cy)
+                ellipseCtx.rotate(by: .degrees(ellipse.rotationDegrees))
+                ellipseCtx.scaleBy(x: max(1, ew / 2.0), y: max(1, eh / 2.0))
+                ellipseCtx.fill(
+                    Path(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2)),
+                    with: .radialGradient(
+                        Gradient(stops: [
+                            .init(color: ink.opacity(peak), location: 0.0),
+                            .init(color: ink.opacity(peak * 0.62), location: 0.48),
+                            .init(color: .clear, location: 1.0)
+                        ]),
+                        center: .zero,
+                        startRadius: 0,
+                        endRadius: 1.0
+                    )
+                )
+            }
+        }
     }
 }
 

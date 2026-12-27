@@ -297,47 +297,38 @@ public struct ChargingView: View {
 
             // Unobstructed Full-Bleed Studio Vehicle (unified .fit 16:9 height across Light & Dark)
             ZStack {
-                if !isNight {
-                    EllipticalGradient(
-                        stops: [
-                            .init(color: Color.black.opacity(0.08), location: 0.0),
-                            .init(color: Color.clear, location: 0.72)
-                        ],
-                        center: UnitPoint(x: 0.5, y: 0.84),
-                        startRadiusFraction: 0.0,
-                        endRadiusFraction: 0.50
-                    )
-                    .frame(height: 184)
+                if !snapshot.isFullDarkStudio {
+                    VehicleGroundShadowView(angle: snapshot.angle, isDarkMode: isNight)
                 }
 
-                ZStack {
-                    NordicAssetImage(resolvedAsset, contentMode: .fit)
-                        .mask(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .clear, location: 0.0),
-                                    .init(color: .black, location: 0.09),
-                                    .init(color: .black, location: 0.90),
-                                    .init(color: .clear, location: 1.0)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
+                Group {
+                    if snapshot.isFullDarkStudio {
+                        NordicAssetImage(resolvedAsset, contentMode: .fit)
+                            .mask(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0.0),
+                                        .init(color: .black, location: 0.09),
+                                        .init(color: .black, location: 0.90),
+                                        .init(color: .clear, location: 1.0)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
                             )
-                        )
-                        .mask(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .clear, location: 0.0),
-                                    .init(color: .black, location: 0.05),
-                                    .init(color: .black, location: 0.95),
-                                    .init(color: .clear, location: 1.0)
-                                ],
-                                startPoint: .leading,
-                                endPoint: .trailing
+                            .mask(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0.0),
+                                        .init(color: .black, location: 0.05),
+                                        .init(color: .black, location: 0.95),
+                                        .init(color: .clear, location: 1.0)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
                             )
-                        )
-                        .overlay {
-                            if isNight {
+                            .overlay(
                                 EllipticalGradient(
                                     stops: [
                                         .init(color: .clear, location: 0.0),
@@ -350,39 +341,40 @@ public struct ChargingView: View {
                                     endRadiusFraction: 0.72
                                 )
                                 .allowsHitTesting(false)
-                            }
-                        }
-                        .id(resolvedAsset)
-                        .transition(.opacity)
-
-                    ZStack {
-                        ElectricCableFlowOverlay(
-                            angle: snapshot.angle,
-                            isActive: snapshot.overlays.showsCableFlow,
-                            isAnimating: isVisible && scenePhase == .active && !reduceMotion,
-                            chargePowerKW: store.state.liveChargePowerKW,
-                            isDarkMode: isNight,
-                            electricBlue: palette.chargingBlue,
-                            deepBlue: palette.chargingBlueDeep,
-                            coreWhiteBlue: palette.chargingBlueCore
-                        )
-                        ChargePortStateAuraOverlay(
-                            angle: snapshot.angle,
-                            auraMode: snapshot.overlays.portAuraMode,
-                            isAnimating: isVisible && scenePhase == .active && !reduceMotion,
-                            chargePowerKW: store.state.liveChargePowerKW,
-                            isDarkMode: isNight,
-                            electricBlue: palette.chargingBlue,
-                            warningAmber: palette.warningAmber
-                        )
+                            )
+                    } else {
+                        NordicAssetImage(resolvedAsset, contentMode: .fit)
                     }
-                    .allowsHitTesting(false)
                 }
-                .animation(reduceMotion ? nil : NordicAnimation.nordicEase(duration: 0.35), value: resolvedAsset)
-                .aspectRatio(16.0 / 9.0, contentMode: .fit)
-                .frame(height: 184)
-                .frame(maxWidth: .infinity)
+                .id(resolvedAsset)
+                .transition(.opacity)
+
+                ZStack {
+                    ElectricCableFlowOverlay(
+                        angle: snapshot.angle,
+                        isActive: snapshot.overlays.showsCableFlow,
+                        isAnimating: isVisible && scenePhase == .active && !reduceMotion,
+                        chargePowerKW: store.state.liveChargePowerKW,
+                        isDarkMode: isNight,
+                        electricBlue: palette.chargingBlue,
+                        deepBlue: palette.chargingBlueDeep,
+                        coreWhiteBlue: palette.chargingBlueCore
+                    )
+                    ChargePortStateAuraOverlay(
+                        angle: snapshot.angle,
+                        auraMode: snapshot.overlays.portAuraMode,
+                        isAnimating: isVisible && scenePhase == .active && !reduceMotion,
+                        chargePowerKW: store.state.liveChargePowerKW,
+                        isDarkMode: isNight,
+                        electricBlue: palette.chargingBlue,
+                        warningAmber: palette.warningAmber
+                    )
+                }
+                .allowsHitTesting(false)
             }
+            .animation(reduceMotion ? nil : NordicAnimation.nordicEase(duration: 0.35), value: resolvedAsset)
+            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            .frame(height: 184)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, -NordicSpacing.horizontalMargin)
         }
