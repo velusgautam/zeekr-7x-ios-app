@@ -264,8 +264,8 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
             // If different credentials arrive while an older login is in flight, cancel the
             // stale auth waiters so callers never coalesce onto wrong credentials.
             if let staleID = inFlightAuthID {
-                finishInFlightAuth(id: staleID, result: .failure(CancellationError()), committedAppToken: nil, committedCountryCode: nil)
                 inFlightAuthTask?.cancel()
+                finishInFlightAuth(id: staleID, result: .failure(CancellationError()), committedAppToken: nil, committedCountryCode: nil)
             }
 
             let newID = UUID()

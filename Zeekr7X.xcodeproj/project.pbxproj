@@ -12,22 +12,18 @@
 		487907E0FA43B6EE24C6D077 /* LocationSentryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AB751B4F8E1BF5B39A04098 /* LocationSentryView.swift */; };
 		4FAADE07795D6906EDAC5443 /* NordicComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = F94334593198CE2B646ADE85 /* NordicComponents.swift */; };
 		686020BFF26A16FF0DCD56B7 /* VehicleState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06F29DDA5D1A388D598287D4 /* VehicleState.swift */; };
-		A9C100030000000000000002 /* VehicleStateMachine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C100030000000000000001 /* VehicleStateMachine.swift */; };
 		6FF9D71C6BD655368E6CADB7 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86FAA187A5463701D2EE311E /* HomeView.swift */; };
 		774C71A706884F86E86C19F8 /* RootNavigationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 774C109A99E89D2C65D706B1 /* RootNavigationView.swift */; };
 		9B4E21C8A5D7491E88F301A2 /* ZeekrKeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4E21C8A5D7491E88F301A1 /* ZeekrKeychainStore.swift */; };
-		A9C100010000000000000002 /* VehicleAutomation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C100010000000000000001 /* VehicleAutomation.swift */; };
-		A9C100020000000000000002 /* VehicleIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C100020000000000000001 /* VehicleIntents.swift */; };
 		9B4E21C8A5D7491E88F301B2 /* ConnectionSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4E21C8A5D7491E88F301B1 /* ConnectionSettingsView.swift */; };
 		9B4E21C8A5D7491E88F301D2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B4E21C8A5D7491E88F301D1 /* SettingsView.swift */; };
+		A9C100010000000000000002 /* VehicleAutomation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C100010000000000000001 /* VehicleAutomation.swift */; };
+		A9C100020000000000000002 /* VehicleIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C100020000000000000001 /* VehicleIntents.swift */; };
+		A9C100030000000000000002 /* VehicleStateMachine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9C100030000000000000001 /* VehicleStateMachine.swift */; };
 		AD8FB25430068BE9A0A16267 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F27350402AF113B3B6541427 /* Assets.xcassets */; };
 		B1C2D3E4F5061728394A5B02 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B1C2D3E4F5061728394A5B01 /* PrivacyInfo.xcprivacy */; };
 		B772D5E402D0844EAFFB10A6 /* NordicTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48DDF1DA242D9026CCE67E83 /* NordicTheme.swift */; };
 		C418578AEDCF9529D48206BD /* VehicleStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF61428C9D5816736EE00A2A /* VehicleStore.swift */; };
-		D2F00461F0E423DB52987730 /* ChargingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2F59798AAC8F45FE180750 /* ChargingView.swift */; };
-		ED4C10406791868FE3B9D91B /* ClimateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCE955661120CDA92BF1302F /* ClimateView.swift */; };
-		F27C6B555C0000618B2638F8 /* ControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3407299BE49CAF18DA5CCF76 /* ControlsView.swift */; };
-		F99A9207998051C55ECF3933 /* HeroStageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AE4A0812A83A831FF296E83 /* HeroStageView.swift */; };
 		D10000010000000000000002 /* ProtectedLocalStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000010000000000000001 /* ProtectedLocalStore.swift */; };
 		D10000020000000000000002 /* DeviceAuthGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000020000000000000001 /* DeviceAuthGate.swift */; };
 		D10000030000000000000002 /* AutoSentryCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000030000000000000001 /* AutoSentryCoordinator.swift */; };
@@ -45,6 +41,10 @@
 		D10000150000000000000002 /* VehicleAngleGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000150000000000000001 /* VehicleAngleGeometry.swift */; };
 		D20000010000000000000002 /* ZeekrSecurityAndKeychainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000010000000000000001 /* ZeekrSecurityAndKeychainTests.swift */; };
 		D20000020000000000000002 /* ZeekrConcurrencyAndPRFixesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000020000000000000001 /* ZeekrConcurrencyAndPRFixesTests.swift */; };
+		D2F00461F0E423DB52987730 /* ChargingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2F59798AAC8F45FE180750 /* ChargingView.swift */; };
+		ED4C10406791868FE3B9D91B /* ClimateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCE955661120CDA92BF1302F /* ClimateView.swift */; };
+		F27C6B555C0000618B2638F8 /* ControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3407299BE49CAF18DA5CCF76 /* ControlsView.swift */; };
+		F99A9207998051C55ECF3933 /* HeroStageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AE4A0812A83A831FF296E83 /* HeroStageView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -59,33 +59,30 @@
 
 /* Begin PBXFileReference section */
 		06F29DDA5D1A388D598287D4 /* VehicleState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleState.swift; path = Zeekr7X/Models/VehicleState.swift; sourceTree = SOURCE_ROOT; };
-		A9C100030000000000000001 /* VehicleStateMachine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleStateMachine.swift; path = Zeekr7X/Models/VehicleStateMachine.swift; sourceTree = SOURCE_ROOT; };
 		1146D323038681ED0A34BAC7 /* Secrets.xcconfig.template */ = {isa = PBXFileReference; lastKnownFileType = text; name = Secrets.xcconfig.template; path = Zeekr7X/Config/Secrets.xcconfig.template; sourceTree = SOURCE_ROOT; };
-		A8B1C2D3E4F5467890123401 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Base.xcconfig; path = Zeekr7X/Config/Base.xcconfig; sourceTree = SOURCE_ROOT; };
-		A8B1C2D3E4F5467890123402 /* Local.xcconfig.template */ = {isa = PBXFileReference; lastKnownFileType = text; name = Local.xcconfig.template; path = Zeekr7X/Config/Local.xcconfig.template; sourceTree = SOURCE_ROOT; };
-		A8B1C2D3E4F5467890123403 /* zeekr_secrets.json.template */ = {isa = PBXFileReference; lastKnownFileType = text; name = zeekr_secrets.json.template; path = Zeekr7X/Config/zeekr_secrets.json.template; sourceTree = SOURCE_ROOT; };
 		1AE4A0812A83A831FF296E83 /* HeroStageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HeroStageView.swift; path = Zeekr7X/Views/Home/HeroStageView.swift; sourceTree = SOURCE_ROOT; };
 		3407299BE49CAF18DA5CCF76 /* ControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ControlsView.swift; path = Zeekr7X/Views/Controls/ControlsView.swift; sourceTree = SOURCE_ROOT; };
 		48DDF1DA242D9026CCE67E83 /* NordicTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NordicTheme.swift; path = Zeekr7X/Theme/NordicTheme.swift; sourceTree = SOURCE_ROOT; };
 		5AB751B4F8E1BF5B39A04098 /* LocationSentryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LocationSentryView.swift; path = Zeekr7X/Views/Location/LocationSentryView.swift; sourceTree = SOURCE_ROOT; };
 		774C109A99E89D2C65D706B1 /* RootNavigationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = RootNavigationView.swift; path = Zeekr7X/Views/RootNavigationView.swift; sourceTree = SOURCE_ROOT; };
 		7B29D6FCA8B363DA3F3385CD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = Zeekr7X/Resources/Info.plist; sourceTree = SOURCE_ROOT; };
-		B1C2D3E4F5061728394A5B01 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; name = PrivacyInfo.xcprivacy; path = Zeekr7X/Resources/PrivacyInfo.xcprivacy; sourceTree = SOURCE_ROOT; };
 		815BAC22642C2BDCF01A5555 /* Zeekr7XTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = Zeekr7XTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		86FAA187A5463701D2EE311E /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HomeView.swift; path = Zeekr7X/Views/Home/HomeView.swift; sourceTree = SOURCE_ROOT; };
 		9A1FA5013A2DD756784D0B61 /* Zeekr7XApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Zeekr7XApp.swift; path = Zeekr7X/App/Zeekr7XApp.swift; sourceTree = SOURCE_ROOT; };
 		9B4E21C8A5D7491E88F301A1 /* ZeekrKeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ZeekrKeychainStore.swift; path = Zeekr7X/Services/ZeekrKeychainStore.swift; sourceTree = SOURCE_ROOT; };
-		A9C100010000000000000001 /* VehicleAutomation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleAutomation.swift; path = Zeekr7X/Services/VehicleAutomation.swift; sourceTree = SOURCE_ROOT; };
-		A9C100020000000000000001 /* VehicleIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleIntents.swift; path = Zeekr7X/Services/VehicleIntents.swift; sourceTree = SOURCE_ROOT; };
 		9B4E21C8A5D7491E88F301B1 /* ConnectionSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ConnectionSettingsView.swift; path = Zeekr7X/Views/Settings/ConnectionSettingsView.swift; sourceTree = SOURCE_ROOT; };
 		9B4E21C8A5D7491E88F301D1 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SettingsView.swift; path = Zeekr7X/Views/Settings/SettingsView.swift; sourceTree = SOURCE_ROOT; };
 		A16564BB586FBB59AE219326 /* Zeekr7XCoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Zeekr7XCoreTests.swift; path = Zeekr7XTests/Zeekr7XCoreTests.swift; sourceTree = SOURCE_ROOT; };
+		A8B1C2D3E4F5467890123401 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Base.xcconfig; path = Zeekr7X/Config/Base.xcconfig; sourceTree = SOURCE_ROOT; };
+		A8B1C2D3E4F5467890123402 /* Local.xcconfig.template */ = {isa = PBXFileReference; lastKnownFileType = text; name = Local.xcconfig.template; path = Zeekr7X/Config/Local.xcconfig.template; sourceTree = SOURCE_ROOT; };
+		A8B1C2D3E4F5467890123403 /* zeekr_secrets.json.template */ = {isa = PBXFileReference; lastKnownFileType = text; name = zeekr_secrets.json.template; path = Zeekr7X/Config/zeekr_secrets.json.template; sourceTree = SOURCE_ROOT; };
+		A9C100010000000000000001 /* VehicleAutomation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleAutomation.swift; path = Zeekr7X/Services/VehicleAutomation.swift; sourceTree = SOURCE_ROOT; };
+		A9C100020000000000000001 /* VehicleIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleIntents.swift; path = Zeekr7X/Services/VehicleIntents.swift; sourceTree = SOURCE_ROOT; };
+		A9C100030000000000000001 /* VehicleStateMachine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleStateMachine.swift; path = Zeekr7X/Models/VehicleStateMachine.swift; sourceTree = SOURCE_ROOT; };
 		AFA1E0DEBA9BD47403FA82D2 /* Zeekr7X.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Zeekr7X.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1C2D3E4F5061728394A5B01 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; name = PrivacyInfo.xcprivacy; path = Zeekr7X/Resources/PrivacyInfo.xcprivacy; sourceTree = SOURCE_ROOT; };
 		BCE955661120CDA92BF1302F /* ClimateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ClimateView.swift; path = Zeekr7X/Views/Climate/ClimateView.swift; sourceTree = SOURCE_ROOT; };
 		CC2F59798AAC8F45FE180750 /* ChargingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ChargingView.swift; path = Zeekr7X/Views/Charging/ChargingView.swift; sourceTree = SOURCE_ROOT; };
-		DF61428C9D5816736EE00A2A /* VehicleStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleStore.swift; path = Zeekr7X/ViewModels/VehicleStore.swift; sourceTree = SOURCE_ROOT; };
-		F27350402AF113B3B6541427 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Zeekr7X/Resources/Assets.xcassets; sourceTree = SOURCE_ROOT; };
-		F94334593198CE2B646ADE85 /* NordicComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NordicComponents.swift; path = Zeekr7X/Views/Components/NordicComponents.swift; sourceTree = SOURCE_ROOT; };
 		D10000010000000000000001 /* ProtectedLocalStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProtectedLocalStore.swift; path = Zeekr7X/Services/ProtectedLocalStore.swift; sourceTree = SOURCE_ROOT; };
 		D10000020000000000000001 /* DeviceAuthGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DeviceAuthGate.swift; path = Zeekr7X/Services/DeviceAuthGate.swift; sourceTree = SOURCE_ROOT; };
 		D10000030000000000000001 /* AutoSentryCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AutoSentryCoordinator.swift; path = Zeekr7X/Services/AutoSentryCoordinator.swift; sourceTree = SOURCE_ROOT; };
@@ -105,6 +102,9 @@
 		D20000020000000000000001 /* ZeekrConcurrencyAndPRFixesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ZeekrConcurrencyAndPRFixesTests.swift; path = Zeekr7XTests/ZeekrConcurrencyAndPRFixesTests.swift; sourceTree = SOURCE_ROOT; };
 		D30000010000000000000001 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Zeekr7X/Config/Debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		D30000020000000000000001 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Zeekr7X/Config/Release.xcconfig; sourceTree = SOURCE_ROOT; };
+		DF61428C9D5816736EE00A2A /* VehicleStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleStore.swift; path = Zeekr7X/ViewModels/VehicleStore.swift; sourceTree = SOURCE_ROOT; };
+		F27350402AF113B3B6541427 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Zeekr7X/Resources/Assets.xcassets; sourceTree = SOURCE_ROOT; };
+		F94334593198CE2B646ADE85 /* NordicComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NordicComponents.swift; path = Zeekr7X/Views/Components/NordicComponents.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -125,19 +125,6 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		D40000010000000000000001 /* TSP */ = {
-			isa = PBXGroup;
-			children = (
-				D10000040000000000000001 /* ZeekrTSPConfig.swift */,
-				D10000050000000000000001 /* ZeekrTSPRequestSigning.swift */,
-				D10000060000000000000001 /* ZeekrDiagnosticRedactor.swift */,
-				D10000070000000000000001 /* ZeekrTSPWireCodec.swift */,
-				D10000080000000000000001 /* ZeekrEUTSPClient.swift */,
-				D10000090000000000000001 /* MockZeekrAPIClient.swift */,
-			);
-			name = TSP;
-			sourceTree = "<group>";
-		};
 		1B079A8A61B937C8DF499F95 /* Components */ = {
 			isa = PBXGroup;
 			children = (
@@ -244,15 +231,6 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		9F133DE63ECCEC4BEA5AE8B1 = {
-			isa = PBXGroup;
-			children = (
-				4A0FAD7FDFD7143445BD32D6 /* Zeekr7X */,
-				E7DDC9E4F41129F5288C01BD /* Zeekr7XTests */,
-				94F9AD917135469E142F650B /* Products */,
-			);
-			sourceTree = "<group>";
-		};
 		9B4E21C8A5D7491E88F301C0 /* Settings */ = {
 			isa = PBXGroup;
 			children = (
@@ -260,6 +238,15 @@
 				9B4E21C8A5D7491E88F301B1 /* ConnectionSettingsView.swift */,
 			);
 			name = Settings;
+			sourceTree = "<group>";
+		};
+		9F133DE63ECCEC4BEA5AE8B1 = {
+			isa = PBXGroup;
+			children = (
+				4A0FAD7FDFD7143445BD32D6 /* Zeekr7X */,
+				E7DDC9E4F41129F5288C01BD /* Zeekr7XTests */,
+				94F9AD917135469E142F650B /* Products */,
+			);
 			sourceTree = "<group>";
 		};
 		B257203CD0D7DE01AD1F5138 /* Models */ = {
@@ -287,6 +274,19 @@
 				DF61428C9D5816736EE00A2A /* VehicleStore.swift */,
 			);
 			name = ViewModels;
+			sourceTree = "<group>";
+		};
+		D40000010000000000000001 /* TSP */ = {
+			isa = PBXGroup;
+			children = (
+				D10000040000000000000001 /* ZeekrTSPConfig.swift */,
+				D10000050000000000000001 /* ZeekrTSPRequestSigning.swift */,
+				D10000060000000000000001 /* ZeekrDiagnosticRedactor.swift */,
+				D10000070000000000000001 /* ZeekrTSPWireCodec.swift */,
+				D10000080000000000000001 /* ZeekrEUTSPClient.swift */,
+				D10000090000000000000001 /* MockZeekrAPIClient.swift */,
+			);
+			name = TSP;
 			sourceTree = "<group>";
 		};
 		DE6977616E591BAE7A50E3A1 /* Services */ = {
