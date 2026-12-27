@@ -11,12 +11,6 @@ public enum ZeekrCrypto {
     /// Minimum RSA modulus size (bits) accepted for password encryption.
     public static let minimumRSABitLength = 2048
 
-    /// Returns the lowercase 32-character hexadecimal MD5 digest of `data` (required by EU TSP Host 2 `X-SIGNATURE`).
-    public static func md5Hex(_ data: Data) -> String {
-        let digest = Insecure.MD5.hash(data: data)
-        return digest.map { String(format: "%02x", $0) }.joined()
-    }
-
     /// Encrypts `password` using RSA PKCS#1 v1.5 with an X.509 SPKI or PKCS#1 public key
     /// provided in PEM or raw Base64 DER format, returning a Base64 ciphertext string.
     /// Rejects keys smaller than `minimumRSABitLength` (2048 bits).

@@ -428,6 +428,86 @@ final class Zeekr7XCoreTests: XCTestCase {
         }
     }
 
+    func testSoCAndDynamicVsWLTPRangeParsingResilience() {
+        // 1. Fractional chargeLevel and distanceToEmptyOnBatteryOnly keep dynamic and WLTP distinct
+        let fractionalStatus = Data(#"""
+        {"data":{"additionalVehicleStatus":{"electricVehicleStatus":{"chargeLevel":"74.6","distanceToEmptyOnBatteryOnly":"312.4"}}}}
+        """#.utf8)
+        let fractional = ZeekrEUTSPClient.parseEUTSPPayloads(statusData: fractionalStatus, baseState: .emptyLiveBaseline)
+        XCTAssertEqual(fractional.stateOfChargePercent, 75)
+        XCTAssertEqual(fractional.reportedRangeKm, 312)
+        XCTAssertEqual(fractional.estimatedRangeKm, 312)
+        XCTAssertEqual(fractional.wltpEstimatedRangeKm, 407)
+        XCTAssertNotEqual(fractional.estimatedRangeKm, fractional.wltpEstimatedRangeKm)
+
+        // 2. Fallback to stateOfCharge when chargeLevel is blank
+        let stateOfChargeFallback = Data(#"""
+        {"data":{"additionalVehicleStatus":{"electricVehicleStatus":{"chargeLevel":"","stateOfCharge":"82","distanceToEmptyOnBatteryOnly":"345"}}}}
+        """#.utf8)
+        let socFallback = ZeekrEUTSPClient.parseEUTSPPayloads(statusData: stateOfChargeFallback, baseState: .emptyLiveBaseline)
+        XCTAssertEqual(socFallback.stateOfChargePercent, 82)
+        XCTAssertEqual(socFallback.estimatedRangeKm, 345)
+        XCTAssertEqual(socFallback.wltpEstimatedRangeKm, 445)
+
+        // 3. Fallback to basicVehicleStatus.distanceToEmpty when EV DTE is "0"
+        let basicDteFallback = Data(#"""
+        {"data":{"basicVehicleStatus":{"distanceToEmpty":"355"},"additionalVehicleStatus":{"electricVehicleStatus":{"chargeLevel":"80","distanceToEmptyOnBatteryOnly":"0"}}}}
+        """#.utf8)
+        let dteFallback = ZeekrEUTSPClient.parseEUTSPPayloads(statusData: basicDteFallback, baseState: .emptyLiveBaseline)
+        XCTAssertEqual(dteFallback.stateOfChargePercent, 80)
+        XCTAssertEqual(dteFallback.reportedRangeKm, 355)
+        XCTAssertEqual(dteFallback.estimatedRangeKm, 355)
+        XCTAssertEqual(dteFallback.wltpEstimatedRangeKm, 434)
+
+        // 4. Partial poll omitting chargeLevel must not clobber known baseState SoC via inferredSoc
+        var knownBase = VehicleState.emptyLiveBaseline
+        knownBase.stateOfChargePercent = 80
+        knownBase.reportedRangeKm = 350
+        let partialRangeOnly = Data(#"""
+        {"data":{"additionalVehicleStatus":{"electricVehicleStatus":{"distanceToEmptyOnBatteryOnly":"340"}}}}
+        """#.utf8)
+        let partial = ZeekrEUTSPClient.parseEUTSPPayloads(statusData: partialRangeOnly, baseState: knownBase)
+        XCTAssertEqual(partial.stateOfChargePercent, 80)
+        XCTAssertEqual(partial.reportedRangeKm, 340)
+        XCTAssertEqual(partial.estimatedRangeKm, 340)
+        XCTAssertEqual(partial.wltpEstimatedRangeKm, 434)
+
+        // 5. getLatestSoc must not overwrite authoritative status SoC, while still updating limit;
+        //    when status omits SoC, tenths-scaled currentSoc normalizes cleanly (785 -> 79).
+        let latestSocClobber = Data(#"""
+        {"data":{"soc":"850","currentSoc":"780"}}
+        """#.utf8)
+        let withAuthoritativeStatus = ZeekrEUTSPClient.parseEUTSPPayloads(
+            statusData: basicDteFallback,
+            latestSocData: latestSocClobber,
+            baseState: .emptyLiveBaseline
+        )
+        XCTAssertEqual(withAuthoritativeStatus.stateOfChargePercent, 80)
+        XCTAssertEqual(withAuthoritativeStatus.chargeLimitPercent, 85)
+
+        let latestSocZero = Data(#"""
+        {"data":{"soc":"850","currentSoc":"0"}}
+        """#.utf8)
+        let zeroGuarded = ZeekrEUTSPClient.parseEUTSPPayloads(
+            statusData: basicDteFallback,
+            latestSocData: latestSocZero,
+            baseState: .emptyLiveBaseline
+        )
+        XCTAssertEqual(zeroGuarded.stateOfChargePercent, 80)
+        XCTAssertEqual(zeroGuarded.chargeLimitPercent, 85)
+
+        let latestSocTenths = Data(#"""
+        {"data":{"soc":"900","currentSoc":"785"}}
+        """#.utf8)
+        let fromLatestOnly = ZeekrEUTSPClient.parseEUTSPPayloads(
+            statusData: Data(#"{"data":{}}"#.utf8),
+            latestSocData: latestSocTenths,
+            baseState: .emptyLiveBaseline
+        )
+        XCTAssertEqual(fromLatestOnly.stateOfChargePercent, 79)
+        XCTAssertEqual(fromLatestOnly.chargeLimitPercent, 90)
+    }
+
     // MARK: - VehicleStateMachine Tests
 
     func testVehicleStateMachineVisualResolutionAndOverlays() {
@@ -2597,14 +2677,11 @@ final class Zeekr7XCoreTests: XCTestCase {
 
     func testHeartbeatHTTP200WithCode079001MarksEndpointUnsupported() async throws {
         let testID = UUID().uuidString
-        let lock = NSLock()
-        var heartbeatCount = 0
+        let heartbeatCounter = LockedValue(0)
         let urlSession = MockURLProtocol.makeSession(testID: testID) { request in
             let path = request.url?.path ?? ""
             if path.contains("heartbeat") || path.contains("online") || path.contains("terminal") {
-                lock.lock()
-                heartbeatCount += 1
-                lock.unlock()
+                heartbeatCounter.withLock { $0 += 1 }
                 return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"079001","message":"unsupported"}"#)
             }
             return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"000000","data":{}}"#)
@@ -2636,9 +2713,7 @@ final class Zeekr7XCoreTests: XCTestCase {
         _ = try await client.sendCommand(.setLocked(true), vin: "L6T79T2E5SN123456")
         _ = try await client.sendCommand(.setLocked(true), vin: "L6T79T2E5SN123456")
 
-        lock.lock()
-        let finalCount = heartbeatCount
-        lock.unlock()
+        let finalCount = heartbeatCounter.withLock { $0 }
         XCTAssertEqual(finalCount, 1, "HTTP 200 heartbeat with code 079001 must disable subsequent heartbeat attempts")
     }
 
@@ -2679,18 +2754,17 @@ final class Zeekr7XCoreTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suiteName)!
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        let lock = NSLock()
-        var statusFetchCount = 0
-        var batteryStartSent = false
+        let statusFetchCounter = LockedValue(0)
+        let batteryStartFlag = LockedValue(false)
 
         let testID = UUID().uuidString
         let urlSession = MockURLProtocol.makeSession(testID: testID) { request in
             let path = request.url?.path ?? ""
             if path.contains("/vehicle/status/latest") {
-                lock.lock()
-                statusFetchCount += 1
-                let count = statusFetchCount
-                lock.unlock()
+                let count = statusFetchCounter.withLock { value -> Int in
+                    value += 1
+                    return value
+                }
                 let climateOn = (count >= 2) ? "true" : "false"
                 let statusJSON = """
                 {
@@ -2732,9 +2806,7 @@ final class Zeekr7XCoreTests: XCTestCase {
                     bodyString = String(data: data, encoding: .utf8) ?? ""
                 }
                 if bodyString.contains("ZAN") {
-                    lock.lock()
-                    batteryStartSent = true
-                    lock.unlock()
+                    batteryStartFlag.withLock { $0 = true }
                 } else if bodyString.contains("\"AC\"") {
                     // Delay climate start so seat/steering commands finish first and advance commandSequence
                     try await Task.sleep(for: .milliseconds(50))
@@ -2791,10 +2863,8 @@ final class Zeekr7XCoreTests: XCTestCase {
         store.activateWarmAll()
         try await Task.sleep(for: .milliseconds(350))
 
-        lock.lock()
-        let didSendBatteryStart = batteryStartSent
-        let totalStatusFetches = statusFetchCount
-        lock.unlock()
+        let didSendBatteryStart = batteryStartFlag.withLock { $0 }
+        let totalStatusFetches = statusFetchCounter.withLock { $0 }
         XCTAssertTrue(didSendBatteryStart, "Expected automatic battery preconditioning (ZAN) to be sent after climate start")
         XCTAssertGreaterThanOrEqual(totalStatusFetches, 2, "Expected independent climate reconciliation to poll vehicle status")
         XCTAssertTrue(store.state.isClimateActive)
@@ -2874,17 +2944,31 @@ final class Zeekr7XCoreTests: XCTestCase {
     }
 }
 
+private final class LockedValue<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: T
+
+    init(_ initial: T) {
+        self.storage = initial
+    }
+
+    func withLock<R>(_ operation: (inout T) -> R) -> R {
+        lock.withLock { operation(&storage) }
+    }
+}
+
 private final class StubKeychainStore: ZeekrKeychainStoring, @unchecked Sendable {
+    private let lock = NSLock()
     private var profile = ZeekrConnectionProfile()
     private var session: ZeekrSession?
     private let deviceId = "test-device-id"
 
-    func loadProfile() -> ZeekrConnectionProfile { profile }
-    func loadProfileResult() -> Result<ZeekrConnectionProfile?, ZeekrKeychainError> { .success(profile) }
-    func saveProfile(_ profile: ZeekrConnectionProfile) throws { self.profile = profile }
-    func loadSession() -> ZeekrSession? { session }
-    func saveSession(_ session: ZeekrSession) throws { self.session = session }
-    func clearSession() { session = nil }
+    func loadProfile() -> ZeekrConnectionProfile { lock.withLock { profile } }
+    func loadProfileResult() -> Result<ZeekrConnectionProfile?, ZeekrKeychainError> { .success(lock.withLock { profile }) }
+    func saveProfile(_ profile: ZeekrConnectionProfile) throws { lock.withLock { self.profile = profile } }
+    func loadSession() -> ZeekrSession? { lock.withLock { session } }
+    func saveSession(_ session: ZeekrSession) throws { lock.withLock { self.session = session } }
+    func clearSession() { lock.withLock { session = nil } }
     func loadOrCreateDeviceId() -> String { deviceId }
 }
 

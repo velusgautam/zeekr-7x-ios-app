@@ -41,6 +41,7 @@ public protocol ZeekrKeychainStoring: Sendable {
     func clearSession()
     func clearSessionThrowing() throws
     func clearAll()
+    func clearAllThrowing() throws
     func loadOrCreateDeviceId() -> String
 }
 
@@ -55,6 +56,10 @@ public extension ZeekrKeychainStoring {
 
     func clearAll() {
         clearSession()
+    }
+
+    func clearAllThrowing() throws {
+        clearAll()
     }
 }
 

@@ -206,6 +206,16 @@ public struct ZeekrConnectionProfile: Equatable, Codable, Sendable, CustomString
         else {
             return false
         }
+        let labels = lower.split(separator: ".", omittingEmptySubsequences: false)
+        let labelsValid = !labels.isEmpty && labels.allSatisfy { label in
+            guard !label.isEmpty, label.count <= 63,
+                  let first = label.unicodeScalars.first?.value,
+                  let last = label.unicodeScalars.last?.value
+            else { return false }
+            let isAlnum: (UInt32) -> Bool = { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x7A) }
+            return isAlnum(first) && isAlnum(last)
+        }
+        guard labelsValid else { return false }
         return allowedHostSuffixes.contains { suffix in
             lower == suffix || lower.hasSuffix(".\(suffix)")
         }
@@ -329,12 +339,13 @@ public struct ZeekrSigningSecrets: Equatable, Sendable, CustomStringConvertible,
     }
 
     /// Loads signing secrets from supplied environment variables, `infoDictionary`, or `bundle`.
-    /// Prefer `loadDefaultDebugSecrets()` in production code so Release builds stay strict.
+    /// Gated behind `#if DEBUG` so Release builds never auto-ingest bundled or environment secrets.
     public static func loadFromEnvironmentOrBundle(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         infoDictionary: [String: Any]? = Bundle.main.infoDictionary,
         bundle: Bundle = .main
     ) -> ZeekrSigningSecrets? {
+        #if DEBUG
         func resolve(_ key: String) -> String? {
             let envValue = environment[key]
             let bundleValue = infoDictionary?[key] as? String
@@ -363,15 +374,19 @@ public struct ZeekrSigningSecrets: Equatable, Sendable, CustomStringConvertible,
         }
 
         return loadFromBundledSecretsJSON(bundle: bundle)
+        #else
+        return nil
+        #endif
     }
 
-    /// Loads signing secrets from a local gitignored `zeekr_secrets.json` inside `bundle` (Debug only for CWD fallback).
+    /// Loads signing secrets from a local gitignored `zeekr_secrets.json` inside `bundle` (Debug only).
     public static func loadFromBundledSecretsJSON(bundle: Bundle = .main) -> ZeekrSigningSecrets? {
+        #if DEBUG
         var candidateURLs: [URL] = []
         if let bundleURL = bundle.url(forResource: "zeekr_secrets", withExtension: "json") {
             candidateURLs.append(bundleURL)
         }
-        #if DEBUG && os(macOS)
+        #if os(macOS)
         let cwdURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
             .appendingPathComponent("Zeekr7X/Config/zeekr_secrets.json")
         candidateURLs.append(cwdURL)
@@ -416,6 +431,9 @@ public struct ZeekrSigningSecrets: Equatable, Sendable, CustomStringConvertible,
         }
 
         return nil
+        #else
+        return nil
+        #endif
     }
 
     private static func isPlaceholder(_ value: String) -> Bool {

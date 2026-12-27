@@ -105,7 +105,7 @@ public enum VehicleCommandReconciliation {
             }
             return !state.chargingPlan.isEnabled
         case .setTravelPlan(let plan):
-            return state.travelPlan.isEnabled == plan.isEnabled
+            return TripOrchestrator.carPlanMatchesDesired(carPlan: state.travelPlan, desiredPlan: plan)
         case .setWindowsVented(let vented):
             return state.isWindowsVented == vented
         case .setSentry(let armed):

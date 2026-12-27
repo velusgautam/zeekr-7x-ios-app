@@ -85,6 +85,7 @@ public struct ConnectionSettingsView: View {
         ) {
             Button("Sign Out", role: .destructive) {
                 store.signOut()
+                draftProfile.password = ""
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -677,6 +678,7 @@ public struct ConnectionSettingsView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(palette.textSecondary)
                             .lineLimit(2)
+                            .privacySensitive()
                         }
                     }
                 }
@@ -819,6 +821,7 @@ public struct ConnectionSettingsView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: NordicSpacing.sm) {

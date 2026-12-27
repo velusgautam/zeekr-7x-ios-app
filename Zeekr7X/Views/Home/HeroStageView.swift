@@ -381,37 +381,17 @@ public struct HeroStageView: View {
     // MARK: - Per-Angle Overlay Coordinates
 
     private func drlLayout(in size: CGSize, angle: VehicleCameraAngle) -> (position: CGPoint, size: CGSize, rotation: Double) {
-        switch angle {
-        case .front34:
-            return (
-                position: CGPoint(x: size.width * 0.28, y: size.height * 0.54),
-                size: CGSize(width: size.width * 0.34, height: size.height * 0.14),
-                rotation: -4
-            )
-        case .side:
-            return (
-                position: CGPoint(x: size.width * 0.14, y: size.height * 0.50),
-                size: CGSize(width: size.width * 0.13, height: size.height * 0.11),
-                rotation: -2
-            )
-        case .rear34:
-            return (
-                position: CGPoint(x: size.width * 0.34, y: size.height * 0.47),
-                size: CGSize(width: size.width * 0.34, height: size.height * 0.11),
-                rotation: 5
-            )
-        }
+        let g = VehicleAngleGeometry.forAngle(angle)
+        return (
+            position: CGPoint(x: size.width * g.drlCenter.x, y: size.height * g.drlCenter.y),
+            size: CGSize(width: size.width * g.drlSize.width, height: size.height * g.drlSize.height),
+            rotation: g.drlRotationDegrees
+        )
     }
 
     private func climateMistAnchor(in size: CGSize, angle: VehicleCameraAngle) -> CGPoint {
-        switch angle {
-        case .front34:
-            return CGPoint(x: size.width * 0.54, y: size.height * 0.27)
-        case .side:
-            return CGPoint(x: size.width * 0.52, y: size.height * 0.28)
-        case .rear34:
-            return CGPoint(x: size.width * 0.50, y: size.height * 0.27)
-        }
+        let g = VehicleAngleGeometry.forAngle(angle)
+        return CGPoint(x: size.width * g.mistCenter.x, y: size.height * g.mistCenter.y)
     }
 }
 
@@ -677,33 +657,27 @@ internal struct SentryFloorRingBackground: View {
                 let breath = reduceMotion ? 0.65 : (0.5 - 0.5 * cos(elapsed * .pi * 0.85))
 
                 let ellipsePath: Path = {
-                    switch angle {
-                    case .side:
+                    let g = VehicleAngleGeometry.forAngle(angle)
+                    if g.sentryRingRotationDegrees == 0 {
+                        let rw = g.sentryRingSize.width * w
+                        let rh = g.sentryRingSize.height * h
                         let rect = CGRect(
-                            x: (0.51 - 0.45) * w,
-                            y: (0.71 - 0.085) * h,
-                            width: 0.90 * w,
-                            height: 0.17 * h
+                            x: g.sentryRingCenter.x * w - rw / 2,
+                            y: g.sentryRingCenter.y * h - rh / 2,
+                            width: rw,
+                            height: rh
                         )
                         return Path(ellipseIn: rect)
-                    case .rear34:
-                        let cx = 0.505 * w
-                        let cy = 0.61 * h
-                        let rx = 0.48 * w
-                        let ry = 0.23 * h
+                    } else {
+                        let cx = g.sentryRingCenter.x * w
+                        let cy = g.sentryRingCenter.y * h
+                        let rx = g.sentryRingSize.width * w / 2
+                        let ry = g.sentryRingSize.height * h / 2
                         let raw = Path(ellipseIn: CGRect(x: -rx, y: -ry, width: rx * 2, height: ry * 2))
                         var transform = CGAffineTransform.identity
                         transform = transform.translatedBy(x: cx, y: cy)
-                        transform = transform.rotated(by: 22.0 * .pi / 180.0)
+                        transform = transform.rotated(by: g.sentryRingRotationDegrees * .pi / 180.0)
                         return raw.applying(transform)
-                    case .front34:
-                        let rect = CGRect(
-                            x: (0.50 - 0.43) * w,
-                            y: (0.72 - 0.095) * h,
-                            width: 0.86 * w,
-                            height: 0.19 * h
-                        )
-                        return Path(ellipseIn: rect)
                     }
                 }()
 
@@ -842,10 +816,14 @@ internal struct SentryArmedOverlay: View {
                 )
             }
 
-            drawCameraGlint(in: &context, at: CGPoint(x: w * 0.544, y: h * 0.410), pulse: mirrorPulse)
+            for glint in VehicleAngleGeometry.forAngle(.front34).cameraGlintPoints {
+                drawCameraGlint(in: &context, at: CGPoint(x: w * glint.x, y: h * glint.y), pulse: mirrorPulse)
+            }
 
         case .side:
-            drawCameraGlint(in: &context, at: CGPoint(x: w * 0.376, y: h * 0.420), pulse: mirrorPulse)
+            for glint in VehicleAngleGeometry.forAngle(.side).cameraGlintPoints {
+                drawCameraGlint(in: &context, at: CGPoint(x: w * glint.x, y: h * glint.y), pulse: mirrorPulse)
+            }
 
         case .rear34:
             break
@@ -877,13 +855,7 @@ private func sinePhase(date: Date, period: Double) -> Double {
 
 private extension VehicleCameraAngle {
     func chargeSocketAnchor(in size: CGSize) -> CGPoint {
-        switch self {
-        case .rear34:
-            return CGPoint(x: size.width * 0.557, y: size.height * 0.578)
-        case .front34:
-            return CGPoint(x: size.width * 0.812, y: size.height * 0.448)
-        case .side:
-            return CGPoint(x: size.width * 0.752, y: size.height * 0.455)
-        }
+        let p = VehicleAngleGeometry.forAngle(self).portSocketCenter
+        return CGPoint(x: size.width * p.x, y: size.height * p.y)
     }
 }

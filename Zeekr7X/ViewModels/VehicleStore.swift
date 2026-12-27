@@ -130,7 +130,9 @@ public final class VehicleStore {
     private let usesCustomKeychain: Bool
     private var toastDismissTask: Task<Void, Never>?
     private var signInTask: Task<Void, Never>?
+    private var signInGeneration: UInt64 = 0
     private var refreshTask: Task<Void, Never>?
+    private var refreshGeneration: UInt64 = 0
     private var autoSentryTask: Task<Void, Never>?
     private var postCommandSyncTask: Task<Void, Never>?
     private var sentryReconciliationTask: Task<Void, Never>?
@@ -138,6 +140,9 @@ public final class VehicleStore {
     private var inFlightDispatchTasks: [UUID: Task<Void, Never>] = [:]
     private var domainOperationTail: [CommandDomain: Task<Void, Never>] = [:]
     private var inFlightReauthTask: Task<ZeekrSession, Error>?
+    private var inFlightReauthToken: UInt64 = 0
+    private var isAuthenticatingDeviceOwner: Bool = false
+    private var diagnosticsGeneration: UInt64 = 0
     private var hasPendingAppOwnedTravelPlan: Bool = false
     private var inMemoryLastSyncedCarTripSignature: String?
     private var didFailInitialProfileLoad: Bool = false
@@ -246,6 +251,7 @@ public final class VehicleStore {
             }
 
             if apiClient == nil || usesCustomKeychain {
+                var initialError: String?
                 switch keychain.loadProfileResult() {
                 case .success(let maybeProfile):
                     var loadedProfile = maybeProfile ?? ZeekrConnectionProfile()
@@ -266,12 +272,19 @@ public final class VehicleStore {
                     // Never overwrite Keychain on transient read failure (e.g. locked device).
                     self.didFailInitialProfileLoad = true
                     self.connectionProfile = ZeekrConnectionProfile()
-                    self.lastConnectionError = error.localizedDescription
+                    initialError = error.localizedDescription
                 }
-                if case .success(let loadedSession) = keychain.loadSessionResult() {
+                switch keychain.loadSessionResult() {
+                case .success(let loadedSession):
                     self.activeSession = loadedSession
-                } else {
+                case .failure(let error):
                     self.activeSession = nil
+                    if initialError == nil {
+                        initialError = error.localizedDescription
+                    }
+                }
+                if let initialError {
+                    self.lastConnectionError = initialError
                 }
             } else {
                 self.connectionProfile = ZeekrConnectionProfile(mode: .demo)
@@ -301,17 +314,41 @@ public final class VehicleStore {
 
     // MARK: - Device Biometric / Passcode Security Gate
 
+    public var isDeviceAuthAvailable: Bool {
+        deviceAuthGate.canEvaluate()
+    }
+
     public func requiresDeviceAuthForSensitiveActions() -> Bool {
         connectionProfile.mode == .liveEU && automationSettings.requireDeviceAuthForSensitiveActions
     }
 
     public func verifyDeviceAuthIfNeeded(reason: String) async -> Bool {
         guard requiresDeviceAuthForSensitiveActions() else { return true }
+        guard !isAuthenticatingDeviceOwner else { return false }
+        guard deviceAuthGate.canEvaluate() else {
+            showToast("Set a Device Passcode or Disable Lock in Settings")
+            return false
+        }
+        isAuthenticatingDeviceOwner = true
+        defer { isAuthenticatingDeviceOwner = false }
         let approved = await deviceAuthGate.authenticate(reason: reason)
         if !approved {
             showToast("Authentication Cancelled")
         }
         return approved
+    }
+
+    @discardableResult
+    public func performDeviceAuthenticatedAction(
+        reason: String,
+        action: @escaping @MainActor () -> Void
+    ) -> Task<Void, Never> {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let approved = await self.verifyDeviceAuthIfNeeded(reason: reason)
+            guard approved, !Task.isCancelled else { return }
+            action()
+        }
     }
 
     public func setRequireDeviceAuthForSensitiveActions(_ enabled: Bool) {
@@ -323,12 +360,17 @@ public final class VehicleStore {
     // MARK: - Cloud Connection Management
 
     public func saveConnectionProfile(_ profile: ZeekrConnectionProfile) {
+        let previousProfile = connectionProfile
         let previousVIN = activeVIN
         let previousMode = connectionProfile.mode
         connectionProfile = profile
-        persistProfile(profile)
-        if activeVIN != previousVIN || profile.mode != previousMode {
+        if persistProfile(profile, userInitiated: true) {
+            didFailInitialProfileLoad = false
+        }
+        if profile != previousProfile {
             invalidateInFlightOperationsForContextChange()
+        }
+        if activeVIN != previousVIN || profile.mode != previousMode {
             reloadSentryLockEpisodeForActiveVIN()
         }
         rebuildClients()
@@ -359,6 +401,7 @@ public final class VehicleStore {
 
     private func invalidateInFlightOperationsForContextChange() {
         vehicleContextEpoch &+= 1
+        diagnosticsGeneration &+= 1
         commandSequence &+= 1
         climateStartSequence &+= 1
         for key in Array(domainCommandSequences.keys) {
@@ -366,6 +409,10 @@ public final class VehicleStore {
         }
         refreshTask?.cancel()
         refreshTask = nil
+        signInTask?.cancel()
+        signInTask = nil
+        signInGeneration &+= 1
+        isAuthenticating = false
         postCommandSyncTask?.cancel()
         postCommandSyncTask = nil
         sentryReconciliationTask?.cancel()
@@ -396,7 +443,7 @@ public final class VehicleStore {
 
     @discardableResult
     public func importSecretsFromBundle() -> Bool {
-        guard let secrets = ZeekrSigningSecrets.loadFromEnvironmentOrBundle() else {
+        guard let secrets = ZeekrSigningSecrets.loadDefaultDebugSecrets() else {
             showToast("No Signing Keys Found in xcconfig")
             return false
         }
@@ -451,13 +498,17 @@ public final class VehicleStore {
         let contextEpoch = vehicleContextEpoch
 
         signInTask?.cancel()
+        signInGeneration &+= 1
+        let activeSignInGen = signInGeneration
         signInTask = Task { [weak self] in
             guard let self else { return }
             defer {
                 if self.vehicleContextEpoch == contextEpoch {
                     self.isAuthenticating = false
                 }
-                self.signInTask = nil
+                if self.signInGeneration == activeSignInGen {
+                    self.signInTask = nil
+                }
             }
 
             do {
@@ -558,30 +609,58 @@ public final class VehicleStore {
         if canPersistDefaults {
             SentryLockEpisode.clearAll(from: userDefaults)
             ProtectedLocalStore.removeData(forKey: Self.lastConfirmedCarTripSyncAtKey, defaults: userDefaults)
+            userDefaults.removeObject(forKey: Self.lastSyncedCarTripSignatureKey)
         }
+        var clearFailed = false
         if canPersistKeychain {
-            keychain.clearSession()
+            do {
+                try keychain.clearSessionThrowing()
+            } catch {
+                lastConnectionError = error.localizedDescription
+                clearFailed = true
+            }
             if !didFailInitialProfileLoad {
-                persistProfile(connectionProfile)
+                if !persistProfile(connectionProfile) {
+                    clearFailed = true
+                }
             }
         }
         rebuildClients()
-        showToast("Signed Out")
+        showToast(clearFailed ? "Sign Out Failed · Keychain Error" : "Signed Out")
     }
 
     public func wipeAllSavedCredentialsAndKeys() {
         signOut()
         didFailInitialProfileLoad = false
         connectionProfile = ZeekrConnectionProfile(mode: .demo)
+        state = .defaultMock
+        futureTrips = []
+        futureTripsMasterEnabled = true
+        automationSettings = AutomationSettings()
+        if canPersistDefaults {
+            ProtectedLocalStore.removeData(forKey: Self.futureTripsStorageKey, defaults: userDefaults)
+            ProtectedLocalStore.removeData(forKey: Self.lastSyncedCarTripSignatureKey, defaults: userDefaults)
+            userDefaults.removeObject(forKey: Self.futureTripsMasterKey)
+            userDefaults.removeObject(forKey: Self.lastSyncedCarTripSignatureKey)
+            ProtectedLocalStore.removeData(forKey: AutomationSettings.storageKey, defaults: userDefaults)
+            userDefaults.removeObject(forKey: AutomationSettings.storageKey)
+        }
+        var wipeFailed = false
         if canPersistKeychain {
-            keychain.clearAll()
+            do {
+                try keychain.clearAllThrowing()
+            } catch {
+                lastConnectionError = error.localizedDescription
+                wipeFailed = true
+            }
         }
         rebuildClients()
-        showToast("Saved Keys & Credentials Wiped")
+        showToast(wipeFailed ? "Failed to Wipe Keychain Items" : "Saved Keys & Credentials Wiped")
     }
 
     public func clearDiagnostics() {
         triggerLightHaptic()
+        diagnosticsGeneration &+= 1
         diagnostics.removeAll()
         endpointHealth.removeAll()
         showToast("Diagnostics Cleared")
@@ -601,11 +680,15 @@ public final class VehicleStore {
         var record = endpointHealth[basePath] ?? EndpointHealthRecord(path: basePath)
         record.lastStatusCode = entry.statusCode
         record.lastSummary = entry.summary
-        if entry.summary.contains("079001") {
+        if entry.isSuccess {
+            record.lastTSPCode = nil
+        } else if let tspCode = entry.tspCode, !tspCode.isEmpty {
+            record.lastTSPCode = tspCode
+        } else if entry.summary.contains("079001") {
             record.lastTSPCode = "079001"
         } else if entry.summary.contains("079025") {
             record.lastTSPCode = "079025"
-        } else if entry.isSuccess {
+        } else {
             record.lastTSPCode = nil
         }
 
@@ -622,12 +705,18 @@ public final class VehicleStore {
         endpointHealth[basePath] = record
     }
 
-    private func persistProfile(_ profile: ZeekrConnectionProfile) {
-        guard canPersistKeychain else { return }
+    @discardableResult
+    private func persistProfile(_ profile: ZeekrConnectionProfile, userInitiated: Bool = false) -> Bool {
+        guard canPersistKeychain else { return false }
+        if !userInitiated && didFailInitialProfileLoad {
+            return false
+        }
         do {
             try keychain.saveProfile(profile)
+            return true
         } catch {
             lastConnectionError = error.localizedDescription
+            return false
         }
     }
 
@@ -637,9 +726,15 @@ public final class VehicleStore {
     }
 
     private func rebuildClients() {
+        let capturedEpoch = vehicleContextEpoch
+        let capturedDiagGen = diagnosticsGeneration
         let diagnosticHandler: @Sendable (APIDiagnosticEntry) -> Void = { [weak self] entry in
             Task { @MainActor in
-                self?.appendDiagnostic(entry)
+                guard let self,
+                      self.vehicleContextEpoch == capturedEpoch,
+                      self.diagnosticsGeneration == capturedDiagGen
+                else { return }
+                self.appendDiagnostic(entry)
             }
         }
 
@@ -701,19 +796,43 @@ public final class VehicleStore {
         showToast("\(mode.rawValue) Theme")
     }
 
+    public func clearThemeOverride(systemColorScheme: ColorScheme) {
+        triggerSelectionHaptic()
+        hasManualThemeOverride = false
+        if canPersistDefaults {
+            userDefaults.removeObject(forKey: Self.persistedThemeKey)
+        }
+        let target: NordicThemeMode = (systemColorScheme == .light) ? .frost : .night
+        withAnimation(NordicAnimation.themeTransition) {
+            themeMode = target
+        }
+        showToast("Following System Appearance")
+    }
+
     public func handleScenePhaseActive() {
         var needsRebuild = false
+        var contextChanged = false
+        let previousVIN = activeVIN
+        let previousMode = connectionProfile.mode
         if canPersistKeychain {
-            if case .success(let savedProfile?) = keychain.loadProfileResult(),
-               savedProfile != connectionProfile {
-                connectionProfile = savedProfile
-                needsRebuild = true
+            if case .success(let savedProfile) = keychain.loadProfileResult() {
+                didFailInitialProfileLoad = false
+                if let savedProfile, savedProfile != connectionProfile {
+                    connectionProfile = savedProfile
+                    needsRebuild = true
+                    if activeVIN != previousVIN || savedProfile.mode != previousMode {
+                        contextChanged = true
+                    }
+                }
             }
-            if let savedSession = keychain.loadSession(),
+            if case .success(let savedSession) = keychain.loadSessionResult(),
                savedSession != activeSession {
                 activeSession = savedSession
                 needsRebuild = true
             }
+        }
+        if contextChanged {
+            invalidateInFlightOperationsForContextChange()
         }
         if canPersistDefaults {
             sentryLockEpisode = SentryLockEpisode.load(forVIN: activeVIN, from: userDefaults)
@@ -827,6 +946,9 @@ public final class VehicleStore {
                 if self.canPersistKeychain {
                     try? self.keychain.saveSession(session)
                 }
+                if self.liveClient !== client {
+                    await self.liveClient?.updateSession(session)
+                }
 
                 self.initialLoadStatus = "Syncing Zeekr 7X Telemetry…"
                 if self.connectionProfile.vin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -891,6 +1013,8 @@ public final class VehicleStore {
         let contextEpoch = vehicleContextEpoch
 
         refreshTask?.cancel()
+        refreshGeneration &+= 1
+        let activeRefreshGen = refreshGeneration
         refreshTask = Task { [weak self] in
             guard let self else { return }
             defer {
@@ -898,7 +1022,9 @@ public final class VehicleStore {
                     self.activeManualSyncCount = max(0, self.activeManualSyncCount - 1)
                     self.runPendingFreshAutoSentryRefreshIfNeeded()
                 }
-                self.refreshTask = nil
+                if self.refreshGeneration == activeRefreshGen {
+                    self.refreshTask = nil
+                }
             }
             await self.performStatusRefresh(
                 targetVIN: targetVIN,
@@ -977,6 +1103,8 @@ public final class VehicleStore {
                 showToast("Telemetry Synced")
             }
             evaluateAutoSentryIfNeeded(for: latest, hasFreshTelemetry: latest.isFreshTelemetry)
+            updateConfirmedCarTripSyncFromTelemetry(latest)
+            pruneAndSyncFutureTrips(forcePush: false)
         } catch is CancellationError {
             return
         } catch {
@@ -1006,9 +1134,12 @@ public final class VehicleStore {
     /// Quietly refreshes telemetry when returning to the foreground if connected and
     /// the last sync is older than `minInterval` seconds.
     public func refreshStatusIfStale(minInterval: TimeInterval = 20) {
-        pruneAndSyncFutureTrips(forcePush: false)
-        guard connectionProfile.mode != .demo, isLiveCloudConnected, !isSyncing else { return }
+        guard connectionProfile.mode != .demo, isLiveCloudConnected, !isSyncing else {
+            pruneAndSyncFutureTrips(forcePush: false)
+            return
+        }
         if let lastSyncedAt, Date().timeIntervalSince(lastSyncedAt) < minInterval {
+            pruneAndSyncFutureTrips(forcePush: false)
             return
         }
         refreshStatus(silent: true, forceFresh: false)
@@ -1706,8 +1837,8 @@ public final class VehicleStore {
                    self.domainCommandSequences[.sentry] == sentryToken {
                     self.inFlightDomains.remove(.sentry)
                     self.isAutoArmingSentry = false
+                    self.autoSentryTask = nil
                 }
-                self.autoSentryTask = nil
             }
             guard !Task.isCancelled,
                   self.vehicleContextEpoch == contextEpoch,
@@ -1824,8 +1955,8 @@ public final class VehicleStore {
                         return
                     }
                 }
-
-                self.state.isSentryArmed = false
+                // All polls failed with transient errors; leave optimistic armed state in place
+                // rather than resetting to false and risking a duplicate arm.
             } catch is CancellationError {
                 return
             } catch {
@@ -1951,6 +2082,9 @@ public final class VehicleStore {
         }
 
         pendingOffStateTargetTempC = nil
+        climateReconciliationTask?.cancel()
+        climateReconciliationTask = nil
+        pendingClimateNotificationTargetTempC = nil
         dispatch(
             .setTargetTemperature(celsius: clamped),
             optimisticToast: "Cabin Target \(formatted)°C"
@@ -2084,7 +2218,10 @@ public final class VehicleStore {
     }
 
     public func toggleWindowsVented() {
-        let nextVented = !state.isWindowsVented
+        setWindows(vented: !state.isWindowsVented)
+    }
+
+    public func setWindows(vented nextVented: Bool) {
         let transition = VehicleStateMachine.transition(
             from: state,
             currentAngle: cameraAngle,
@@ -2210,6 +2347,8 @@ public final class VehicleStore {
         if plan.isEnabled || (syncedSignature != nil && syncedSignature != "OFF") {
             hasPendingAppOwnedTravelPlan = true
         }
+        // Clear any prior confirmation while a new plan is in flight.
+        recordConfirmedCarTripSyncAt(nil)
 
         dispatch(
             .setTravelPlan(plan),
@@ -2219,22 +2358,35 @@ public final class VehicleStore {
             optimisticMutation: { state in
                 state.travelPlan = plan
             },
-            onAccepted: { [weak self] _, _, _ in
+            onAccepted: { [weak self] resultState, _, _ in
                 guard let self else { return }
-                let confirmedAt = Date()
                 if let signature = syncedSignature {
                     self.inMemoryLastSyncedCarTripSignature = signature
                     if self.canPersistDefaults {
                         self.userDefaults.set(signature, forKey: Self.lastSyncedCarTripSignatureKey)
                     }
                     self.hasPendingAppOwnedTravelPlan = (signature != "OFF")
-                    self.recordConfirmedCarTripSyncAt(signature == "OFF" ? nil : confirmedAt)
                 } else {
                     self.hasPendingAppOwnedTravelPlan = plan.isEnabled
-                    self.recordConfirmedCarTripSyncAt(plan.isEnabled ? confirmedAt : nil)
+                }
+                if !self.isAsyncCloudTransport {
+                    self.updateConfirmedCarTripSyncFromTelemetry(resultState)
                 }
             }
         )
+    }
+
+    private func updateConfirmedCarTripSyncFromTelemetry(_ telemetry: VehicleState) {
+        let (desiredPlan, desiredSig) = buildCarTravelPlanFromQueue()
+        guard let desiredPlan, desiredPlan.isEnabled, desiredSig != "OFF" else {
+            recordConfirmedCarTripSyncAt(nil)
+            return
+        }
+        if TripOrchestrator.carPlanMatchesDesired(carPlan: telemetry.travelPlan, desiredPlan: desiredPlan) {
+            recordConfirmedCarTripSyncAt(Date())
+        } else {
+            recordConfirmedCarTripSyncAt(nil)
+        }
     }
 
     private func recordConfirmedCarTripSyncAt(_ date: Date?) {
@@ -2304,7 +2456,7 @@ public final class VehicleStore {
         persistFutureTrips()
         triggerSelectionHaptic()
 
-        let didPush = pruneAndSyncFutureTrips(forcePush: entry.isWithinCarWindow())
+        let didPush = pruneAndSyncFutureTrips(forcePush: false)
         if !didPush {
             showToast("Trip Queued · \(entry.formattedDateLabel) \(entry.timeHHMM)")
         }
@@ -2353,10 +2505,11 @@ public final class VehicleStore {
             return false
         }
 
-        let carDriftedFromDesired = lastSyncedAt != nil
-            && !TripOrchestrator.carPlanMatchesDesired(carPlan: state.travelPlan, desiredPlan: plan)
+        if !forcePush && inFlightDomains.contains(.travelPlan) {
+            return false
+        }
 
-        if forcePush || signature != lastSignature || carDriftedFromDesired {
+        if forcePush || signature != lastSignature {
             setTravelPlan(plan, syncedSignature: signature)
             return true
         }
@@ -2389,62 +2542,52 @@ public final class VehicleStore {
             let lastSignature = self.canPersistDefaults
                 ? self.userDefaults.string(forKey: Self.lastSyncedCarTripSignatureKey)
                 : self.inMemoryLastSyncedCarTripSignature
-            let carDriftedFromDesired = self.lastSyncedAt != nil
-                && plan.map { !TripOrchestrator.carPlanMatchesDesired(carPlan: self.state.travelPlan, desiredPlan: $0) } ?? false
             // Only reserve a sequence token when a push is actually needed so a no-op
             // background sync never cancels an in-flight foreground `setTravelPlan`.
-            guard let plan, (signature != lastSignature || carDriftedFromDesired) else { return }
+            guard let plan, signature != lastSignature else { return }
 
             let domainToken = (self.domainCommandSequences[travelDomain] ?? 0) &+ 1
             self.domainCommandSequences[travelDomain] = domainToken
+            self.inFlightDomains.insert(travelDomain)
+            defer {
+                if self.vehicleContextEpoch == contextEpoch,
+                   self.domainCommandSequences[travelDomain] == domainToken {
+                    self.inFlightDomains.remove(travelDomain)
+                }
+            }
             let previousHadAppOwnedPlan = self.hasPendingAppOwnedTravelPlan
 
             if self.isAsyncCloudTransport {
                 if self.activeSession == nil || (self.activeSession?.isExpired ?? true) {
-                    if let existing = self.activeSession, !existing.refreshToken.isEmpty {
-                        do {
-                            let refreshed = try await self.activeClient.refreshSession(existing)
-                            guard !Task.isCancelled,
-                                  self.vehicleContextEpoch == contextEpoch,
-                                  self.domainCommandSequences[travelDomain] == domainToken
-                            else { return }
-                            self.activeSession = refreshed
-                            if self.canPersistKeychain {
-                                try? self.keychain.saveSession(refreshed)
-                            }
-                        } catch is CancellationError {
-                            return
-                        } catch {
-                            self.activeSession = nil
-                        }
+                    guard (self.activeSession?.refreshToken.isEmpty == false)
+                            || (self.connectionProfile.hasCredentials && self.connectionProfile.hasSigningKeys)
+                    else {
+                        return
                     }
-                    if self.activeSession == nil || (self.activeSession?.isExpired ?? true) {
-                        guard self.connectionProfile.hasCredentials && self.connectionProfile.hasSigningKeys else {
-                            return
-                        }
-                        do {
-                            let session = try await self.reauthenticateIfNeeded()
-                            guard !Task.isCancelled,
-                                  self.vehicleContextEpoch == contextEpoch,
-                                  self.domainCommandSequences[travelDomain] == domainToken
-                            else { return }
-                            self.activeSession = session
-                        } catch is CancellationError {
-                            return
-                        } catch {
-                            self.appendDiagnostic(
-                                APIDiagnosticEntry(
-                                    method: "BG",
-                                    path: "tripSync",
-                                    statusCode: nil,
-                                    durationMs: 0,
-                                    isSuccess: false,
-                                    summary: "Background trip sync auth failed: \(ZeekrDiagnosticRedactor.sanitizeSummaryMessage(error.localizedDescription))",
-                                    responsePreview: ""
-                                )
+                    do {
+                        let session = try await self.reauthenticateIfNeeded()
+                        guard !Task.isCancelled,
+                              self.vehicleContextEpoch == contextEpoch,
+                              self.domainCommandSequences[travelDomain] == domainToken
+                        else { return }
+                        self.activeSession = session
+                    } catch is CancellationError {
+                        return
+                    } catch let urlError as URLError where urlError.code == .cancelled {
+                        return
+                    } catch {
+                        self.appendDiagnostic(
+                            APIDiagnosticEntry(
+                                method: "BG",
+                                path: "tripSync",
+                                statusCode: nil,
+                                durationMs: 0,
+                                isSuccess: false,
+                                summary: "Background trip sync auth failed: \(ZeekrDiagnosticRedactor.sanitizeSummaryMessage(error.localizedDescription))",
+                                responsePreview: ""
                             )
-                            return
-                        }
+                        )
+                        return
                     }
                 }
             }
@@ -2458,26 +2601,45 @@ public final class VehicleStore {
             if plan.isEnabled || signature != "OFF" {
                 self.hasPendingAppOwnedTravelPlan = true
             }
+            self.recordConfirmedCarTripSyncAt(nil)
 
             do {
-                let result = try await self.activeClient.sendCommand(.setTravelPlan(plan), vin: targetVIN)
+                let result: (state: VehicleState, receipt: CommandReceipt)
+                do {
+                    result = try await self.activeClient.sendCommand(.setTravelPlan(plan), vin: targetVIN)
+                } catch ZeekrAPIError.sessionExpired where self.isAsyncCloudTransport && (self.connectionProfile.hasCredentials || !(self.activeSession?.refreshToken.isEmpty ?? true)) {
+                    _ = try await self.reauthenticateIfNeeded()
+                    guard !Task.isCancelled,
+                          self.vehicleContextEpoch == contextEpoch,
+                          self.activeVIN == targetVIN,
+                          self.domainCommandSequences[travelDomain] == domainToken
+                    else { return }
+                    result = try await self.activeClient.sendCommand(.setTravelPlan(plan), vin: targetVIN)
+                }
                 guard !Task.isCancelled,
                       self.vehicleContextEpoch == contextEpoch,
                       self.activeVIN == targetVIN,
                       self.domainCommandSequences[travelDomain] == domainToken
                 else { return }
+                self.inMemoryLastSyncedCarTripSignature = signature
+                self.hasPendingAppOwnedTravelPlan = (signature != "OFF")
+                if self.canPersistDefaults {
+                    self.userDefaults.set(signature, forKey: Self.lastSyncedCarTripSignatureKey)
+                }
                 if self.isAsyncCloudTransport {
                     self.state.travelPlan = plan
+                    if let readback = try? await self.fetchCurrentVehicleStatus(vin: targetVIN, forceFresh: true),
+                       !Task.isCancelled,
+                       self.vehicleContextEpoch == contextEpoch,
+                       self.activeVIN == targetVIN,
+                       self.domainCommandSequences[travelDomain] == domainToken {
+                        self.updateConfirmedCarTripSyncFromTelemetry(readback)
+                    }
                 } else {
                     var updatedState = result.state
                     self.applyPendingTargetTempIfNeeded(to: &updatedState)
                     self.state = updatedState
-                }
-                self.inMemoryLastSyncedCarTripSignature = signature
-                self.hasPendingAppOwnedTravelPlan = (signature != "OFF")
-                self.recordConfirmedCarTripSyncAt(signature == "OFF" ? nil : Date())
-                if self.canPersistDefaults {
-                    self.userDefaults.set(signature, forKey: Self.lastSyncedCarTripSignatureKey)
+                    self.updateConfirmedCarTripSyncFromTelemetry(updatedState)
                 }
             } catch is CancellationError {
                 if self.domainCommandSequences[travelDomain] == domainToken {
@@ -2551,6 +2713,8 @@ public final class VehicleStore {
         }
         let credentials = normalizedCredentials()
         let contextEpoch = vehicleContextEpoch
+        inFlightReauthToken &+= 1
+        let activeToken = inFlightReauthToken
         let task = Task<ZeekrSession, Error> { [weak self] in
             guard let self else { throw CancellationError() }
             if let current = self.activeSession, !current.refreshToken.isEmpty {
@@ -2565,6 +2729,8 @@ public final class VehicleStore {
                     await self.activeClient.updateSession(refreshed)
                     return refreshed
                 } catch is CancellationError {
+                    throw CancellationError()
+                } catch let urlError as URLError where urlError.code == .cancelled {
                     throw CancellationError()
                 } catch {
                     // Fall back to password authentication if refresh fails.
@@ -2581,7 +2747,11 @@ public final class VehicleStore {
             return session
         }
         inFlightReauthTask = task
-        defer { inFlightReauthTask = nil }
+        defer {
+            if self.inFlightReauthToken == activeToken {
+                self.inFlightReauthTask = nil
+            }
+        }
         return try await task.value
     }
 
@@ -2608,6 +2778,7 @@ public final class VehicleStore {
         let sequenceToken = commandSequence
         let domain = command.domain
         let domainToken = (domainCommandSequences[domain] ?? 0) &+ 1
+        let sentryTokenAtDispatch = domainCommandSequences[.sentry] ?? 0
         domainCommandSequences[domain] = domainToken
         inFlightDomains.insert(domain)
 
@@ -2624,6 +2795,7 @@ public final class VehicleStore {
         case .setSentry:
             sentryReconciliationTask?.cancel()
             sentryReconciliationTask = nil
+            isAutoArmingSentry = false
         default:
             break
         }
@@ -2739,6 +2911,11 @@ public final class VehicleStore {
                 }
                 withAnimation(animation) {
                     VehicleCommandReconciliation.applyDomainState(domain, to: &self.state, from: previousState)
+                    if case .setLocked(false) = command,
+                       (self.domainCommandSequences[.sentry] ?? 0) == sentryTokenAtDispatch,
+                       !self.inFlightDomains.contains(.sentry) {
+                        self.state.isSentryArmed = previousState.isSentryArmed
+                    }
                 }
                 switch self.connectionProfile.mode {
                 case .liveEU:
@@ -2845,7 +3022,7 @@ public final class VehicleStore {
         for domain in inFlightDomains where domain != completedDomain {
             VehicleCommandReconciliation.applyDomainState(domain, to: &candidate, from: state)
         }
-        if pendingClimateNotificationTargetTempC != nil {
+        if completedDomain != .climate && pendingClimateNotificationTargetTempC != nil {
             VehicleCommandReconciliation.applyDomainState(.climate, to: &candidate, from: state)
         }
         if pendingAutoBatteryPreconditioning {
@@ -2927,6 +3104,9 @@ public final class VehicleStore {
                     self.applyCachedLocalityAndResolveIfNeeded(to: &resolvedLatest)
                     self.applyPendingTargetTempIfNeeded(to: &resolvedLatest)
 
+                    let pendingNotifyTemp = self.pendingClimateNotificationTargetTempC
+                    self.pendingClimateNotificationTargetTempC = nil
+
                     let noConcurrentCommands = (self.commandSequence == sequenceToken)
                     if noConcurrentCommands {
                         self.preserveInFlightDomains(into: &resolvedLatest, excluding: .climate)
@@ -2952,10 +3132,11 @@ public final class VehicleStore {
                         self.lastSyncedAt = Date()
                     }
 
-                    if let notifyTemp = self.pendingClimateNotificationTargetTempC {
-                        self.pendingClimateNotificationTargetTempC = nil
+                    if let notifyTemp = pendingNotifyTemp {
                         let notifySnapshot = noConcurrentCommands ? resolvedLatest : self.state
-                        await self.postClimateNotificationIfAuthorized(for: notifySnapshot, targetTempC: notifyTemp)
+                        if notifySnapshot.isClimateActive {
+                            await self.postClimateNotificationIfAuthorized(for: notifySnapshot, targetTempC: notifyTemp)
+                        }
                     }
                     if noConcurrentCommands && self.activeVIN == targetVIN {
                         self.evaluateAutoSentryIfNeeded(for: resolvedLatest, hasFreshTelemetry: resolvedLatest.isFreshTelemetry)
@@ -3046,6 +3227,7 @@ public final class VehicleStore {
                     if case .setSentry(armed: false) = command, !resolvedLatest.isSentryArmed {
                         self.recordManualSentryDisarmEpisodeIfNeeded(for: resolvedLatest, vin: targetVIN)
                     }
+                    self.updateConfirmedCarTripSyncFromTelemetry(resolvedLatest)
                     self.evaluateAutoSentryIfNeeded(for: resolvedLatest, hasFreshTelemetry: resolvedLatest.isFreshTelemetry)
                     return
                 }

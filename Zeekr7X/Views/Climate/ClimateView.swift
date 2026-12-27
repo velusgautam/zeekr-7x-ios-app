@@ -48,19 +48,15 @@ public struct ClimateView: View {
     }
 
     private var activeComfortZoneCount: Int {
-        var count = store.state.steeringWheelHeatLevel > 0 ? 1 : 0
-        for zone in SeatZone.allCases where store.state.seatComfort(for: zone) != .off {
-            count += 1
-        }
-        return count
+        ClimatePresentation.activeComfortZoneCount(for: store.state)
     }
 
     private var climateIntentLabel: String {
-        guard store.state.isClimateActive else { return "Climate standby" }
-        let delta = displayedTempC - store.state.interiorTempC
-        if delta > 0.5 { return "Heating cabin" }
-        if delta < -0.5 { return "Cooling cabin" }
-        return "Maintaining target"
+        ClimatePresentation.intentLabel(
+            targetTempC: displayedTempC,
+            interiorTempC: store.state.interiorTempC,
+            isActive: store.state.isClimateActive
+        )
     }
 
     private var climateIntentColor: Color {
@@ -296,7 +292,7 @@ public struct ClimateView: View {
                     barWidth: 7,
                     accessibilityTitle: "Steering wheel heater"
                 ) {
-                    let next = (wheelLevel + 1) % 4
+                    let next = ClimatePresentation.cycleHeatLevel(wheelLevel)
                     store.setSteeringWheelHeat(level: next)
                 }
                 .position(
@@ -309,14 +305,14 @@ public struct ClimateView: View {
                     zoneName: "Driver seat",
                     comfort: driverComfort,
                     onTapHeat: {
-                        let next = (driverComfort.heatLevel + 1) % 4
+                        let next = ClimatePresentation.cycleHeatLevel(driverComfort.heatLevel)
                         store.setSeatComfort(
                             zone: .driver,
                             state: next == 0 ? .off : .heating(level: next)
                         )
                     },
                     onTapVent: {
-                        let next = (driverComfort.ventLevel + 1) % 4
+                        let next = ClimatePresentation.cycleHeatLevel(driverComfort.ventLevel)
                         store.setSeatComfort(
                             zone: .driver,
                             state: next == 0 ? .off : .ventilation(level: next)
@@ -333,14 +329,14 @@ public struct ClimateView: View {
                     zoneName: "Passenger seat",
                     comfort: passengerComfort,
                     onTapHeat: {
-                        let next = (passengerComfort.heatLevel + 1) % 4
+                        let next = ClimatePresentation.cycleHeatLevel(passengerComfort.heatLevel)
                         store.setSeatComfort(
                             zone: .passenger,
                             state: next == 0 ? .off : .heating(level: next)
                         )
                     },
                     onTapVent: {
-                        let next = (passengerComfort.ventLevel + 1) % 4
+                        let next = ClimatePresentation.cycleHeatLevel(passengerComfort.ventLevel)
                         store.setSeatComfort(
                             zone: .passenger,
                             state: next == 0 ? .off : .ventilation(level: next)
@@ -361,7 +357,7 @@ public struct ClimateView: View {
                     barWidth: 7,
                     accessibilityTitle: "Rear left seat heater"
                 ) {
-                    let next = (rearLeftComfort.heatLevel + 1) % 4
+                    let next = ClimatePresentation.cycleHeatLevel(rearLeftComfort.heatLevel)
                     store.setSeatComfort(
                         zone: .rearLeft,
                         state: next == 0 ? .off : .heating(level: next)
@@ -381,7 +377,7 @@ public struct ClimateView: View {
                     barWidth: 7,
                     accessibilityTitle: "Rear right seat heater"
                 ) {
-                    let next = (rearRightComfort.heatLevel + 1) % 4
+                    let next = ClimatePresentation.cycleHeatLevel(rearRightComfort.heatLevel)
                     store.setSeatComfort(
                         zone: .rearRight,
                         state: next == 0 ? .off : .heating(level: next)
@@ -504,7 +500,7 @@ public struct ClimateView: View {
         return VStack(spacing: 14) {
             HStack(spacing: 10) {
                 Button {
-                    let next = max(minTempC, ((temp - 0.5) * 2.0).rounded() / 2.0)
+                    let next = ClimatePresentation.snapHalfDegree(temp - 0.5, range: minTempC...maxTempC)
                     draftTempC = next
                     if abs(next - store.state.driverTempC) >= 0.05 {
                         store.setCabinTemperature(celsius: next)
@@ -543,7 +539,7 @@ public struct ClimateView: View {
                 Spacer(minLength: 4)
 
                 Button {
-                    let next = min(maxTempC, ((temp + 0.5) * 2.0).rounded() / 2.0)
+                    let next = ClimatePresentation.snapHalfDegree(temp + 0.5, range: minTempC...maxTempC)
                     draftTempC = next
                     if abs(next - store.state.driverTempC) >= 0.05 {
                         store.setCabinTemperature(celsius: next)
@@ -836,7 +832,6 @@ public struct ClimateView: View {
 
 private struct ThermalSpectrumSlider: View {
     @Environment(\.nordicPalette) private var palette
-    @GestureState private var isDraggingGesture = false
 
     @Binding var temperature: Double
     @Binding var isDragging: Bool
@@ -850,9 +845,11 @@ private struct ThermalSpectrumSlider: View {
     var body: some View {
         GeometryReader { geo in
             let width = max(1, geo.size.width)
+            let thumbInset = thumbSize / 2
+            let usableWidth = max(1, width - thumbSize)
             let span = max(0.5, range.upperBound - range.lowerBound)
             let ratio = CGFloat(min(max((temperature - range.lowerBound) / span, 0), 1))
-            let thumbX = min(max(thumbSize / 2, width * ratio), width - thumbSize / 2)
+            let thumbX = thumbInset + usableWidth * ratio
 
             ZStack(alignment: .leading) {
                 Capsule(style: .continuous)
@@ -885,10 +882,10 @@ private struct ThermalSpectrumSlider: View {
             .nordicScrubGesture(
                 onChanged: { locationX, currentWidth in
                     isDragging = true
-                    let progress = min(max(Double(locationX / currentWidth), 0.0), 1.0)
+                    let activeUsable = max(1, currentWidth - thumbSize)
+                    let progress = min(max(Double((locationX - thumbInset) / activeUsable), 0.0), 1.0)
                     let raw = range.lowerBound + progress * span
-                    let snapped = (raw / step).rounded() * step
-                    let clamped = min(range.upperBound, max(range.lowerBound, snapped))
+                    let clamped = ClimatePresentation.snapHalfDegree(raw, range: range, step: step)
                     if abs(clamped - temperature) >= 0.01 {
                         temperature = clamped
                     }

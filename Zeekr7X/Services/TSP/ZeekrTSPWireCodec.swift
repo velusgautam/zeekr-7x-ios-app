@@ -618,38 +618,47 @@ public enum ZeekrTSPWireCodec {
         state.hasConfirmedExteriorTemp = false
         state.isFreshTelemetry = isFreshTelemetry
 
+        var hasAuthoritativeStatusSoc = false
         if let statusDict = extractPayloadDict(from: statusData) {
             applyFlatStatusFields(
                 from: statusDict,
                 to: &state,
                 previousLocation: previousLocation,
-                hadConfirmedPreviousLocation: hadConfirmedPreviousLocation
+                hadConfirmedPreviousLocation: hadConfirmedPreviousLocation,
+                hasAuthoritativeStatusSoc: &hasAuthoritativeStatusSoc
             )
             if let vehicleStatus = statusDict["vehicleStatus"] as? [String: Any] {
                 applyFlatStatusFields(
                     from: vehicleStatus,
                     to: &state,
                     previousLocation: previousLocation,
-                    hadConfirmedPreviousLocation: hadConfirmedPreviousLocation
+                    hadConfirmedPreviousLocation: hadConfirmedPreviousLocation,
+                    hasAuthoritativeStatusSoc: &hasAuthoritativeStatusSoc
                 )
                 applyNestedZeekrStatus(
                     from: vehicleStatus,
                     to: &state,
                     previousLocation: previousLocation,
-                    hadConfirmedPreviousLocation: hadConfirmedPreviousLocation
+                    hadConfirmedPreviousLocation: hadConfirmedPreviousLocation,
+                    hasAuthoritativeStatusSoc: &hasAuthoritativeStatusSoc
                 )
             } else {
                 applyNestedZeekrStatus(
                     from: statusDict,
                     to: &state,
                     previousLocation: previousLocation,
-                    hadConfirmedPreviousLocation: hadConfirmedPreviousLocation
+                    hadConfirmedPreviousLocation: hadConfirmedPreviousLocation,
+                    hasAuthoritativeStatusSoc: &hasAuthoritativeStatusSoc
                 )
             }
         }
 
         if let socDict = extractPayloadDict(from: latestSocData) {
-            applyLatestSoc(from: socDict, to: &state)
+            applyLatestSoc(
+                from: socDict,
+                to: &state,
+                hasAuthoritativeStatusSoc: hasAuthoritativeStatusSoc
+            )
         }
 
         if let chargingDict = extractPayloadDict(from: chargingStatusData) {
@@ -684,17 +693,25 @@ public enum ZeekrTSPWireCodec {
         return root
     }
 
-    private static func applyLatestSoc(from payload: [String: Any], to state: inout VehicleState) {
-        if let rawLimit = firstDouble(
+    private static func applyLatestSoc(
+        from payload: [String: Any],
+        to state: inout VehicleState,
+        hasAuthoritativeStatusSoc: Bool = false
+    ) {
+        if let rawLimit = firstNormalizedPercent(
             in: payload,
             keys: ["soc", "targetSoc", "chargeLimit", "socLimit", "limitSoc", "maxSoc", "chargeTargetSoc"]
         ) {
-            let normalized = rawLimit > 100.0 ? (rawLimit / 10.0) : rawLimit
-            state.chargeLimitPercent = min(100, max(50, Int(normalized.rounded())))
+            state.chargeLimitPercent = min(100, max(50, rawLimit))
         }
 
-        if let currentSoc = firstInt(in: payload, keys: ["currentSoc", "batteryLevel", "chargeLevel"]) {
-            state.stateOfChargePercent = min(100, max(0, currentSoc))
+        if !hasAuthoritativeStatusSoc,
+           let currentSoc = firstNormalizedPercent(
+               in: payload,
+               keys: ["currentSoc", "stateOfCharge", "batteryLevel", "chargeLevel"]
+           ),
+           (currentSoc > 0 || state.stateOfChargePercent == 0) {
+            state.stateOfChargePercent = currentSoc
         }
     }
 
@@ -790,14 +807,27 @@ public enum ZeekrTSPWireCodec {
         state.chargingPlan = plan
     }
 
+    private static func normalizeHHMM(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = trimmed.split(separator: ":")
+        guard parts.count >= 2,
+              let hour = Int(parts[0]), (0..<24).contains(hour),
+              let minute = Int(parts[1]), (0..<60).contains(minute)
+        else {
+            return trimmed
+        }
+        return String(format: "%02d:%02d", hour, minute)
+    }
+
     public static func applyTravelPlan(
         from dict: [String: Any],
         to state: inout VehicleState,
         calendar: Calendar = .current
     ) {
         var plan = state.travelPlan
-        if let enabled = parsePlanEnabledFlag(from: dict) {
-            plan.isEnabled = enabled
+        let explicitEnabled = parsePlanEnabledFlag(from: dict)
+        if let explicitEnabled {
+            plan.isEnabled = explicitEnabled
         }
         if let btActive = parseBool(dict["btActive"]) {
             plan.batteryPreconditioning = btActive
@@ -816,13 +846,21 @@ public enum ZeekrTSPWireCodec {
         var parsedSlots: [TravelScheduleSlot] = []
         if let rawList = dict["scheduleList"] as? [[String: Any]] {
             for item in rawList {
-                if let day = firstStringOrIntString(in: item, keys: ["day"]),
+                if let rawDay = firstStringOrIntString(in: item, keys: ["day"]),
                    let start = firstString(in: item, keys: ["startTime", "departureTime"]),
-                   !day.isEmpty,
+                   !rawDay.isEmpty,
                    start.contains(":") {
-                    let activation = firstStringOrIntString(in: item, keys: ["timerActivation"]) ?? "1"
+                    let trimmedDay = rawDay.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let normalizedDay = Int(trimmedDay).map(String.init) ?? trimmedDay
+                    let normalizedStart = normalizeHHMM(start)
+                    let activation: String
+                    if let parsedActivation = parseOneActiveStatus(item["timerActivation"]) {
+                        activation = parsedActivation ? "1" : "0"
+                    } else {
+                        activation = "1"
+                    }
                     parsedSlots.append(
-                        TravelScheduleSlot(day: day, startTime: start, timerActivation: activation)
+                        TravelScheduleSlot(day: normalizedDay, startTime: normalizedStart, timerActivation: activation)
                     )
                 }
             }
@@ -831,11 +869,13 @@ public enum ZeekrTSPWireCodec {
 
         let primarySlot = parsedSlots.first(where: { $0.timerActivation == "1" }) ?? parsedSlots.first
         var didResolveTime = false
+        var hasValidScheduledTimestamp = false
         if let start = firstString(in: dict, keys: ["startTime", "departureTime"]), start.contains(":") {
-            plan.departureTime = start
+            plan.departureTime = normalizeHHMM(start)
             if let scheduledMs = firstStringOrIntString(in: dict, keys: ["scheduledTime"]), !scheduledMs.isEmpty {
                 plan.scheduledTimeMs = scheduledMs
                 if let msVal = Double(scheduledMs), msVal > 1_000_000_000_000 {
+                    hasValidScheduledTimestamp = true
                     let date = Date(timeIntervalSince1970: msVal / 1000.0)
                     plan.dayLabel = formatShortWeekday(from: date, calendar: calendar)
                 } else if let primarySlot {
@@ -851,6 +891,7 @@ public enum ZeekrTSPWireCodec {
         } else if let scheduledMs = firstStringOrIntString(in: dict, keys: ["scheduledTime"]),
                   let msVal = Double(scheduledMs),
                   msVal > 1_000_000_000_000 {
+            hasValidScheduledTimestamp = true
             plan.scheduledTimeMs = scheduledMs
             let date = Date(timeIntervalSince1970: msVal / 1000.0)
             plan.departureTime = formatHHMM(from: date, calendar: calendar)
@@ -860,8 +901,15 @@ public enum ZeekrTSPWireCodec {
 
         if !didResolveTime, let primarySlot {
             plan.dayLabel = TravelScheduleSlot.weekdayShortLabel(for: primarySlot.day)
-            plan.departureTime = primarySlot.startTime
+            plan.departureTime = normalizeHHMM(primarySlot.startTime)
             plan.scheduledTimeMs = ""
+        }
+
+        if explicitEnabled == nil {
+            if parsedSlots.contains(where: { $0.timerActivation == "1" })
+                || (hasValidScheduledTimestamp && plan.hasAnyOptionSelected) {
+                plan.isEnabled = true
+            }
         }
         state.travelPlan = plan
     }
@@ -900,13 +948,20 @@ public enum ZeekrTSPWireCodec {
         from dict: [String: Any],
         to state: inout VehicleState,
         previousLocation: VehicleLocation,
-        hadConfirmedPreviousLocation: Bool
+        hadConfirmedPreviousLocation: Bool,
+        hasAuthoritativeStatusSoc: inout Bool
     ) {
-        if let soc = firstInt(in: dict, keys: ["soc", "chargeLevel", "batteryLevel", "batterySoc"]) {
-            state.stateOfChargePercent = min(100, max(0, soc))
+        if let soc = firstNormalizedPercent(in: dict, keys: ["chargeLevel", "stateOfCharge", "soc", "batteryLevel", "batterySoc"]),
+           (soc > 0 || state.stateOfChargePercent == 0) {
+            state.stateOfChargePercent = soc
+            hasAuthoritativeStatusSoc = true
         }
-        if let limit = firstInt(in: dict, keys: ["chargeLimit", "targetSoc", "socLimit", "chargeTargetSoc"]) {
+        if let limit = firstNormalizedPercent(in: dict, keys: ["chargeLimit", "targetSoc", "socLimit", "chargeTargetSoc"]) {
             state.chargeLimitPercent = min(100, max(50, limit))
+        }
+        if let dte = firstRoundedInt(in: dict, keys: ["distanceToEmptyOnBatteryOnly", "distanceToEmpty", "estimatedRangeKm", "rangeKm"]),
+           (dte > 0 || (dte == 0 && state.stateOfChargePercent == 0)) {
+            state.reportedRangeKm = dte
         }
         if let locked = firstBool(in: dict, keys: ["locked", "isLocked", "lockStatus"]) {
             state.isLocked = locked
@@ -931,7 +986,7 @@ public enum ZeekrTSPWireCodec {
             state.exteriorTempC = exteriorTemp
             state.hasConfirmedExteriorTemp = true
         }
-        if let pm25 = firstInt(in: dict, keys: ["pm25", "interiorPM25", "pm25Value"]) {
+        if let pm25 = firstRoundedInt(in: dict, keys: ["pm25", "interiorPM25", "pm25Value"]) {
             state.pm25Micrograms = max(0, pm25)
         }
         if let rearHeat = firstBool(in: dict, keys: ["rearSeatsHeated", "rearSeatHeatStatus"]) {
@@ -1010,9 +1065,11 @@ public enum ZeekrTSPWireCodec {
         from vehicleStatus: [String: Any],
         to state: inout VehicleState,
         previousLocation: VehicleLocation,
-        hadConfirmedPreviousLocation: Bool
+        hadConfirmedPreviousLocation: Bool,
+        hasAuthoritativeStatusSoc: inout Bool
     ) {
-        if let basic = vehicleStatus["basicVehicleStatus"] as? [String: Any],
+        let basic = vehicleStatus["basicVehicleStatus"] as? [String: Any]
+        if let basic,
            let position = basic["position"] as? [String: Any],
            let lat = firstDouble(in: position, keys: ["latitude", "lat"]),
            let lon = firstDouble(in: position, keys: ["longitude", "lon", "lng"]),
@@ -1041,17 +1098,30 @@ public enum ZeekrTSPWireCodec {
 
         // Electric Vehicle Status
         if let ev = additional["electricVehicleStatus"] as? [String: Any] {
-            let explicitSoc = firstInt(in: ev, keys: ["chargeLevel", "soc", "batteryLevel"])
-            if let chargeLevel = explicitSoc {
-                state.stateOfChargePercent = min(100, max(0, chargeLevel))
+            let explicitSoc = firstNormalizedPercent(in: ev, keys: ["chargeLevel", "stateOfCharge", "soc", "batteryLevel"])
+            if let chargeLevel = explicitSoc,
+               (chargeLevel > 0 || state.stateOfChargePercent == 0) {
+                state.stateOfChargePercent = chargeLevel
+                hasAuthoritativeStatusSoc = true
             }
-            if let targetSoc = firstDouble(in: ev, keys: ["chargeLimit", "targetSoc", "socLimit"]) {
-                let normalized = targetSoc > 100.0 ? (targetSoc / 10.0) : targetSoc
-                state.chargeLimitPercent = min(100, max(50, Int(normalized.rounded())))
+            if let targetSoc = firstNormalizedPercent(in: ev, keys: ["chargeLimit", "targetSoc", "socLimit"]) {
+                state.chargeLimitPercent = min(100, max(50, targetSoc))
             }
-            if let dte = firstInt(in: ev, keys: ["distanceToEmptyOnBatteryOnly"]), dte >= 0 {
+
+            let evDte = firstRoundedInt(in: ev, keys: ["distanceToEmptyOnBatteryOnly", "distanceToEmpty", "remainingRange", "evRange"])
+            let basicDte = basic.flatMap { firstRoundedInt(in: $0, keys: ["distanceToEmpty", "distanceToEmptyOnBatteryOnly"]) }
+            let resolvedDte: Int? = {
+                if let evDte, evDte > 0 { return evDte }
+                if let basicDte, basicDte > 0 { return basicDte }
+                if state.stateOfChargePercent == 0 {
+                    if let evDte, evDte == 0 { return 0 }
+                    if let basicDte, basicDte == 0 { return 0 }
+                }
+                return nil
+            }()
+            if let dte = resolvedDte {
                 state.reportedRangeKm = dte
-                if explicitSoc == nil, dte > 0 {
+                if explicitSoc == nil, !hasAuthoritativeStatusSoc, state.stateOfChargePercent == 0, dte > 0 {
                     let inferredSoc = Int((Double(dte) / Double(max(1, state.specs.wltpRangeKm)) * 100.0).rounded())
                     state.stateOfChargePercent = min(100, max(0, inferredSoc))
                 }
@@ -1121,7 +1191,7 @@ public enum ZeekrTSPWireCodec {
                 state.isChargePortOpen = false
             }
 
-            if let minutesToFull = firstInt(in: ev, keys: ["timeToFullyCharged"]) {
+            if let minutesToFull = firstRoundedInt(in: ev, keys: ["timeToFullyCharged"]) {
                 state.reportedMinutesToFull = (minutesToFull >= 0 && minutesToFull < 2047) ? minutesToFull : nil
             }
 
@@ -1159,6 +1229,10 @@ public enum ZeekrTSPWireCodec {
                     state.isV2LActive = active
                 }
             }
+        } else if let basic,
+                  let basicDte = firstRoundedInt(in: basic, keys: ["distanceToEmpty", "distanceToEmptyOnBatteryOnly"]),
+                  (basicDte > 0 || (basicDte == 0 && state.stateOfChargePercent == 0)) {
+            state.reportedRangeKm = basicDte
         }
 
         // Climate Status
@@ -1246,13 +1320,13 @@ public enum ZeekrTSPWireCodec {
                 state.rearRightSeatHeatLevel = min(3, max(0, rrHeat))
             }
 
-            if let pm25 = firstInt(in: climate, keys: ["pm25", "interiorPM25"]) {
+            if let pm25 = firstRoundedInt(in: climate, keys: ["pm25", "interiorPM25"]) {
                 state.pm25Micrograms = max(0, pm25)
             }
         }
 
         if let pollution = additional["pollutionStatus"] as? [String: Any],
-           let pm25 = firstInt(in: pollution, keys: ["interiorPM25"]) {
+           let pm25 = firstRoundedInt(in: pollution, keys: ["interiorPM25"]) {
             state.pm25Micrograms = max(0, pm25)
         }
 
@@ -1306,7 +1380,7 @@ public enum ZeekrTSPWireCodec {
             if let rr = firstTireBar(in: maintenance, keys: ["tyreStatusPassengerRear", "tyrePressurePassengerRear", "tyrePrePassengerRear"]) {
                 state.tirePressures.rearRightBar = rr
             }
-            if let odometer = firstInt(in: maintenance, keys: ["odometer"]), odometer >= 0 {
+            if let odometer = firstRoundedInt(in: maintenance, keys: ["odometer"]), odometer >= 0 {
                 state.odometerKm = odometer
             }
             if let mainBattery = maintenance["mainBatteryStatus"] as? [String: Any],
@@ -1436,6 +1510,21 @@ public enum ZeekrTSPWireCodec {
             if let i = parseInt(dict[key]) { return i }
         }
         return nil
+    }
+
+    /// Rounded integer extractor for continuous telemetry fields (SoC, charge limit, range,
+    /// minutes to full, PM2.5, odometer). Discrete status/enum codes continue to use `parseInt`.
+    internal static func firstRoundedInt(in dict: [String: Any], keys: [String]) -> Int? {
+        guard let d = firstDouble(in: dict, keys: keys) else { return nil }
+        return Int(exactly: d.rounded())
+    }
+
+    /// Normalizes percentage fields that EU TSP may report as either `0...100` or tenths `0...1000`
+    /// (for example `"785"` -> `79`, `"800"` -> `80`).
+    private static func firstNormalizedPercent(in dict: [String: Any], keys: [String]) -> Int? {
+        guard let raw = firstDouble(in: dict, keys: keys) else { return nil }
+        let normalized = (raw > 100.0 && raw <= 1000.0) ? (raw / 10.0) : raw
+        return min(100, max(0, Int(normalized.rounded())))
     }
 
     /// Strict integer parser rejecting booleans, non-finite values, and fractional values (e.g. `"2.7"`).

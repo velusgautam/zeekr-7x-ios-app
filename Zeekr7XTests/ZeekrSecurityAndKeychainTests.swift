@@ -242,7 +242,7 @@ final class ZeekrSecurityAndKeychainTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let keychain = InMemorySecurityKeychainStore()
-        var profile = ZeekrConnectionProfile(
+        let profile = ZeekrConnectionProfile(
             mode: .liveEU,
             email: "driver@example.com",
             password: "secret-password",
@@ -275,7 +275,6 @@ final class ZeekrSecurityAndKeychainTests: XCTestCase {
         XCTAssertEqual(keychain.loadProfile().password, "")
         XCTAssertNil(keychain.loadSession())
 
-        profile.password = ""
         XCTAssertEqual(keychain.loadProfile().hasSigningKeys, true)
 
         store.wipeAllSavedCredentialsAndKeys()
@@ -295,6 +294,157 @@ final class ZeekrSecurityAndKeychainTests: XCTestCase {
         let valid = Data(#"{"name":"Home","latitude":59.33,"longitude":18.07,"radiusMeters":150}"#.utf8)
         XCTAssertNoThrow(try JSONDecoder().decode(TrustedZone.self, from: valid))
     }
+
+    // MARK: - ProtectedLocalStore Re-Entrancy & Launch Deadlock Regressions
+
+    func testProtectedLocalStoreReentrantWithLockOnStandardDefaultsDoesNotDeadlock() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zeekr-protected-store-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        ProtectedLocalStore.withLock {
+            ProtectedLocalStore.baseDirectoryOverride = tempDir
+        }
+
+        let expectation = expectation(description: "Re-entrant ProtectedLocalStore.withLock operations complete without deadlock")
+        let key = "zeekr7x.test.reentrant.\(UUID().uuidString)"
+        let payload = Data("reentrant-payload".utf8)
+        let vin = "L6T79T2E5SN123456"
+        let episode = SentryLockEpisode(latitude: 59.33, longitude: 18.07, odometerKm: 4200)
+
+        var roundTrippedData: Data?
+        var removedData: Data?
+        var loadedEpisode: SentryLockEpisode?
+
+        DispatchQueue.global().async {
+            ProtectedLocalStore.withLock {
+                let saved = ProtectedLocalStore.saveData(payload, forKey: key, defaults: .standard)
+                XCTAssertTrue(saved)
+                roundTrippedData = ProtectedLocalStore.loadData(forKey: key, defaults: .standard)
+                ProtectedLocalStore.removeData(forKey: key, defaults: .standard)
+                removedData = ProtectedLocalStore.loadData(forKey: key, defaults: .standard)
+            }
+
+            SentryLockEpisode.save(episode, forVIN: vin, to: .standard)
+            loadedEpisode = SentryLockEpisode.load(forVIN: vin, from: .standard)
+            SentryLockEpisode.clearAll(from: .standard)
+
+            ProtectedLocalStore.withLock {
+                ProtectedLocalStore.baseDirectoryOverride = nil
+            }
+            try? FileManager.default.removeItem(at: tempDir)
+            expectation.fulfill()
+        }
+
+        wait(for: [expectation], timeout: 2.0)
+
+        XCTAssertEqual(roundTrippedData, payload)
+        XCTAssertNil(removedData)
+        XCTAssertEqual(loadedEpisode?.odometerKm, 4200)
+        XCTAssertEqual(loadedEpisode?.latitude, 59.33)
+        XCTAssertEqual(loadedEpisode?.longitude, 18.07)
+    }
+
+    @MainActor
+    func testVehicleStoreInitWithStandardDefaultsCompletesWithoutDeadlock() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zeekr-launch-init-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        ProtectedLocalStore.withLock {
+            ProtectedLocalStore.baseDirectoryOverride = tempDir
+        }
+        defer {
+            ProtectedLocalStore.withLock {
+                ProtectedLocalStore.baseDirectoryOverride = nil
+            }
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        let keychain = InMemorySecurityKeychainStore()
+        try keychain.saveProfile(ZeekrConnectionProfile(mode: .demo))
+        let store = VehicleStore(
+            userDefaults: .standard,
+            keychain: keychain,
+            deviceAuthGate: AutoApproveDeviceAuthGate()
+        )
+
+        XCTAssertFalse(store.activeVIN.isEmpty)
+        XCTAssertEqual(store.activeVIN, "LVYZEEKR7X26EU001")
+    }
+
+    func testInfoPlistDeclaresFaceIDUsageDescription() {
+        let value = Bundle(for: VehicleStore.self).object(forInfoDictionaryKey: "NSFaceIDUsageDescription") as? String
+        XCTAssertNotNil(value)
+        XCTAssertFalse((value ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    // MARK: - Self-Review Security & WireCodec Regressions
+
+    func testDiagnosticRedactorScrubsPunctuatedVINsBase64TokensAndNonAuthMessages() {
+        let scrubbed = ZeekrDiagnosticRedactor.sanitizeSummaryMessage(
+            "Failed for (L6T79T2E5SN123456), email=driver@example.com token=YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY3ODkw+abc=="
+        )
+        XCTAssertFalse(scrubbed.contains("L6T79T2E5SN123456"))
+        XCTAssertTrue(scrubbed.contains("<vin>"))
+        XCTAssertFalse(scrubbed.contains("driver@example.com"))
+        XCTAssertTrue(scrubbed.contains("<email>"))
+        XCTAssertFalse(scrubbed.contains("YWJjZGVmZ2hp"))
+        XCTAssertTrue(scrubbed.contains("<redacted>"))
+
+        let nonAuthPayload = #"{"code":"050000","message":"Car L6T79T2E5SN123456 rejected for owner@zeekr.test"}"#
+        let sanitizedJSON = ZeekrDiagnosticRedactor.sanitizeJSONText(nonAuthPayload, isAuthEndpoint: false)
+        XCTAssertFalse(sanitizedJSON.contains("L6T79T2E5SN123456"))
+        XCTAssertFalse(sanitizedJSON.contains("owner@zeekr.test"))
+        XCTAssertTrue(sanitizedJSON.contains("<vin>"))
+        XCTAssertTrue(sanitizedJSON.contains("<email>"))
+    }
+
+    func testHostAllowlistRejectsMalformedHostnameLabels() {
+        XCTAssertFalse(ZeekrConnectionProfile.isAllowlistedHost(".zeekr.eu"))
+        XCTAssertFalse(ZeekrConnectionProfile.isAllowlistedHost("-bad.zeekr.eu"))
+        XCTAssertFalse(ZeekrConnectionProfile.isAllowlistedHost("bad-.zeekr.eu"))
+        XCTAssertTrue(ZeekrConnectionProfile.isAllowlistedHost("gateway-pub-azure.zeekr.eu"))
+    }
+
+    func testWireCodecRoundsContinuousTelemetryWhileKeepingParseIntStrict() {
+        let payload: [String: Any] = [
+            "soc": 78.5,
+            "range": "312.4",
+            "mode": "2.7"
+        ]
+        XCTAssertEqual(ZeekrTSPWireCodec.firstRoundedInt(in: payload, keys: ["soc"]), 79)
+        XCTAssertEqual(ZeekrTSPWireCodec.firstRoundedInt(in: payload, keys: ["range"]), 312)
+        XCTAssertNil(ZeekrTSPWireCodec.parseInt(payload["mode"]))
+    }
+
+    func testDiagnosticRedactorRedactsCollectionValuedAuthStatusMetadata() {
+        let raw = #"{"code":"000000","data":{"status":{"accessToken":"secret-leak-token"},"message":"OK"}}"#
+        let sanitized = ZeekrDiagnosticRedactor.sanitizeJSONText(raw, isAuthEndpoint: true)
+        XCTAssertFalse(sanitized.contains("secret-leak-token"))
+        XCTAssertTrue(sanitized.contains(#""status":"<redacted>""#))
+        XCTAssertTrue(sanitized.contains(#""message":"OK""#))
+
+        let scalar = #"{"code":"000000","data":{"status":"OK","success":true}}"#
+        let sanitizedScalar = ZeekrDiagnosticRedactor.sanitizeJSONText(scalar, isAuthEndpoint: true)
+        XCTAssertTrue(sanitizedScalar.contains(#""status":"OK""#))
+        XCTAssertTrue(sanitizedScalar.contains(#""success":true"#))
+    }
+
+    @MainActor
+    func testWipeAllSurfacesKeychainDeleteFailureInsteadOfSuccessToast() throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let failing = FailingKeychainStore(
+            loadResult: .success(ZeekrConnectionProfile(mode: .liveEU, email: "a@b.test", password: "pw", vin: "L6T79T2E5SN123456")),
+            clearAllError: .unhandledStatus(errSecIO)
+        )
+        let store = VehicleStore(userDefaults: defaults, keychain: failing)
+        store.wipeAllSavedCredentialsAndKeys()
+
+        XCTAssertNotNil(store.lastConnectionError)
+        XCTAssertEqual(store.activeToast?.message, "Failed to Wipe Keychain Items")
+    }
 }
 
 // MARK: - Test Doubles
@@ -302,20 +452,28 @@ final class ZeekrSecurityAndKeychainTests: XCTestCase {
 private final class FailingKeychainStore: ZeekrKeychainStoring, @unchecked Sendable {
     private let lock = NSLock()
     let loadResult: Result<ZeekrConnectionProfile?, ZeekrKeychainError>
-    private(set) var saveProfileCallCount = 0
+    let clearAllError: ZeekrKeychainError?
+    private var _saveProfileCallCount = 0
+    var saveProfileCallCount: Int { lock.withLock { _saveProfileCallCount } }
 
-    init(loadResult: Result<ZeekrConnectionProfile?, ZeekrKeychainError>) {
+    init(loadResult: Result<ZeekrConnectionProfile?, ZeekrKeychainError>, clearAllError: ZeekrKeychainError? = nil) {
         self.loadResult = loadResult
+        self.clearAllError = clearAllError
     }
 
     func loadProfile() -> ZeekrConnectionProfile { ZeekrConnectionProfile() }
     func loadProfileResult() -> Result<ZeekrConnectionProfile?, ZeekrKeychainError> { loadResult }
     func saveProfile(_ profile: ZeekrConnectionProfile) throws {
-        lock.withLock { saveProfileCallCount += 1 }
+        lock.withLock { _saveProfileCallCount += 1 }
     }
     func loadSession() -> ZeekrSession? { nil }
     func saveSession(_ session: ZeekrSession) throws {}
     func clearSession() {}
+    func clearAllThrowing() throws {
+        if let clearAllError {
+            throw clearAllError
+        }
+    }
     func loadOrCreateDeviceId() -> String { "test-device-id" }
 }
 

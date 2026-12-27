@@ -397,17 +397,726 @@ final class ZeekrConcurrencyAndPRFixesTests: XCTestCase {
     // MARK: - Shared Pure Presentation Modules
 
     func testChargingAndClimatePresentationHelpers() {
-        XCTAssertEqual(ChargingPresentation.estimatedRealRangeKm(for: 80, wltpRangeKm: 543), 434)
-        XCTAssertEqual(ChargingPresentation.chargeZoneLabel(for: 80), "Daily")
-        XCTAssertEqual(ChargingPresentation.chargeZoneLabel(for: 90), "Commute")
-        XCTAssertEqual(ChargingPresentation.chargeZoneLabel(for: 100), "Road Trip")
+        XCTAssertEqual(ChargingPresentation.estimatedRealRangeKm(for: 80, currentSoc: 50, currentRangeKm: 250), 400)
+        XCTAssertNil(ChargingPresentation.estimatedRealRangeKm(for: 80, currentSoc: 0, currentRangeKm: 250))
+        XCTAssertEqual(ChargingPresentation.chargeZoneLabel(for: 80), "Daily Optimal Zone")
+        XCTAssertEqual(ChargingPresentation.chargeZoneLabel(for: 90), "Extended Zone")
+        XCTAssertEqual(ChargingPresentation.chargeZoneLabel(for: 100), "Full Trip Zone")
 
         XCTAssertEqual(ClimatePresentation.snapHalfDegree(21.74), 21.5)
         XCTAssertEqual(ClimatePresentation.snapHalfDegree(35.0), 28.0)
-        XCTAssertEqual(ClimatePresentation.intentLabel(targetTempC: 22.0, interiorTempC: 19.0, isActive: true), "Heating")
-        XCTAssertEqual(ClimatePresentation.intentLabel(targetTempC: 19.0, interiorTempC: 22.0, isActive: true), "Cooling")
-        XCTAssertEqual(ClimatePresentation.intentLabel(targetTempC: 21.2, interiorTempC: 21.0, isActive: true), "Holding")
-        XCTAssertEqual(ClimatePresentation.intentLabel(targetTempC: 22.0, interiorTempC: 19.0, isActive: false), "Standby")
+        XCTAssertEqual(ClimatePresentation.cycleHeatLevel(0), 1)
+        XCTAssertEqual(ClimatePresentation.cycleHeatLevel(3), 0)
+        XCTAssertEqual(ClimatePresentation.intentLabel(targetTempC: 22.0, interiorTempC: 19.0, isActive: true), "Heating cabin")
+        XCTAssertEqual(ClimatePresentation.intentLabel(targetTempC: 19.0, interiorTempC: 22.0, isActive: true), "Cooling cabin")
+        XCTAssertEqual(ClimatePresentation.intentLabel(targetTempC: 21.2, interiorTempC: 21.0, isActive: true), "Maintaining target")
+        XCTAssertEqual(ClimatePresentation.intentLabel(targetTempC: 22.0, interiorTempC: 19.0, isActive: false), "Climate standby")
+        var state = VehicleState.defaultMock
+        state.steeringWheelHeatLevel = 2
+        state.driverSeatComfort = .heating(level: 1)
+        state.passengerSeatComfort = .off
+        state.rearLeftSeatHeatLevel = 0
+        state.rearRightSeatHeatLevel = 3
+        XCTAssertEqual(ClimatePresentation.activeComfortZoneCount(for: state), 3)
+    }
+
+    // MARK: - Greg Stubing A.6 Scheduling, Window, DST, Grace & OFF Plan Tests
+
+    func testSameWeekdayDedupeAndSevenDaySeparation() throws {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = try XCTUnwrap(utc.date(from: DateComponents(year: 2026, month: 6, day: 1, hour: 6, minute: 0)))
+        let earlier = FutureTripSchedule(
+            departureDate: now.addingTimeInterval(2 * 3600),
+            batteryPreconditioning: true,
+            repeatWeekly: false
+        )
+        let laterSameDay = FutureTripSchedule(
+            departureDate: now.addingTimeInterval(5 * 3600),
+            batteryPreconditioning: true,
+            repeatWeekly: false
+        )
+        let nextWeekSameDay = FutureTripSchedule(
+            departureDate: now.addingTimeInterval(7 * 24 * 3600),
+            batteryPreconditioning: true,
+            repeatWeekly: false
+        )
+
+        let (plan, _) = TripOrchestrator.buildCarTravelPlan(
+            from: [laterSameDay, nextWeekSameDay, earlier],
+            masterEnabled: true,
+            hadArmedPlan: false,
+            currentTravelPlan: TravelSchedulePlan(),
+            now: now,
+            calendar: utc
+        )
+        let built = try XCTUnwrap(plan)
+        XCTAssertEqual(built.scheduleList.count, 1)
+        XCTAssertEqual(built.scheduleList.first?.startTime, "08:00")
+        XCTAssertTrue(TripOrchestrator.isTripArmedOnCar(earlier, in: [earlier, laterSameDay, nextWeekSameDay], masterEnabled: true, now: now, calendar: utc))
+        XCTAssertFalse(TripOrchestrator.isTripArmedOnCar(laterSameDay, in: [earlier, laterSameDay, nextWeekSameDay], masterEnabled: true, now: now, calendar: utc))
+        XCTAssertFalse(TripOrchestrator.isTripArmedOnCar(nextWeekSameDay, in: [earlier, laterSameDay, nextWeekSameDay], masterEnabled: true, now: now, calendar: utc))
+    }
+
+    func testExact156HourWindowAnd15MinuteGraceBoundaries() {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = utc.date(from: DateComponents(year: 2026, month: 6, day: 1, hour: 12, minute: 0))!
+
+        let at156h = FutureTripSchedule(departureDate: now.addingTimeInterval(156 * 3600), repeatWeekly: false)
+        let past156h = FutureTripSchedule(departureDate: now.addingTimeInterval(156 * 3600 + 1), repeatWeekly: false)
+        let at7d = FutureTripSchedule(departureDate: now.addingTimeInterval(7 * 24 * 3600), repeatWeekly: false)
+        XCTAssertTrue(at156h.isWithinCarWindow(relativeTo: now, calendar: utc))
+        XCTAssertFalse(past156h.isWithinCarWindow(relativeTo: now, calendar: utc))
+        XCTAssertFalse(at7d.isWithinCarWindow(relativeTo: now, calendar: utc))
+
+        let insideGrace = FutureTripSchedule(departureDate: now.addingTimeInterval(-(14 * 60 + 59)), repeatWeekly: false)
+        let outsideGrace = FutureTripSchedule(departureDate: now.addingTimeInterval(-(15 * 60 + 1)), repeatWeekly: false)
+        XCTAssertFalse(insideGrace.isExpired(relativeTo: now))
+        XCTAssertTrue(outsideGrace.isExpired(relativeTo: now))
+
+        let weeklyInside = FutureTripSchedule(departureDate: now.addingTimeInterval(-(14 * 60 + 59)), repeatWeekly: true)
+        let weeklyOutside = FutureTripSchedule(departureDate: now.addingTimeInterval(-(15 * 60 + 1)), repeatWeekly: true)
+        XCTAssertEqual(weeklyInside.nextOccurrence(relativeTo: now, calendar: utc), weeklyInside.departureDate)
+        XCTAssertGreaterThan(weeklyOutside.nextOccurrence(relativeTo: now, calendar: utc), now.addingTimeInterval(6 * 24 * 3600))
+    }
+
+    func testDSTSpringForwardAndFallBackScheduling() throws {
+        var stockholm = Calendar(identifier: .gregorian)
+        stockholm.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Stockholm"))
+
+        // Spring forward: 2026-03-29 02:00 CET -> 03:00 CEST
+        let winterAnchor = try XCTUnwrap(stockholm.date(from: DateComponents(year: 2026, month: 3, day: 22, hour: 2, minute: 30)))
+        let afterWinterGrace = winterAnchor.addingTimeInterval(20 * 60)
+        let springWeekly = FutureTripSchedule(departureDate: winterAnchor, batteryPreconditioning: true, repeatWeekly: true)
+        let (springPlan, _) = TripOrchestrator.buildCarTravelPlan(
+            from: [springWeekly],
+            masterEnabled: true,
+            hadArmedPlan: false,
+            currentTravelPlan: TravelSchedulePlan(),
+            now: afterWinterGrace,
+            calendar: stockholm
+        )
+        let builtSpring = try XCTUnwrap(springPlan)
+        XCTAssertEqual(builtSpring.departureTime, "03:30")
+        XCTAssertEqual(builtSpring.scheduleList.first?.startTime, "03:30")
+
+        // Fall back: 2026-10-25 03:00 CEST -> 02:00 CET
+        let summerAnchor = try XCTUnwrap(stockholm.date(from: DateComponents(year: 2026, month: 10, day: 18, hour: 2, minute: 30)))
+        let fallBackFirst = try XCTUnwrap(stockholm.date(from: DateComponents(year: 2026, month: 10, day: 25, hour: 2, minute: 30)))
+        let fallWeekly = FutureTripSchedule(departureDate: summerAnchor, batteryPreconditioning: true, repeatWeekly: true)
+        // 5 minutes past first 02:30 CEST stays within grace window.
+        let at0235CEST = fallBackFirst.addingTimeInterval(5 * 60)
+        let occInGrace = fallWeekly.nextOccurrence(relativeTo: at0235CEST, calendar: stockholm)
+        XCTAssertTrue(stockholm.isDate(occInGrace, inSameDayAs: fallBackFirst))
+        // 20 minutes past first 02:30 CEST (02:50 CEST) rolls to next week instead of firing again at 02:30 CET.
+        let at0250CEST = fallBackFirst.addingTimeInterval(20 * 60)
+        let occAfterGrace = fallWeekly.nextOccurrence(relativeTo: at0250CEST, calendar: stockholm)
+        XCTAssertGreaterThan(occAfterGrace, at0250CEST.addingTimeInterval(6 * 24 * 3600))
+    }
+
+    func testTripOrchestratorEmitsExplicitOFFPlanWhenArmedOrMasterDisabled() throws {
+        let activeTrip = FutureTripSchedule(departureDate: Date().addingTimeInterval(3600), batteryPreconditioning: true, repeatWeekly: false)
+        var current = TravelSchedulePlan()
+        current.isEnabled = true
+
+        let (emptyOff, emptySig) = TripOrchestrator.buildCarTravelPlan(
+            from: [],
+            masterEnabled: true,
+            hadArmedPlan: true,
+            currentTravelPlan: current
+        )
+        XCTAssertEqual(emptyOff?.isEnabled, false)
+        XCTAssertEqual(emptySig, "OFF")
+
+        let (masterOff, masterSig) = TripOrchestrator.buildCarTravelPlan(
+            from: [activeTrip],
+            masterEnabled: false,
+            hadArmedPlan: false,
+            currentTravelPlan: current
+        )
+        XCTAssertEqual(masterOff?.isEnabled, false)
+        XCTAssertEqual(masterSig, "OFF")
+    }
+
+    // MARK: - Self-Review Concurrency, Keychain & Endpoint Health Regressions
+
+    @MainActor
+    func testEndpointHealthClearsStaleTSPCodeOnUnrelatedFailure() {
+        let store = VehicleStore(apiClient: AsyncTestTransport(executionMode: .asyncReconciled), initialState: .defaultMock)
+        let path = "eu/journalLog/trip/listForPage"
+        store.appendDiagnostic(
+            APIDiagnosticEntry(method: "POST", path: path, statusCode: 401, durationMs: 20, isSuccess: false, tspCode: "079001", summary: "Refused (079001)", responsePreview: "")
+        )
+        XCTAssertEqual(store.endpointHealth[path]?.lastTSPCode, "079001")
+
+        store.appendDiagnostic(
+            APIDiagnosticEntry(method: "POST", path: path, statusCode: 500, durationMs: 30, isSuccess: false, tspCode: nil, summary: "HTTP 500 error", responsePreview: "")
+        )
+        XCTAssertNil(store.endpointHealth[path]?.lastTSPCode)
+    }
+
+    @MainActor
+    func testDidFailInitialProfileLoadClearsAfterScenePhaseRecoverySoSignOutClearsPassword() throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let keychain = RecoveringTestKeychain(
+            initialError: .unhandledStatus(errSecInteractionNotAllowed),
+            recoveredProfile: ZeekrConnectionProfile(mode: .liveEU, email: "a@b.test", password: "secret", vin: "L6T79T2E5SN123456")
+        )
+        let store = VehicleStore(userDefaults: defaults, keychain: keychain)
+        XCTAssertNotNil(store.lastConnectionError)
+
+        keychain.recover()
+        store.handleScenePhaseActive()
+        XCTAssertEqual(store.connectionProfile.password, "secret")
+
+        store.signOut()
+        XCTAssertEqual(keychain.loadProfile().password, "")
+    }
+
+    @MainActor
+    func testAutoSentryCoordinatorRefreshesSessionOn401AndRetries() async throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var settings = AutomationSettings()
+        settings.autoSentryEnabled = true
+        settings.notificationsEnabled = false
+        settings.save(to: defaults)
+
+        let keychain = SimpleTestKeychain()
+        try keychain.saveProfile(
+            ZeekrConnectionProfile(
+                mode: .liveEU,
+                email: "driver@example.com",
+                password: "secret",
+                vin: "L6T79T2E5SN123456",
+                hmacAccessKey: "ak",
+                hmacSecretKey: "sk"
+            )
+        )
+        try keychain.saveSession(
+            ZeekrSession(accessToken: "expired", refreshToken: "ref-1", userId: "u", expiresAt: Date().addingTimeInterval(3600))
+        )
+
+        var parked = VehicleState.defaultMock
+        parked.isLocked = true
+        parked.hasConfirmedLockStatus = true
+        parked.isSentryArmed = false
+        parked.hasConfirmedLocation = true
+        parked.isFreshTelemetry = true
+        parked.location = VehicleLocation(locality: "Gothenburg", latitude: 57.7089, longitude: 11.9746)
+
+        let client = SessionExpiryStubClient(initialState: parked)
+        let coordinator = AutoSentryCoordinator(cooldownSeconds: 60, lockRetryDelayNanoseconds: 0, armPollDelaysNanoseconds: [0])
+        let outcome = try await coordinator.runWalkAwayCheck(
+            keychain: keychain,
+            defaults: defaults,
+            notifier: SpyAutomationNotifier(),
+            clientFactory: { _, _ in client }
+        )
+
+        let refreshCount = await client.refreshCallCount
+        XCTAssertEqual(refreshCount, 1)
+        XCTAssertEqual(outcome, .armedAndConfirmed)
+    }
+
+    func testHeartbeatPlain401DoesNotBlockCommand() async throws {
+        let testID = UUID().uuidString
+        let urlSession = MockURLSessionFactory.make(testID: testID) { request in
+            let path = request.url?.path ?? ""
+            if path.contains("heartbeat") || path.contains("online") || path.contains("terminal") {
+                return MockURLSessionFactory.jsonResponse(for: request, statusCode: 401, body: #"{"message":"unauthorized"}"#)
+            }
+            return MockURLSessionFactory.jsonResponse(for: request, statusCode: 200, body: #"{"code":"000000","data":{}}"#)
+        }
+        defer { MockURLSessionFactory.remove(testID: testID) }
+
+        let client = ZeekrEUTSPClient(
+            configuration: .productionEU,
+            secrets: ZeekrSigningSecrets(
+                appId: "app",
+                hmacAccessKey: "ak",
+                hmacSecretKey: "sk",
+                prodSecret: "ps",
+                vinKey: "0123456789ABCDEF",
+                vinIV: "FEDCBA9876543210"
+            ),
+            session: ZeekrSession(accessToken: "tok", refreshToken: "ref", userId: "u", expiresAt: Date().addingTimeInterval(3600)),
+            isLiveNetworkEnabled: true,
+            urlSession: urlSession
+        )
+        _ = try await client.sendCommand(.setLocked(true), vin: "L6T79T2E5SN123456")
+    }
+
+    func test079025DoesNotFallbackOrRetryLoop() async throws {
+        let testID = UUID().uuidString
+        let counter = LockedCounter()
+        let urlSession = MockURLSessionFactory.make(testID: testID) { request in
+            counter.increment()
+            return MockURLSessionFactory.jsonResponse(
+                for: request,
+                statusCode: 401,
+                body: #"{"code":"079025","message":"invalid signature"}"#
+            )
+        }
+        defer { MockURLSessionFactory.remove(testID: testID) }
+
+        let client = ZeekrEUTSPClient(
+            configuration: .productionEU,
+            secrets: ZeekrSigningSecrets(
+                appId: "app",
+                hmacAccessKey: "ak",
+                hmacSecretKey: "sk",
+                prodSecret: "ps",
+                vinKey: "0123456789ABCDEF",
+                vinIV: "FEDCBA9876543210"
+            ),
+            session: ZeekrSession(accessToken: "tok", refreshToken: "ref", userId: "u", expiresAt: Date().addingTimeInterval(3600)),
+            isLiveNetworkEnabled: true,
+            urlSession: urlSession
+        )
+        do {
+            _ = try await client.fetchVehicleStatus(vin: "L6T79T2E5SN123456", forceFresh: true)
+            XCTFail("Expected 079025 error")
+        } catch ZeekrAPIError.commandRejected(let code, _) {
+            XCTAssertEqual(code, "079025")
+        }
+        XCTAssertEqual(counter.value, 1, "079025 must not trigger cached fallback request")
+    }
+
+    @MainActor
+    func testManualSentryDisarmResetsInFlightAutoArmFlagAndAllowsFutureAutoArm() async throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var initial = VehicleState.defaultMock
+        initial.isLocked = true
+        initial.hasConfirmedLockStatus = true
+        initial.isSentryArmed = false
+        initial.hasConfirmedLocation = true
+        initial.isFreshTelemetry = true
+        initial.location = VehicleLocation(locality: "Gothenburg", latitude: 57.7089, longitude: 11.9746)
+
+        let gate = AsyncRefreshGate()
+        let transport = AsyncTestTransport(executionMode: .asyncReconciled)
+        await transport.setState(initial, forVIN: "L6T79T2E5SN123456")
+        await transport.setCommandGate(gate)
+
+        let keychain = SimpleTestKeychain()
+        try keychain.saveProfile(ZeekrConnectionProfile(mode: .liveEU, vin: "L6T79T2E5SN123456"))
+
+        let store = VehicleStore(apiClient: transport, initialState: initial, userDefaults: defaults, keychain: keychain)
+        store.reconciliationDelaysNanosecondsOverride = [10_000_000]
+        store.setAutomationNotificationsEnabled(false)
+        store.setAutoSentryEnabled(true)
+        await gate.waitUntilStarted()
+
+        // Supersede in-flight auto-arm with a manual disarm.
+        store.setSentry(armed: false)
+        await gate.release()
+        try await Task.sleep(for: .milliseconds(120))
+
+        let sentryOps = await transport.recordedCommands.compactMap { item -> Bool? in
+            if case .setSentry(let armed) = item.command { return armed }
+            return nil
+        }
+        XCTAssertEqual(sentryOps, [true, false])
+        XCTAssertFalse(store.state.isSentryArmed)
+    }
+
+    @MainActor
+    func testClimateReconciliationDoesNotClobberOffStateWithPendingNotificationTemp() async throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var initial = VehicleState.defaultMock
+        initial.isClimateActive = false
+        initial.driverTempC = 22.0
+        initial.exteriorTempC = 15.0
+        initial.hasConfirmedExteriorTemp = true
+        initial.isFreshTelemetry = true
+
+        // Car reports climate OFF on reconciliation poll.
+        let transport = AsyncTestTransport(executionMode: .asyncReconciled)
+        await transport.setState(initial, forVIN: "L6T79T2E5SN123456")
+
+        let keychain = SimpleTestKeychain()
+        try keychain.saveProfile(ZeekrConnectionProfile(mode: .liveEU, vin: "L6T79T2E5SN123456"))
+
+        let store = VehicleStore(apiClient: transport, initialState: initial, userDefaults: defaults, keychain: keychain)
+        store.reconciliationDelaysNanosecondsOverride = [10_000_000]
+        store.setAutomationNotificationsEnabled(false)
+
+        store.toggleClimate()
+        try await Task.sleep(for: .milliseconds(150))
+
+        XCTAssertFalse(store.state.isClimateActive, "Reconciled OFF climate state must not be overwritten by pending notification temp")
+    }
+
+    @MainActor
+    func testSaveConnectionProfileChangingCredentialsInvalidatesInFlightSignIn() async throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let keychain = SimpleTestKeychain()
+        let initialProfile = ZeekrConnectionProfile(
+            mode: .liveEU,
+            email: "old@example.com",
+            password: "old-password",
+            vin: "L6T79T2E5SN123456",
+            hmacAccessKey: "ak",
+            hmacSecretKey: "sk"
+        )
+        try keychain.saveProfile(initialProfile)
+
+        let transport = AsyncTestTransport(executionMode: .asyncReconciled)
+        let store = VehicleStore(apiClient: transport, initialState: .emptyLiveBaseline, userDefaults: defaults, keychain: keychain)
+        store.signInAndDiscoverVehicles()
+        XCTAssertTrue(store.isAuthenticating)
+
+        var updated = initialProfile
+        updated.email = "new@example.com"
+        updated.password = "new-password"
+        store.saveConnectionProfile(updated)
+
+        XCTAssertFalse(store.isAuthenticating, "Changing credentials with same VIN/mode must cancel and reset in-flight sign-in")
+    }
+
+    @MainActor
+    func testAsyncSetTravelPlanConfirmsOnlyAfterTelemetryReadbackMatches() async throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let vin = "L6T79T2E5SN123456"
+        let keychain = SimpleTestKeychain()
+        try keychain.saveProfile(ZeekrConnectionProfile(mode: .liveEU, vin: vin))
+
+        var unconfirmed = VehicleState.emptyLiveBaseline
+        unconfirmed.travelPlan = TravelSchedulePlan(isEnabled: false)
+
+        let transport = AsyncTestTransport(executionMode: .asyncReconciled)
+        await transport.setState(unconfirmed, forVIN: vin)
+
+        let store = VehicleStore(apiClient: transport, initialState: unconfirmed, userDefaults: defaults, keychain: keychain)
+        store.reconciliationDelaysNanosecondsOverride = [10_000_000]
+
+        store.addFutureTrip(
+            departureDate: Date().addingTimeInterval(3600),
+            batteryPreconditioning: true,
+            acPreconditioning: false,
+            steeringWheelHeating: false,
+            repeatWeekly: false
+        )
+        try await Task.sleep(for: .milliseconds(80))
+
+        XCTAssertNil(store.lastConfirmedCarTripSyncAt, "Gateway ACK alone must not mark travel plan confirmed on car")
+
+        // Now return matching travel plan from telemetry readback.
+        var confirmed = unconfirmed
+        confirmed.travelPlan = store.state.travelPlan
+        await transport.setState(confirmed, forVIN: vin)
+        await store.refreshStatusAsync(forceFresh: true)
+
+        XCTAssertNotNil(store.lastConfirmedCarTripSyncAt, "Matching telemetry readback must record confirmation timestamp")
+    }
+
+    // MARK: - Duplicate Scheduled Trip Armed Notification Regressions
+
+    @MainActor
+    func testScheduledTripDoesNotRePushOnRefreshForegroundOrBackgroundSyncWhenAlreadySynced() async throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let vin = "L6T79T2E5SN123456"
+        let transport = AsyncTestTransport(executionMode: .asyncReconciled)
+        // Simulate missing/stale/divergent getLatestTravelPlan readback from EU TSP.
+        await transport.setState(.emptyLiveBaseline, forVIN: vin)
+
+        let keychain = SimpleTestKeychain()
+        try keychain.saveProfile(ZeekrConnectionProfile(mode: .liveEU, vin: vin))
+        try keychain.saveSession(
+            ZeekrSession(accessToken: "tok", refreshToken: "ref", userId: "u", expiresAt: Date().addingTimeInterval(3600))
+        )
+
+        let store = VehicleStore(apiClient: transport, initialState: .emptyLiveBaseline, userDefaults: defaults, keychain: keychain)
+        store.reconciliationDelaysNanosecondsOverride = [10_000_000]
+
+        let tomorrow = Calendar.current.date(byAdding: .hour, value: 24, to: Date()) ?? Date().addingTimeInterval(86400)
+        store.addFutureTrip(
+            departureDate: tomorrow,
+            batteryPreconditioning: true,
+            acPreconditioning: true,
+            steeringWheelHeating: false,
+            repeatWeekly: false
+        )
+        try await Task.sleep(for: .milliseconds(150))
+
+        XCTAssertNotNil(defaults.string(forKey: "zeekr7x.lastSyncedCarTripSignature"))
+        let initialCount = await transport.recordedCommands.filter {
+            if case .setTravelPlan = $0.command { return true }
+            return false
+        }.count
+        XCTAssertEqual(initialCount, 1)
+
+        // Simulate telemetry refresh, foreground resume, prune sync, and background app refresh.
+        store.refreshStatus(silent: true, forceFresh: false)
+        try await Task.sleep(for: .milliseconds(80))
+        store.refreshStatusIfStale(minInterval: 0)
+        try await Task.sleep(for: .milliseconds(80))
+        let didPush = store.pruneAndSyncFutureTrips(forcePush: false)
+        XCTAssertFalse(didPush)
+        await store.runBackgroundTripSync()
+        try await Task.sleep(for: .milliseconds(80))
+
+        let totalCount = await transport.recordedCommands.filter {
+            if case .setTravelPlan = $0.command { return true }
+            return false
+        }.count
+        XCTAssertEqual(totalCount, 1, "Already-armed scheduled trip must not re-push on refresh, foreground, or background sync")
+    }
+
+    @MainActor
+    func testAddFutureTripSameWeekdayLaterTimeDoesNotRePushArmedPlan() async throws {
+        let suiteName = "zeekr.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let vin = "L6T79T2E5SN123456"
+        let transport = AsyncTestTransport(executionMode: .asyncReconciled)
+        await transport.setState(.emptyLiveBaseline, forVIN: vin)
+
+        let keychain = SimpleTestKeychain()
+        try keychain.saveProfile(ZeekrConnectionProfile(mode: .liveEU, vin: vin))
+
+        let store = VehicleStore(apiClient: transport, initialState: .emptyLiveBaseline, userDefaults: defaults, keychain: keychain)
+        store.reconciliationDelaysNanosecondsOverride = [10_000_000]
+
+        let calendar = Calendar.current
+        let tomorrowBase = calendar.date(byAdding: .day, value: 1, to: Date()) ?? Date().addingTimeInterval(86400)
+        let morning = try XCTUnwrap(calendar.date(bySettingHour: 8, minute: 0, second: 0, of: tomorrowBase))
+        let laterMorning = try XCTUnwrap(calendar.date(bySettingHour: 10, minute: 0, second: 0, of: tomorrowBase))
+
+        store.addFutureTrip(
+            departureDate: morning,
+            batteryPreconditioning: true,
+            acPreconditioning: true,
+            steeringWheelHeating: false,
+            repeatWeekly: false
+        )
+        try await Task.sleep(for: .milliseconds(120))
+
+        store.addFutureTrip(
+            departureDate: laterMorning,
+            batteryPreconditioning: true,
+            acPreconditioning: true,
+            steeringWheelHeating: false,
+            repeatWeekly: false
+        )
+        try await Task.sleep(for: .milliseconds(120))
+
+        XCTAssertEqual(store.futureTrips.count, 2)
+        let pushCount = await transport.recordedCommands.filter {
+            if case .setTravelPlan = $0.command { return true }
+            return false
+        }.count
+        XCTAssertEqual(pushCount, 1, "Adding a later trip on the same weekday must not re-push the unchanged armed plan")
+    }
+
+    func testCarPlanMatchesDesiredAndApplyTravelPlanNormalizeTSPReadback() {
+        var state = VehicleState.emptyLiveBaseline
+        let dict: [String: Any] = [
+            "btActive": true,
+            "ac": true,
+            "scheduleList": [
+                ["day": "01", "startTime": "7:05:00", "timerActivation": "1"]
+            ]
+        ]
+        ZeekrTSPWireCodec.applyTravelPlan(from: dict, to: &state)
+        XCTAssertTrue(state.travelPlan.isEnabled, "Active scheduleList slot should infer isEnabled when command is omitted")
+        XCTAssertEqual(state.travelPlan.departureTime, "07:05")
+        XCTAssertEqual(state.travelPlan.scheduleList.first?.day, "1")
+        XCTAssertEqual(state.travelPlan.scheduleList.first?.startTime, "07:05")
+
+        let desired = TravelSchedulePlan(
+            isEnabled: true,
+            dayLabel: "Mon",
+            departureTime: "07:30",
+            scheduledTimeMs: "1781508600000",
+            batteryPreconditioning: true,
+            acPreconditioning: true,
+            steeringWheelHeating: false,
+            scheduleList: [TravelScheduleSlot(day: "1", startTime: "07:30", timerActivation: "1")]
+        )
+        let carWithSeconds = TravelSchedulePlan(
+            isEnabled: true,
+            dayLabel: "Mon",
+            departureTime: "07:30:00",
+            batteryPreconditioning: true,
+            acPreconditioning: true,
+            steeringWheelHeating: false,
+            scheduleList: [TravelScheduleSlot(day: "01", startTime: "7:30:00", timerActivation: "1")]
+        )
+        XCTAssertTrue(TripOrchestrator.carPlanMatchesDesired(carPlan: carWithSeconds, desiredPlan: desired))
+
+        let oneShotWithoutSlots = TravelSchedulePlan(
+            isEnabled: true,
+            dayLabel: "Mon",
+            departureTime: "07:30:00",
+            scheduledTimeMs: "1781508600000",
+            batteryPreconditioning: true,
+            acPreconditioning: true,
+            steeringWheelHeating: false,
+            scheduleList: []
+        )
+        XCTAssertTrue(TripOrchestrator.carPlanMatchesDesired(carPlan: oneShotWithoutSlots, desiredPlan: desired))
+
+        var disabledCar = carWithSeconds
+        disabledCar.isEnabled = false
+        XCTAssertFalse(TripOrchestrator.carPlanMatchesDesired(carPlan: disabledCar, desiredPlan: desired))
+
+        var shiftedCar = carWithSeconds
+        shiftedCar.scheduleList = [TravelScheduleSlot(day: "01", startTime: "08:00:00", timerActivation: "1")]
+        XCTAssertFalse(TripOrchestrator.carPlanMatchesDesired(carPlan: shiftedCar, desiredPlan: desired))
+    }
+}
+
+private final class LockedCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _value = 0
+    var value: Int { lock.withLock { _value } }
+    func increment() { lock.withLock { _value += 1 } }
+}
+
+private final class RecoveringTestKeychain: ZeekrKeychainStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var hasRecovered = false
+    private let initialError: ZeekrKeychainError
+    private var profile: ZeekrConnectionProfile
+    private var session: ZeekrSession?
+
+    init(initialError: ZeekrKeychainError, recoveredProfile: ZeekrConnectionProfile) {
+        self.initialError = initialError
+        self.profile = recoveredProfile
+    }
+
+    func recover() { lock.withLock { hasRecovered = true } }
+    func loadProfile() -> ZeekrConnectionProfile { lock.withLock { profile } }
+    func loadProfileResult() -> Result<ZeekrConnectionProfile?, ZeekrKeychainError> {
+        lock.withLock { hasRecovered ? .success(profile) : .failure(initialError) }
+    }
+    func saveProfile(_ profile: ZeekrConnectionProfile) throws {
+        lock.withLock { self.profile = profile }
+    }
+    func loadSession() -> ZeekrSession? { lock.withLock { session } }
+    func saveSession(_ session: ZeekrSession) throws { lock.withLock { self.session = session } }
+    func clearSession() { lock.withLock { session = nil } }
+    func loadOrCreateDeviceId() -> String { "test-device-id" }
+}
+
+private actor SessionExpiryStubClient: ZeekrAPIClientProtocol {
+    nonisolated let executionMode: TransportExecutionMode = .asyncReconciled
+    private var state: VehicleState
+    private var didExpireOnce = false
+    private(set) var refreshCallCount = 0
+
+    init(initialState: VehicleState) {
+        self.state = initialState
+    }
+
+    func authenticate(credentials: ZeekrCredentials) async throws -> ZeekrSession {
+        ZeekrSession(accessToken: "fresh-auth", refreshToken: "ref-2", userId: "u", expiresAt: Date().addingTimeInterval(3600))
+    }
+
+    func refreshSession(_ session: ZeekrSession) async throws -> ZeekrSession {
+        refreshCallCount += 1
+        return ZeekrSession(accessToken: "refreshed", refreshToken: "ref-2", userId: "u", expiresAt: Date().addingTimeInterval(3600))
+    }
+
+    func fetchVehicleList() async throws -> [DiscoveredVehicle] { [] }
+
+    func fetchVehicleStatus(vin: String) async throws -> VehicleState {
+        if !didExpireOnce {
+            didExpireOnce = true
+            throw ZeekrAPIError.sessionExpired
+        }
+        return state
+    }
+
+    func sendCommand(_ command: VehicleCommand, vin: String) async throws -> (state: VehicleState, receipt: CommandReceipt) {
+        if case .setSentry(let armed) = command {
+            state.isSentryArmed = armed
+        }
+        return (state, CommandReceipt(message: "OK"))
+    }
+}
+
+private final class MockURLSessionFactory: URLProtocol, @unchecked Sendable {
+    typealias Handler = @Sendable (URLRequest) async throws -> (HTTPURLResponse, Data)
+    private static let lock = NSLock()
+    private static var handlers: [String: Handler] = [:]
+    private static let headerName = "X-Zeekr-PRFix-Test-ID"
+    private var activeTask: Task<Void, Never>?
+
+    static func make(testID: String, handler: @escaping Handler) -> URLSession {
+        lock.withLock { handlers[testID] = handler }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockURLSessionFactory.self]
+        config.httpAdditionalHeaders = [headerName: testID]
+        return URLSession(configuration: config)
+    }
+
+    static func remove(testID: String) {
+        lock.withLock { _ = handlers.removeValue(forKey: testID) }
+    }
+
+    static func jsonResponse(for request: URLRequest, statusCode: Int, body: String) -> (HTTPURLResponse, Data) {
+        let response = HTTPURLResponse(
+            url: request.url ?? URL(string: "https://example.com")!,
+            statusCode: statusCode,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        return (response, Data(body.utf8))
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let testID = request.value(forHTTPHeaderField: Self.headerName) ?? ""
+        let handler = Self.lock.withLock { Self.handlers[testID] }
+        guard let handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))
+            return
+        }
+        let req = request
+        activeTask = Task {
+            do {
+                let (response, data) = try await handler(req)
+                guard !Task.isCancelled else { return }
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: data)
+                client?.urlProtocolDidFinishLoading(self)
+            } catch {
+                guard !Task.isCancelled else { return }
+                client?.urlProtocol(self, didFailWithError: error)
+            }
+        }
+    }
+
+    override func stopLoading() {
+        activeTask?.cancel()
+        activeTask = nil
     }
 }
 

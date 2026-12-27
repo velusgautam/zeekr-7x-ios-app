@@ -33,29 +33,32 @@ public struct VehicleGroundShadowSpec: Sendable, Equatable {
     }
 }
 
-/// Single declarative geometry table per `VehicleCameraAngle`, replacing repeated switches
-/// across `HeroStageView` overlays.
+/// Single declarative geometry table per `VehicleCameraAngle`, shared by `HeroStageView` overlays.
 public struct VehicleAngleGeometry: Sendable {
+    public let drlCenter: CGPoint
+    public let drlSize: CGSize
+    public let drlRotationDegrees: Double
     public let mistCenter: CGPoint
-    public let mistSize: CGSize
     public let portSocketCenter: CGPoint
     public let sentryRingCenter: CGPoint
     public let sentryRingSize: CGSize
+    public let sentryRingRotationDegrees: Double
     public let cameraGlintPoints: [CGPoint]
-    public let drlFlashCenters: [CGPoint]
     public let groundShadow: VehicleGroundShadowSpec
 
     public static func forAngle(_ angle: VehicleCameraAngle) -> VehicleAngleGeometry {
         switch angle {
         case .front34:
             return VehicleAngleGeometry(
-                mistCenter: CGPoint(x: 0.44, y: 0.34),
-                mistSize: CGSize(width: 0.56, height: 0.24),
-                portSocketCenter: CGPoint(x: 0.72, y: 0.49),
-                sentryRingCenter: CGPoint(x: 0.50, y: 0.80),
-                sentryRingSize: CGSize(width: 0.88, height: 0.22),
-                cameraGlintPoints: [CGPoint(x: 0.41, y: 0.44), CGPoint(x: 0.67, y: 0.41)],
-                drlFlashCenters: [CGPoint(x: 0.27, y: 0.52), CGPoint(x: 0.48, y: 0.52)],
+                drlCenter: CGPoint(x: 0.28, y: 0.54),
+                drlSize: CGSize(width: 0.34, height: 0.14),
+                drlRotationDegrees: -4,
+                mistCenter: CGPoint(x: 0.54, y: 0.27),
+                portSocketCenter: CGPoint(x: 0.812, y: 0.448),
+                sentryRingCenter: CGPoint(x: 0.50, y: 0.72),
+                sentryRingSize: CGSize(width: 0.86, height: 0.19),
+                sentryRingRotationDegrees: 0,
+                cameraGlintPoints: [CGPoint(x: 0.544, y: 0.410)],
                 groundShadow: VehicleGroundShadowSpec(
                     ambientEllipses: [
                         GroundShadowEllipse(
@@ -101,13 +104,15 @@ public struct VehicleAngleGeometry: Sendable {
             )
         case .side:
             return VehicleAngleGeometry(
-                mistCenter: CGPoint(x: 0.48, y: 0.34),
-                mistSize: CGSize(width: 0.60, height: 0.22),
-                portSocketCenter: CGPoint(x: 0.19, y: 0.47),
-                sentryRingCenter: CGPoint(x: 0.50, y: 0.80),
-                sentryRingSize: CGSize(width: 0.90, height: 0.18),
-                cameraGlintPoints: [CGPoint(x: 0.58, y: 0.41)],
-                drlFlashCenters: [CGPoint(x: 0.90, y: 0.51)],
+                drlCenter: CGPoint(x: 0.14, y: 0.50),
+                drlSize: CGSize(width: 0.13, height: 0.11),
+                drlRotationDegrees: -2,
+                mistCenter: CGPoint(x: 0.52, y: 0.28),
+                portSocketCenter: CGPoint(x: 0.752, y: 0.455),
+                sentryRingCenter: CGPoint(x: 0.51, y: 0.71),
+                sentryRingSize: CGSize(width: 0.90, height: 0.17),
+                sentryRingRotationDegrees: 0,
+                cameraGlintPoints: [CGPoint(x: 0.376, y: 0.420)],
                 groundShadow: VehicleGroundShadowSpec(
                     ambientEllipses: [
                         GroundShadowEllipse(
@@ -140,13 +145,15 @@ public struct VehicleAngleGeometry: Sendable {
             )
         case .rear34:
             return VehicleAngleGeometry(
-                mistCenter: CGPoint(x: 0.56, y: 0.33),
-                mistSize: CGSize(width: 0.54, height: 0.22),
-                portSocketCenter: CGPoint(x: 0.31, y: 0.48),
-                sentryRingCenter: CGPoint(x: 0.50, y: 0.80),
-                sentryRingSize: CGSize(width: 0.86, height: 0.22),
+                drlCenter: CGPoint(x: 0.34, y: 0.47),
+                drlSize: CGSize(width: 0.34, height: 0.11),
+                drlRotationDegrees: 5,
+                mistCenter: CGPoint(x: 0.50, y: 0.27),
+                portSocketCenter: CGPoint(x: 0.557, y: 0.578),
+                sentryRingCenter: CGPoint(x: 0.505, y: 0.61),
+                sentryRingSize: CGSize(width: 0.96, height: 0.46),
+                sentryRingRotationDegrees: 22.0,
                 cameraGlintPoints: [],
-                drlFlashCenters: [],
                 groundShadow: VehicleGroundShadowSpec(
                     ambientEllipses: [
                         GroundShadowEllipse(

@@ -11,6 +11,7 @@ public struct HomeView: View {
     @State private var showUnlockConfirmation = false
     @State private var showTailgateConfirmation = false
     @State private var showDisarmSentryConfirmation = false
+    @State private var pendingAuthTask: Task<Void, Never>?
 
     private var activeSeason: NordicSeason {
         VehicleStateMachine.atmosphereSeason(for: store.state)
@@ -53,16 +54,19 @@ public struct HomeView: View {
         .background(palette.bgPrimary.ignoresSafeArea())
         .sensoryFeedback(.selection, trigger: showWLTPRange)
         .sensoryFeedback(.selection, trigger: seasonalAtmosphereEnabled)
+        .onDisappear {
+            pendingAuthTask?.cancel()
+            pendingAuthTask = nil
+        }
         .confirmationDialog(
             "Unlock Zeekr 7X?",
             isPresented: $showUnlockConfirmation,
             titleVisibility: .visible
         ) {
             Button("Unlock Vehicle", role: .destructive) {
-                Task {
-                    if await store.verifyDeviceAuthIfNeeded(reason: "Authenticate to unlock your Zeekr 7X.") {
-                        store.setLocked(false)
-                    }
+                pendingAuthTask?.cancel()
+                pendingAuthTask = store.performDeviceAuthenticatedAction(reason: "Authenticate to unlock your Zeekr 7X.") {
+                    store.setLocked(false)
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -75,10 +79,9 @@ public struct HomeView: View {
             titleVisibility: .visible
         ) {
             Button("Open Tailgate", role: .destructive) {
-                Task {
-                    if await store.verifyDeviceAuthIfNeeded(reason: "Authenticate to open the power tailgate.") {
-                        store.setTailgate(open: true)
-                    }
+                pendingAuthTask?.cancel()
+                pendingAuthTask = store.performDeviceAuthenticatedAction(reason: "Authenticate to open the power tailgate.") {
+                    store.setTailgate(open: true)
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -91,10 +94,9 @@ public struct HomeView: View {
             titleVisibility: .visible
         ) {
             Button("Disarm Sentry", role: .destructive) {
-                Task {
-                    if await store.verifyDeviceAuthIfNeeded(reason: "Authenticate to disarm Sentry Mode.") {
-                        store.setSentry(armed: false)
-                    }
+                pendingAuthTask?.cancel()
+                pendingAuthTask = store.performDeviceAuthenticatedAction(reason: "Authenticate to disarm Sentry Mode.") {
+                    store.setSentry(armed: false)
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -372,7 +374,8 @@ public struct HomeView: View {
             navigationRow(
                 systemImage: "mappin.and.ellipse",
                 title: "Location & Sentry",
-                subtitle: store.state.location.locality
+                subtitle: store.state.location.locality,
+                privacySensitiveSubtitle: true
             ) {
                 onNavigate(.location)
             }
@@ -395,6 +398,7 @@ public struct HomeView: View {
         systemImage: String,
         title: String,
         subtitle: String,
+        privacySensitiveSubtitle: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -410,12 +414,22 @@ public struct HomeView: View {
                         .foregroundStyle(palette.textPrimary)
                         .lineLimit(1)
 
-                    Text(subtitle)
-                        .font(NordicFont.scaled(.caption, weight: .regular))
-                        .foregroundStyle(palette.textSecondary)
-                        .nordicTabular()
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.85)
+                    if privacySensitiveSubtitle {
+                        Text(subtitle)
+                            .font(NordicFont.scaled(.caption, weight: .regular))
+                            .foregroundStyle(palette.textSecondary)
+                            .nordicTabular()
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.85)
+                            .privacySensitive()
+                    } else {
+                        Text(subtitle)
+                            .font(NordicFont.scaled(.caption, weight: .regular))
+                            .foregroundStyle(palette.textSecondary)
+                            .nordicTabular()
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.85)
+                    }
                 }
 
                 Spacer(minLength: NordicSpacing.sm)

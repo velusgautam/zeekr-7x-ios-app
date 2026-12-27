@@ -50,10 +50,15 @@ public struct NordicScrubGestureModifier: ViewModifier {
                         onCommit()
                     }
             )
+            .onChange(of: isEnabled) { _, enabled in
+                if !enabled {
+                    didTrackActiveDrag = false
+                }
+            }
             .onChange(of: isDragging) { wasDragging, nowDragging in
                 // If a parent ScrollView cancels the drag, `onEnded` is never called, but
                 // `@GestureState` reliably resets from `true` to `false`.
-                if wasDragging && !nowDragging && didTrackActiveDrag {
+                if isEnabled && wasDragging && !nowDragging && didTrackActiveDrag {
                     didTrackActiveDrag = false
                     onCommit()
                 }

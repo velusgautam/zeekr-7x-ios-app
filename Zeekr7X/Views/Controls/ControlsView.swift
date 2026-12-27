@@ -15,6 +15,7 @@ public struct ControlsView: View {
     @State private var showOpenTailgateConfirmation = false
     @State private var showOpenFrunkConfirmation = false
     @State private var showVentWindowsConfirmation = false
+    @State private var pendingAuthTask: Task<Void, Never>?
 
     private let twoColumnGrid = [
         GridItem(.flexible(), spacing: NordicSpacing.gridGap),
@@ -55,6 +56,8 @@ public struct ControlsView: View {
         .onDisappear {
             flashTask?.cancel()
             flashTask = nil
+            pendingAuthTask?.cancel()
+            pendingAuthTask = nil
             isFlashingMatrixLEDs = false
         }
         .confirmationDialog(
@@ -63,10 +66,9 @@ public struct ControlsView: View {
             titleVisibility: .visible
         ) {
             Button("Open Tailgate", role: .destructive) {
-                Task {
-                    if await store.verifyDeviceAuthIfNeeded(reason: "Authenticate to open the power tailgate.") {
-                        store.setTailgate(open: true)
-                    }
+                pendingAuthTask?.cancel()
+                pendingAuthTask = store.performDeviceAuthenticatedAction(reason: "Authenticate to open the power tailgate.") {
+                    store.setTailgate(open: true)
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -79,10 +81,9 @@ public struct ControlsView: View {
             titleVisibility: .visible
         ) {
             Button("Unlatch Frunk", role: .destructive) {
-                Task {
-                    if await store.verifyDeviceAuthIfNeeded(reason: "Authenticate to unlatch the front trunk.") {
-                        store.setFrunk(open: true)
-                    }
+                pendingAuthTask?.cancel()
+                pendingAuthTask = store.performDeviceAuthenticatedAction(reason: "Authenticate to unlatch the front trunk.") {
+                    store.setFrunk(open: true)
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -95,10 +96,9 @@ public struct ControlsView: View {
             titleVisibility: .visible
         ) {
             Button("Vent Windows", role: .destructive) {
-                Task {
-                    if await store.verifyDeviceAuthIfNeeded(reason: "Authenticate to vent all vehicle windows.") {
-                        store.toggleWindowsVented()
-                    }
+                pendingAuthTask?.cancel()
+                pendingAuthTask = store.performDeviceAuthenticatedAction(reason: "Authenticate to vent all vehicle windows.") {
+                    store.setWindows(vented: true)
                 }
             }
             Button("Cancel", role: .cancel) {}

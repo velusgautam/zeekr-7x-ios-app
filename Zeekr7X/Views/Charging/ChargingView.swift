@@ -43,14 +43,12 @@ public struct ChargingView: View {
         isDraggingLimit ? draftLimitPercent : store.state.chargeLimitPercent
     }
 
-    /// Real-world estimated range at a given target SoC, derived strictly from the vehicle's
-    /// live reported range and current charge level rather than hypothetical WLTP figures.
     private func estimatedRealRangeKm(for targetPercent: Int) -> Int? {
-        let currentSoc = store.state.stateOfChargePercent
-        let currentRange = store.state.estimatedRangeKm
-        guard currentSoc > 0, currentRange > 0 else { return nil }
-        let kmPerPercent = Double(currentRange) / Double(currentSoc)
-        return Int((kmPerPercent * Double(targetPercent)).rounded())
+        ChargingPresentation.estimatedRealRangeKm(
+            for: targetPercent,
+            currentSoc: store.state.stateOfChargePercent,
+            currentRangeKm: store.state.estimatedRangeKm
+        )
     }
 
     public var body: some View {
@@ -137,7 +135,8 @@ public struct ChargingView: View {
             draftLimitPercent = store.state.chargeLimitPercent
             updatePulseAnimation(isCharging: store.state.isCharging)
             syncScheduleDraftsFromStore()
-            if draftTripDate <= Date() {
+            draftTripMinDate = Date()
+            if draftTripDate <= draftTripMinDate {
                 draftTripDate = Self.defaultNextTripDate()
             }
         }
@@ -213,14 +212,10 @@ public struct ChargingView: View {
 
     private var headerStatusBadge: some View {
         let badge = VehicleStateMachine.chargingHeaderBadge(for: store.state)
-        let tint: Color = {
-            switch badge.tone {
-            case .chargingBlue: return palette.chargingBlue
-            case .pine: return palette.accentPine
-            case .heatAmber: return palette.heatAccent
-            case .neutral: return badge.isHighlighted ? palette.textPrimary : palette.textTertiary
-            }
-        }()
+        let toneColors = palette.toneColors(for: badge.tone)
+        let tint: Color = badge.tone == .neutral
+            ? (badge.isHighlighted ? palette.textPrimary : palette.textTertiary)
+            : toneColors.fg
 
         return NordicStatusPill(
             text: badge.title,
@@ -624,344 +619,27 @@ public struct ChargingView: View {
         let headerTitle = queue.count > 1 ? "Scheduled Trips" : "Scheduled Trip"
 
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Button {
-                    withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
-                        isEditingTravelPlan.toggle()
-                    }
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "calendar")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(masterIsOn ? palette.accentPine : palette.textSecondary)
-                            .frame(width: 24)
-
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 6) {
-                                Text(headerTitle)
-                                    .font(.system(size: 14.5, weight: .semibold))
-                                    .foregroundStyle(palette.textPrimary)
-
-                                if !queue.isEmpty {
-                                    Text("\(queue.count)")
-                                        .font(.system(size: 10.5, weight: .semibold))
-                                        .nordicTabular()
-                                        .lineLimit(1)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                        .foregroundStyle(masterIsOn ? palette.accentPine : palette.textSecondary)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 1.5)
-                                        .background(
-                                            Capsule(style: .continuous)
-                                                .fill(masterIsOn ? palette.accentPineSoft : palette.bgSurface)
-                                        )
-                                }
-
-                                Image(systemName: isEditingTravelPlan ? "chevron.up" : "chevron.down")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(palette.textTertiary)
-                            }
-
-                            if let nextTrip {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack(spacing: 5) {
-                                        Text("\(nextTrip.formattedDateLabel) · \(nextTrip.timeHHMM)")
-                                            .font(.system(size: 12.5, weight: .regular))
-                                            .nordicTabular()
-                                            .foregroundStyle(masterIsOn ? palette.accentPine : palette.textTertiary)
-                                            .lineLimit(1)
-                                            .minimumScaleFactor(0.85)
-
-                                        if queue.count > 1 {
-                                            Text("+\(queue.count - 1)")
-                                                .font(.system(size: 10.5, weight: .semibold))
-                                                .nordicTabular()
-                                                .lineLimit(1)
-                                                .fixedSize(horizontal: true, vertical: false)
-                                                .foregroundStyle(palette.textSecondary)
-                                        }
-                                    }
-
-                                    if nextTrip.batteryPreconditioning || nextTrip.acPreconditioning || nextTrip.steeringWheelHeating {
-                                        HStack(spacing: 4) {
-                                            if nextTrip.batteryPreconditioning {
-                                                scheduleMicroBadge(
-                                                    text: "Battery",
-                                                    foreground: palette.accentPine,
-                                                    background: palette.accentPineSoft
-                                                )
-                                            }
-                                            if nextTrip.acPreconditioning {
-                                                scheduleMicroBadge(text: "AC", foreground: palette.chargingBlue, background: palette.chargingBlueSoft)
-                                            }
-                                            if nextTrip.steeringWheelHeating {
-                                                scheduleMicroBadge(text: "Wheel", foreground: palette.heatAccent, background: palette.heatAccentSoft)
-                                            }
-                                        }
-                                    }
-                                }
-                            } else if !queue.isEmpty {
-                                Text("\(queue.count) scheduled · Paused")
-                                    .font(.system(size: 12.5, weight: .regular))
-                                    .nordicTabular()
-                                    .foregroundStyle(palette.textTertiary)
-                                    .lineLimit(1)
-                            } else if plan.isEnabled {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("\(plan.dayLabel) · \(plan.departureTime)")
-                                        .font(.system(size: 12.5, weight: .regular))
-                                        .nordicTabular()
-                                        .foregroundStyle(palette.accentPine)
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.85)
-
-                                    if plan.batteryPreconditioning || plan.acPreconditioning || plan.steeringWheelHeating {
-                                        HStack(spacing: 4) {
-                                            if plan.batteryPreconditioning {
-                                                scheduleMicroBadge(
-                                                    text: "Battery",
-                                                    foreground: palette.accentPine,
-                                                    background: palette.accentPineSoft
-                                                )
-                                            }
-                                            if plan.acPreconditioning {
-                                                scheduleMicroBadge(text: "AC", foreground: palette.chargingBlue, background: palette.chargingBlueSoft)
-                                            }
-                                            if plan.steeringWheelHeating {
-                                                scheduleMicroBadge(text: "Wheel", foreground: palette.heatAccent, background: palette.heatAccentSoft)
-                                            }
-                                        }
-                                    }
-                                }
-                            } else {
-                                Text("Tap to schedule specific dates")
-                                    .font(.system(size: 12.5, weight: .regular))
-                                    .foregroundStyle(palette.textTertiary)
-                                    .lineLimit(1)
-                            }
-                            if let confirmedAt = store.lastConfirmedCarTripSyncAt, !queue.isEmpty, store.futureTripsMasterEnabled {
-                                Text("Confirmed on car · \(confirmedAt, style: .relative) ago")
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .nordicTabular()
-                                    .foregroundStyle(palette.textTertiary)
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(isEditingTravelPlan ? "Expanded" : "Collapsed")
-                .accessibilityHint("Tap to show or hide scheduled trips")
-
-                // Master Parent Switch — enables or disables queued departure conditioning in one tap
-                Toggle("Scheduled trip conditioning", isOn: Binding(
-                    get: {
-                        queue.isEmpty ? store.state.travelPlan.isEnabled : store.futureTripsMasterEnabled
-                    },
-                    set: { enabled in
-                        if !queue.isEmpty {
-                            store.setFutureTripsMasterEnabled(enabled)
-                        } else if enabled {
-                            withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
-                                draftTripMinDate = Date()
-                                if draftTripDate <= draftTripMinDate {
-                                    draftTripDate = Self.defaultNextTripDate()
-                                }
-                                isEditingTravelPlan = true
-                            }
-                        } else {
-                            var updated = store.state.travelPlan
-                            updated.isEnabled = false
-                            updated.scheduleList = []
-                            store.setTravelPlan(updated)
-                        }
-                    }
-                ))
-                .labelsHidden()
-                .tint(palette.accentPine)
-            }
+            scheduledTripHeader(
+                plan: plan,
+                queue: queue,
+                nextTrip: nextTrip,
+                masterIsOn: masterIsOn,
+                headerTitle: headerTitle
+            )
 
             if isEditingTravelPlan {
                 NordicHairline()
 
-                // Section A: Queued Future Trips List
                 if !queue.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(Array(queue.enumerated()), id: \.element.id) { idx, trip in
-                            queuedTripRow(trip: trip)
-
-                            if idx < queue.count - 1 {
-                                NordicHairline(inset: 10)
-                            }
-                        }
-                    }
-                    .background(
-                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                            .fill(palette.bgSurface)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                            .strokeBorder(palette.borderHairline, lineWidth: 1)
-                    )
+                    scheduledTripQueueSection(queue: queue)
                 }
 
-                // Section B: Add Specific Future Date Composer
-                VStack(alignment: .leading, spacing: 10) {
-                    NordicSectionHeader(title: "ADD FUTURE TRIP")
-
-                    HStack(spacing: 8) {
-                        Text("Departure")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
-                        Spacer()
-                        DatePicker(
-                            "Departure date and time",
-                            selection: $draftTripDate,
-                            in: draftTripMinDate...,
-                            displayedComponents: [.date, .hourAndMinute]
-                        )
-                        .labelsHidden()
-                    }
-
-                    Toggle(isOn: $draftTripRepeatWeekly) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Repeat every \(composerWeekdayLabel)")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(palette.textPrimary)
-                            Text(draftTripRepeatWeekly ? "Keeps active every week" : "One-off date · Auto-removes after departure")
-                                .font(.system(size: 11, weight: .regular))
-                                .foregroundStyle(palette.textTertiary)
-                        }
-                    }
-                    .tint(palette.accentPine)
-
-                    // Parent + Indented Child Pre-Trip Options Checklist
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button {
-                            let target = !allSelected
-                            withAnimation(NordicAnimation.nordicEase(duration: 0.2)) {
-                                draftTripBatteryPrecond = target
-                                draftTripAC = target
-                                draftTripWheelHeat = target
-                            }
-                        } label: {
-                            HStack(spacing: 10) {
-                                nordicCheckbox(isChecked: allSelected, isIndeterminate: someSelected)
-
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text("Pre-Trip Conditioning")
-                                        .font(.system(size: 13.5, weight: .semibold))
-                                        .foregroundStyle(palette.textPrimary)
-                                    Text("Enable or disable all preselected options together")
-                                        .font(.system(size: 11, weight: .regular))
-                                        .foregroundStyle(palette.textTertiary)
-                                }
-
-                                Spacer(minLength: 6)
-
-                                Text("\(selectedCount)/3")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .nordicTabular()
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .foregroundStyle(selectedCount > 0 ? palette.accentPine : palette.textTertiary)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 3)
-                                    .background(
-                                        Capsule(style: .continuous)
-                                            .fill(selectedCount > 0 ? palette.accentPineSoft : palette.bgElevated)
-                                    )
-                            }
-                            .padding(.vertical, 4)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-
-                        HStack(alignment: .top, spacing: 12) {
-                            Rectangle()
-                                .fill(palette.borderSubtle)
-                                .frame(width: 1.5)
-                                .padding(.leading, 9)
-                                .padding(.vertical, 6)
-
-                            VStack(alignment: .leading, spacing: 8) {
-                                tripOptionCheckboxRow(
-                                    isSelected: $draftTripBatteryPrecond,
-                                    badgeText: "Battery",
-                                    badgeForeground: palette.accentPine,
-                                    badgeBackground: palette.accentPineSoft,
-                                    title: "Battery Preconditioning",
-                                    subtitle: "Default · Optimal pack temp before departure"
-                                )
-
-                                tripOptionCheckboxRow(
-                                    isSelected: $draftTripAC,
-                                    badgeText: "AC",
-                                    badgeForeground: palette.chargingBlue,
-                                    badgeBackground: palette.chargingBlueSoft,
-                                    title: "Cabin Preconditioning",
-                                    subtitle: "Heat or cool cabin to target temperature"
-                                )
-
-                                tripOptionCheckboxRow(
-                                    isSelected: $draftTripWheelHeat,
-                                    badgeText: "Wheel",
-                                    badgeForeground: palette.heatAccent,
-                                    badgeBackground: palette.heatAccentSoft,
-                                    title: "Steering Wheel Heating",
-                                    subtitle: "Warm steering rim alongside departure plan"
-                                )
-                            }
-                        }
-                    }
-                    .padding(12)
-                    .background(
-                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                            .fill(palette.bgSurface)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                            .strokeBorder(palette.borderHairline, lineWidth: 1)
-                    )
-
-                    Button {
-                        withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
-                            store.addFutureTrip(
-                                departureDate: draftTripDate,
-                                batteryPreconditioning: draftTripBatteryPrecond,
-                                acPreconditioning: draftTripAC,
-                                steeringWheelHeating: draftTripWheelHeat,
-                                repeatWeekly: draftTripRepeatWeekly
-                            )
-                            draftTripDate = Self.defaultNextTripDate()
-                            draftTripRepeatWeekly = false
-                        }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.system(size: 13.5, weight: .semibold))
-                            Text("Add Scheduled Trip")
-                                .font(.system(size: 14, weight: .semibold))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(palette.accentPine)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .background(
-                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                                .fill(palette.accentPineSoft)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                                .strokeBorder(palette.accentPineBorder, lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(NordicPressScaleStyle())
-                    .disabled(selectedCount == 0 || draftTripDate <= Date())
-                    .opacity((selectedCount == 0 || draftTripDate <= Date()) ? 0.45 : 1.0)
-                }
+                scheduledTripComposerSection(
+                    selectedCount: selectedCount,
+                    allSelected: allSelected,
+                    someSelected: someSelected,
+                    composerWeekdayLabel: composerWeekdayLabel
+                )
 
                 // Section C: Concise Auto-Promotion Note
                 Text("Trips within 7 days arm natively on your Zeekr 7X via weekday schedule slots. Later dates stay queued, auto-sync in the background, and past dates are removed automatically.")
@@ -972,6 +650,365 @@ public struct ChargingView: View {
         }
         .padding(16)
         .nordicCard()
+    }
+
+    private func scheduledTripHeader(
+        plan: TravelSchedulePlan,
+        queue: [FutureTripSchedule],
+        nextTrip: FutureTripSchedule?,
+        masterIsOn: Bool,
+        headerTitle: String
+    ) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
+                    isEditingTravelPlan.toggle()
+                    if isEditingTravelPlan {
+                        draftTripMinDate = Date()
+                        if draftTripDate <= draftTripMinDate {
+                            draftTripDate = Self.defaultNextTripDate()
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(masterIsOn ? palette.accentPine : palette.textSecondary)
+                        .frame(width: 24)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(headerTitle)
+                                .font(.system(size: 14.5, weight: .semibold))
+                                .foregroundStyle(palette.textPrimary)
+
+                            if !queue.isEmpty {
+                                Text("\(queue.count)")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .nordicTabular()
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .foregroundStyle(masterIsOn ? palette.accentPine : palette.textSecondary)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1.5)
+                                    .background(
+                                        Capsule(style: .continuous)
+                                            .fill(masterIsOn ? palette.accentPineSoft : palette.bgSurface)
+                                    )
+                            }
+
+                            Image(systemName: isEditingTravelPlan ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(palette.textTertiary)
+                        }
+
+                        if let nextTrip {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 5) {
+                                    Text("\(nextTrip.formattedDateLabel) · \(nextTrip.timeHHMM)")
+                                        .font(.system(size: 12.5, weight: .regular))
+                                        .nordicTabular()
+                                        .foregroundStyle(masterIsOn ? palette.accentPine : palette.textTertiary)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
+
+                                    if queue.count > 1 {
+                                        Text("+\(queue.count - 1)")
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                            .nordicTabular()
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                            .foregroundStyle(palette.textSecondary)
+                                    }
+                                }
+
+                                if nextTrip.batteryPreconditioning || nextTrip.acPreconditioning || nextTrip.steeringWheelHeating {
+                                    HStack(spacing: 4) {
+                                        if nextTrip.batteryPreconditioning {
+                                            scheduleMicroBadge(
+                                                text: "Battery",
+                                                foreground: palette.accentPine,
+                                                background: palette.accentPineSoft
+                                            )
+                                        }
+                                        if nextTrip.acPreconditioning {
+                                            scheduleMicroBadge(text: "AC", foreground: palette.chargingBlue, background: palette.chargingBlueSoft)
+                                        }
+                                        if nextTrip.steeringWheelHeating {
+                                            scheduleMicroBadge(text: "Wheel", foreground: palette.heatAccent, background: palette.heatAccentSoft)
+                                        }
+                                    }
+                                }
+                            }
+                        } else if !queue.isEmpty {
+                            Text("\(queue.count) scheduled · Paused")
+                                .font(.system(size: 12.5, weight: .regular))
+                                .nordicTabular()
+                                .foregroundStyle(palette.textTertiary)
+                                .lineLimit(1)
+                        } else if plan.isEnabled {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(plan.dayLabel) · \(plan.departureTime)")
+                                    .font(.system(size: 12.5, weight: .regular))
+                                    .nordicTabular()
+                                    .foregroundStyle(palette.accentPine)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+
+                                if plan.batteryPreconditioning || plan.acPreconditioning || plan.steeringWheelHeating {
+                                    HStack(spacing: 4) {
+                                        if plan.batteryPreconditioning {
+                                            scheduleMicroBadge(
+                                                text: "Battery",
+                                                foreground: palette.accentPine,
+                                                background: palette.accentPineSoft
+                                            )
+                                        }
+                                        if plan.acPreconditioning {
+                                            scheduleMicroBadge(text: "AC", foreground: palette.chargingBlue, background: palette.chargingBlueSoft)
+                                        }
+                                        if plan.steeringWheelHeating {
+                                            scheduleMicroBadge(text: "Wheel", foreground: palette.heatAccent, background: palette.heatAccentSoft)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Text("Tap to schedule specific dates")
+                                .font(.system(size: 12.5, weight: .regular))
+                                .foregroundStyle(palette.textTertiary)
+                                .lineLimit(1)
+                        }
+                        if let confirmedAt = store.lastConfirmedCarTripSyncAt, !queue.isEmpty, store.futureTripsMasterEnabled {
+                            Text("Confirmed on car · \(confirmedAt, style: .relative) ago")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .nordicTabular()
+                                .foregroundStyle(palette.textTertiary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isEditingTravelPlan ? "Expanded" : "Collapsed")
+            .accessibilityHint("Tap to show or hide scheduled trips")
+
+            // Master Parent Switch — enables or disables queued departure conditioning in one tap
+            Toggle("Scheduled trip conditioning", isOn: Binding(
+                get: {
+                    queue.isEmpty ? store.state.travelPlan.isEnabled : store.futureTripsMasterEnabled
+                },
+                set: { enabled in
+                    if !queue.isEmpty {
+                        store.setFutureTripsMasterEnabled(enabled)
+                    } else if enabled {
+                        withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
+                            draftTripMinDate = Date()
+                            if draftTripDate <= draftTripMinDate {
+                                draftTripDate = Self.defaultNextTripDate()
+                            }
+                            isEditingTravelPlan = true
+                        }
+                    } else {
+                        var updated = store.state.travelPlan
+                        updated.isEnabled = false
+                        updated.scheduleList = []
+                        store.setTravelPlan(updated, syncedSignature: "OFF")
+                    }
+                }
+            ))
+            .labelsHidden()
+            .tint(palette.accentPine)
+        }
+    }
+
+    private func scheduledTripQueueSection(queue: [FutureTripSchedule]) -> some View {
+        // Section A: Queued Future Trips List
+        VStack(spacing: 0) {
+            ForEach(Array(queue.enumerated()), id: \.element.id) { idx, trip in
+                queuedTripRow(trip: trip)
+
+                if idx < queue.count - 1 {
+                    NordicHairline(inset: 10)
+                }
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                .fill(palette.bgSurface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                .strokeBorder(palette.borderHairline, lineWidth: 1)
+        )
+    }
+
+    private func scheduledTripComposerSection(
+        selectedCount: Int,
+        allSelected: Bool,
+        someSelected: Bool,
+        composerWeekdayLabel: String
+    ) -> some View {
+        // Section B: Add Specific Future Date Composer
+        VStack(alignment: .leading, spacing: 10) {
+            NordicSectionHeader(title: "ADD FUTURE TRIP")
+
+            HStack(spacing: 8) {
+                Text("Departure")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+                Spacer()
+                DatePicker(
+                    "Departure date and time",
+                    selection: $draftTripDate,
+                    in: draftTripMinDate...,
+                    displayedComponents: [.date, .hourAndMinute]
+                )
+                .labelsHidden()
+            }
+
+            Toggle(isOn: $draftTripRepeatWeekly) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Repeat every \(composerWeekdayLabel)")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.textPrimary)
+                    Text(draftTripRepeatWeekly ? "Keeps active every week" : "One-off date · Auto-removes after departure")
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(palette.textTertiary)
+                }
+            }
+            .tint(palette.accentPine)
+
+            // Parent + Indented Child Pre-Trip Options Checklist
+            VStack(alignment: .leading, spacing: 8) {
+                Button {
+                    let target = !allSelected
+                    withAnimation(NordicAnimation.nordicEase(duration: 0.2)) {
+                        draftTripBatteryPrecond = target
+                        draftTripAC = target
+                        draftTripWheelHeat = target
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        nordicCheckbox(isChecked: allSelected, isIndeterminate: someSelected)
+
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Pre-Trip Conditioning")
+                                .font(.system(size: 13.5, weight: .semibold))
+                                .foregroundStyle(palette.textPrimary)
+                            Text("Enable or disable all preselected options together")
+                                .font(.system(size: 11, weight: .regular))
+                                .foregroundStyle(palette.textTertiary)
+                        }
+
+                        Spacer(minLength: 6)
+
+                        Text("\(selectedCount)/3")
+                            .font(.system(size: 11, weight: .semibold))
+                            .nordicTabular()
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(selectedCount > 0 ? palette.accentPine : palette.textTertiary)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(selectedCount > 0 ? palette.accentPineSoft : palette.bgElevated)
+                            )
+                    }
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(allSelected ? "All selected" : (someSelected ? "Partially selected" : "None selected"))
+                .accessibilityAddTraits(allSelected ? .isSelected : [])
+
+                HStack(alignment: .top, spacing: 12) {
+                    Rectangle()
+                        .fill(palette.borderSubtle)
+                        .frame(width: 1.5)
+                        .padding(.leading, 9)
+                        .padding(.vertical, 6)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        tripOptionCheckboxRow(
+                            isSelected: $draftTripBatteryPrecond,
+                            badgeText: "Battery",
+                            badgeForeground: palette.accentPine,
+                            badgeBackground: palette.accentPineSoft,
+                            title: "Battery Preconditioning",
+                            subtitle: "Default · Optimal pack temp before departure"
+                        )
+
+                        tripOptionCheckboxRow(
+                            isSelected: $draftTripAC,
+                            badgeText: "AC",
+                            badgeForeground: palette.chargingBlue,
+                            badgeBackground: palette.chargingBlueSoft,
+                            title: "Cabin Preconditioning",
+                            subtitle: "Heat or cool cabin to target temperature"
+                        )
+
+                        tripOptionCheckboxRow(
+                            isSelected: $draftTripWheelHeat,
+                            badgeText: "Wheel",
+                            badgeForeground: palette.heatAccent,
+                            badgeBackground: palette.heatAccentSoft,
+                            title: "Steering Wheel Heating",
+                            subtitle: "Warm steering rim alongside departure plan"
+                        )
+                    }
+                }
+            }
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                    .fill(palette.bgSurface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                    .strokeBorder(palette.borderHairline, lineWidth: 1)
+            )
+
+            Button {
+                withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
+                    store.addFutureTrip(
+                        departureDate: draftTripDate,
+                        batteryPreconditioning: draftTripBatteryPrecond,
+                        acPreconditioning: draftTripAC,
+                        steeringWheelHeating: draftTripWheelHeat,
+                        repeatWeekly: draftTripRepeatWeekly
+                    )
+                    draftTripDate = Self.defaultNextTripDate()
+                    draftTripRepeatWeekly = false
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 13.5, weight: .semibold))
+                    Text("Add Scheduled Trip")
+                        .font(.system(size: 14, weight: .semibold))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(palette.accentPine)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                        .fill(palette.accentPineSoft)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                        .strokeBorder(palette.accentPineBorder, lineWidth: 1)
+                )
+            }
+            .buttonStyle(NordicPressScaleStyle())
+            .disabled(selectedCount == 0 || draftTripDate <= Date())
+            .opacity((selectedCount == 0 || draftTripDate <= Date()) ? 0.45 : 1.0)
+        }
     }
 
     private func queuedTripRow(trip: FutureTripSchedule) -> some View {
@@ -1085,6 +1122,8 @@ public struct ChargingView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityValue(isSelected.wrappedValue ? "Selected" : "Not selected")
+        .accessibilityAddTraits(isSelected.wrappedValue ? .isSelected : [])
     }
 
     private func nordicCheckbox(isChecked: Bool, isIndeterminate: Bool) -> some View {
@@ -1168,11 +1207,7 @@ public struct ChargingView: View {
                 Spacer(minLength: 4)
 
                 VStack(alignment: .trailing, spacing: 6) {
-                    Text(
-                        limit <= 80
-                            ? "Daily Optimal Zone"
-                            : (limit <= 90 ? "Extended Zone" : "Full Trip Zone")
-                    )
+                    Text(ChargingPresentation.chargeZoneLabel(for: limit))
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(limit <= 80 ? palette.accentPine : palette.heatAccent)
                     .lineLimit(1)
@@ -1329,6 +1364,8 @@ public struct ChargingView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityValue(isEditingChargingPlan ? "Expanded" : "Collapsed")
+                .accessibilityHint("Tap to show or hide scheduled charging window")
 
                 Toggle("Scheduled charging", isOn: Binding(
                     get: { store.state.chargingPlan.isEnabled },
@@ -1377,7 +1414,7 @@ public struct ChargingView: View {
                 Button {
                     let startHHMM = Self.hhmmString(from: draftChargeStart)
                     let endHHMM = Self.hhmmString(from: draftChargeEnd)
-                    guard startHHMM != endHHMM else {
+                    guard ChargingPresentation.isValidWindow(start: draftChargeStart, end: draftChargeEnd) else {
                         showChargingWindowError = true
                         return
                     }
@@ -1429,26 +1466,15 @@ public struct ChargingView: View {
     // MARK: - Time Parsing Helpers
 
     private static func defaultNextTripDate() -> Date {
-        let calendar = Calendar.current
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: Date()) ?? Date()
-        var comps = calendar.dateComponents([.year, .month, .day], from: tomorrow)
-        comps.hour = 8
-        comps.minute = 0
-        comps.second = 0
-        return calendar.date(from: comps) ?? tomorrow
+        ChargingPresentation.defaultNextTripDate()
     }
 
     private static func dateFromHHMM(_ hhmm: String) -> Date {
-        let parts = hhmm.split(separator: ":").compactMap { Int($0) }
-        var comps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
-        comps.hour = parts.count == 2 ? parts[0] : 8
-        comps.minute = parts.count == 2 ? parts[1] : 0
-        return Calendar.current.date(from: comps) ?? Date()
+        ChargingPresentation.parseHHMM(hhmm)
     }
 
     private static func hhmmString(from date: Date) -> String {
-        let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
-        return String(format: "%02d:%02d", comps.hour ?? 8, comps.minute ?? 0)
+        ChargingPresentation.formatHHMM(date)
     }
 }
 

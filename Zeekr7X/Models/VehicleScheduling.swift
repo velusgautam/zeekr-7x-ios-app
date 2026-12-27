@@ -251,17 +251,20 @@ public struct FutureTripSchedule: Equatable, Codable, Sendable, Identifiable {
     }
 
     /// 6.5-day window guarantees a same-weekday schedule 7+ days out never collides early,
-    /// including future-dated `repeatWeekly` series whose first occurrence is more than 6.5 days away.
-    public func isWithinCarWindow(relativeTo now: Date = Date()) -> Bool {
+    /// including `repeatWeekly` series whose next occurrence is more than 6.5 days away.
+    public func isWithinCarWindow(relativeTo now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        let horizon = now.addingTimeInterval(156 * 3600)
         if repeatWeekly {
-            return departureDate <= now.addingTimeInterval(156 * 3600)
+            let next = nextOccurrence(relativeTo: now, calendar: calendar)
+            return next <= horizon
         }
         return departureDate >= now.addingTimeInterval(-Self.graceWindowSeconds)
-            && departureDate <= now.addingTimeInterval(156 * 3600)
+            && departureDate <= horizon
     }
 
     /// Next wall-clock occurrence used for chronological sorting and car promotion.
-    /// Applies a consistent 15-minute grace window on both week 1 and subsequent weekly occurrences.
+    /// Applies a consistent inclusive 15-minute grace window on both week 1 and subsequent weeks,
+    /// and skips duplicate DST fall-back hours on the same calendar day.
     public func nextOccurrence(relativeTo now: Date = Date(), calendar: Calendar = .current) -> Date {
         let graceCutoff = now.addingTimeInterval(-Self.graceWindowSeconds)
         if !repeatWeekly || departureDate >= graceCutoff {
@@ -274,11 +277,25 @@ public struct FutureTripSchedule: Equatable, Codable, Sendable, Identifiable {
         searchComps.hour = timeComps.hour
         searchComps.minute = timeComps.minute
         searchComps.second = 0
-        return calendar.nextDate(
-            after: graceCutoff,
+        // Subtract 1 microsecond/second so the boundary `== graceCutoff` behaves inclusively.
+        let searchStart = graceCutoff.addingTimeInterval(-0.001)
+        guard let candidate = calendar.nextDate(
+            after: searchStart,
             matching: searchComps,
             matchingPolicy: .nextTimePreservingSmallerComponents
-        ) ?? departureDate
+        ) else {
+            return departureDate
+        }
+        // Guard against DST fall-back repeating the same wall-clock hour on the same day,
+        // without skipping the normal 15-minute grace window on non-DST occurrences.
+        let dstOffsetAtCutoff = calendar.timeZone.daylightSavingTimeOffset(for: graceCutoff)
+        let dstOffsetAtCandidate = calendar.timeZone.daylightSavingTimeOffset(for: candidate)
+        if dstOffsetAtCandidate < dstOffsetAtCutoff,
+           calendar.isDate(candidate, inSameDayAs: graceCutoff),
+           let nextWeek = calendar.date(byAdding: .day, value: 7, to: candidate) {
+            return nextWeek
+        }
+        return candidate
     }
 
     public func formattedDateLabel(relativeTo now: Date = Date(), calendar: Calendar = .current) -> String {
@@ -319,7 +336,7 @@ public enum TripOrchestrator {
               trip.isEnabled,
               trip.hasAnyOption,
               !trip.isExpired(relativeTo: now),
-              trip.isWithinCarWindow(relativeTo: now)
+              trip.isWithinCarWindow(relativeTo: now, calendar: calendar)
         else {
             return false
         }
@@ -329,7 +346,7 @@ public enum TripOrchestrator {
                 $0.isEnabled
                     && $0.hasAnyOption
                     && !$0.isExpired(relativeTo: now)
-                    && $0.isWithinCarWindow(relativeTo: now)
+                    && $0.isWithinCarWindow(relativeTo: now, calendar: calendar)
             }
             .sorted { $0.nextOccurrence(relativeTo: now, calendar: calendar) < $1.nextOccurrence(relativeTo: now, calendar: calendar) }
 
@@ -353,7 +370,7 @@ public enum TripOrchestrator {
                 $0.isEnabled
                     && $0.hasAnyOption
                     && !$0.isExpired(relativeTo: now)
-                    && $0.isWithinCarWindow(relativeTo: now)
+                    && $0.isWithinCarWindow(relativeTo: now, calendar: calendar)
             }
             .sorted { $0.nextOccurrence(relativeTo: now, calendar: calendar) < $1.nextOccurrence(relativeTo: now, calendar: calendar) }
 
@@ -368,16 +385,22 @@ public enum TripOrchestrator {
             return (nil, "OFF")
         }
 
+        func formatHHMM(from date: Date) -> String {
+            let comps = calendar.dateComponents([.hour, .minute], from: date)
+            return String(format: "%02d:%02d", comps.hour ?? 8, comps.minute ?? 0)
+        }
+
         var seenDays = Set<String>()
         var slots: [TravelScheduleSlot] = []
         for trip in inWindowSorted {
-            let day = trip.isoWeekdayString(calendar: calendar)
+            let occurrence = trip.nextOccurrence(relativeTo: now, calendar: calendar)
+            let day = TravelScheduleSlot.isoWeekdayString(for: occurrence, calendar: calendar)
             guard !seenDays.contains(day) else { continue }
             seenDays.insert(day)
             slots.append(
                 TravelScheduleSlot(
                     day: day,
-                    startTime: trip.timeHHMM(calendar: calendar),
+                    startTime: formatHHMM(from: occurrence),
                     timerActivation: "1"
                 )
             )
@@ -390,7 +413,7 @@ public enum TripOrchestrator {
         let plan = TravelSchedulePlan(
             isEnabled: soonest.hasAnyOption,
             dayLabel: soonest.formattedDateLabel(relativeTo: now, calendar: calendar),
-            departureTime: soonest.timeHHMM(calendar: calendar),
+            departureTime: formatHHMM(from: soonestOccurrence),
             scheduledTimeMs: soonestMs,
             batteryPreconditioning: soonest.batteryPreconditioning,
             acPreconditioning: soonest.acPreconditioning,
@@ -405,9 +428,26 @@ public enum TripOrchestrator {
         return (plan, sig)
     }
 
-    /// Compares the vehicle's actual reported travel plan against our desired plan so edits
-    /// made in the official Zeekr app or in-car screen are detected even when our local
-    /// signature matches.
+    private static func normalizeHHMM(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = trimmed.split(separator: ":")
+        guard parts.count >= 2,
+              let hour = Int(parts[0]), (0..<24).contains(hour),
+              let minute = Int(parts[1]), (0..<60).contains(minute)
+        else {
+            return trimmed
+        }
+        return String(format: "%02d:%02d", hour, minute)
+    }
+
+    private static func normalizeDay(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Int(trimmed).map(String.init) ?? trimmed
+    }
+
+    /// Compares the vehicle's actual reported travel plan against our desired plan while
+    /// tolerating harmless EU TSP wire-format variations (`08:00:00` vs `08:00`, `"01"` vs `"1"`,
+    /// and one-shot `scheduledTime` readbacks that omit `scheduleList`).
     public static func carPlanMatchesDesired(
         carPlan: TravelSchedulePlan,
         desiredPlan: TravelSchedulePlan
@@ -416,7 +456,7 @@ public enum TripOrchestrator {
         if !desiredPlan.isEnabled {
             return true
         }
-        guard carPlan.departureTime == desiredPlan.departureTime,
+        guard normalizeHHMM(carPlan.departureTime) == normalizeHHMM(desiredPlan.departureTime),
               carPlan.batteryPreconditioning == desiredPlan.batteryPreconditioning,
               carPlan.acPreconditioning == desiredPlan.acPreconditioning,
               carPlan.steeringWheelHeating == desiredPlan.steeringWheelHeating
@@ -425,12 +465,19 @@ public enum TripOrchestrator {
         }
         let normalizedCarSlots = carPlan.scheduleList
             .filter { $0.timerActivation == "1" }
-            .map { "\($0.day.trimmingCharacters(in: .whitespacesAndNewlines))@\($0.startTime.trimmingCharacters(in: .whitespacesAndNewlines))" }
+            .map { "\(normalizeDay($0.day))@\(normalizeHHMM($0.startTime))" }
             .sorted()
         let normalizedDesiredSlots = desiredPlan.scheduleList
             .filter { $0.timerActivation == "1" }
-            .map { "\($0.day.trimmingCharacters(in: .whitespacesAndNewlines))@\($0.startTime.trimmingCharacters(in: .whitespacesAndNewlines))" }
+            .map { "\(normalizeDay($0.day))@\(normalizeHHMM($0.startTime))" }
             .sorted()
+        if normalizedCarSlots.isEmpty && !carPlan.scheduledTimeMs.isEmpty {
+            guard normalizedDesiredSlots.count <= 1 else { return false }
+            if !desiredPlan.scheduledTimeMs.isEmpty {
+                return carPlan.scheduledTimeMs == desiredPlan.scheduledTimeMs
+            }
+            return true
+        }
         return normalizedCarSlots == normalizedDesiredSlots
     }
 }

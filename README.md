@@ -198,6 +198,7 @@ Zeekr7X/
 │   ├── Debug.xcconfig                 # Includes optional local gitignored Secrets.xcconfig (Debug only)
 │   ├── Release.xcconfig               # Excludes local Secrets.xcconfig
 │   └── zeekr_secrets.json.template    # Optional Debug-only JSON key template (real secrets gitignored)
+│   # Local templates (not shipped): Secrets.xcconfig.template, Local.xcconfig.template
 └── Resources/
     └── Assets.xcassets                # Minimalist AppIcon, LaunchBackground, studio vehicle renders
 ```
@@ -227,7 +228,7 @@ Select any iOS Simulator (e.g. **iPhone 16 Pro**) and press `Cmd + R`. The app l
 > **Use a dedicated secondary shared Zeekr account.** Zeekr's EU cloud enforces single-session logins per account—share your car in the official Zeekr app to a secondary email used **only** by this app (not shared with Home Assistant or other integrations) to prevent repeated sign-outs.
 
 > [!WARNING]
-> **Never share a Debug build created with real keys.** Enter your extracted signing keys directly in **Settings → EU Cloud** (stored in device-only iOS Keychain). `Secrets.xcconfig` and `zeekr_secrets.json` are excluded from Release builds and used only for local Debug development.
+> **Never share a Debug build created with real keys.** Enter your extracted signing keys directly in **Settings → EU Cloud** (stored in device-only iOS Keychain). `Secrets.xcconfig` and `zeekr_secrets.json` are excluded from Release builds and used only for local Debug development (note: Debug auto-import reads `zeekr_secrets.json` or Xcode scheme `ZEEKR_*` environment variables).
 
 1. Open **Settings → EU Cloud** in the app and enter your secondary EU account credentials, VIN, and locally extracted EU HMAC signing material (`hmac_access_key`, `hmac_secret_key`, `prod_secret`, `password_public_key`, `vin_key`, `vin_iv`) from [`Wysie/zeekr_key_extractor`](https://github.com/Wysie/zeekr_key_extractor).
 2. *(Optional, Debug-only)* Copy the template config files (both destination paths are `.gitignore`d and must **never** be committed):

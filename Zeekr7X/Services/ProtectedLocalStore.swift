@@ -11,8 +11,12 @@ import Foundation
 /// When callers supply an isolated non-standard `UserDefaults` suite (e.g. unit tests),
 /// reads and writes route directly to that suite to preserve deterministic test isolation.
 public enum ProtectedLocalStore {
-    private static let lock = NSLock()
+    private static let lock = NSRecursiveLock()
     private static let directoryName = "Zeekr7XProtected"
+
+    // Accessed only while holding `lock`. Allows unit tests to exercise the `.standard`
+    // file-backed path inside an isolated temporary directory without touching app data.
+    internal nonisolated(unsafe) static var baseDirectoryOverride: URL?
 
     /// Returns a deterministic SHA-256 hex digest for a normalized VIN so raw VINs
     /// are never stored as plaintext dictionary keys on disk.
@@ -80,14 +84,22 @@ public enum ProtectedLocalStore {
         }
     }
 
-    /// Runs an atomic read-modify-write closure protected by the store lock so concurrent
-    /// callers (e.g. App Intent + foreground app) do not drop updates.
+    /// Runs an atomic read-modify-write closure protected by a recursive lock so callers
+    /// (e.g. App Intent + foreground app, or `SentryLockEpisode.load` / `save`) may safely
+    /// invoke `loadData`, `saveData`, and `removeData` while holding `withLock`.
     public static func withLock<T>(_ operation: () throws -> T) rethrows -> T {
         try lock.withLock(operation)
     }
 
+    private static func resolvedBaseDirectory() -> URL? {
+        if let override = baseDirectoryOverride {
+            return override
+        }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    }
+
     private static func fileURL(forKey key: String) -> URL? {
-        guard let baseURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+        guard let baseURL = resolvedBaseDirectory() else {
             return nil
         }
         let sanitized = key.replacingOccurrences(of: "/", with: "_")
@@ -98,15 +110,22 @@ public enum ProtectedLocalStore {
     }
 
     private static func ensureProtectedDirectory() -> URL? {
-        guard let baseURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+        guard let baseURL = resolvedBaseDirectory() else {
             return nil
         }
         var dirURL = baseURL.appendingPathComponent(directoryName, isDirectory: true)
         do {
+            #if os(iOS)
+            let attributes: [FileAttributeKey: Any]? = [
+                .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication
+            ]
+            #else
+            let attributes: [FileAttributeKey: Any]? = nil
+            #endif
             try FileManager.default.createDirectory(
                 at: dirURL,
                 withIntermediateDirectories: true,
-                attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+                attributes: attributes
             )
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
@@ -130,7 +149,7 @@ public enum ProtectedLocalStore {
             #endif
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
-            try targetURL.setResourceValues(values)
+            try? targetURL.setResourceValues(values)
             return true
         } catch {
             return false

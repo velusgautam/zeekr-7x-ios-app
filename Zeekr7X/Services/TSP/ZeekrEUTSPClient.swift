@@ -543,7 +543,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
                 throw ZeekrAPIError.sessionExpired
             } catch ZeekrAPIError.unauthenticated {
                 throw ZeekrAPIError.unauthenticated
-            } catch ZeekrAPIError.commandRejected(let code, let reason) where code == "079025" {
+            } catch ZeekrAPIError.commandRejected(let code, let reason) where code == "079025" || code == "079001" {
                 throw ZeekrAPIError.commandRejected(code: code, reason: reason)
             } catch {
                 let fallbackRequest = try buildSignedRequest(
@@ -694,12 +694,11 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
             throw CancellationError()
         } catch ZeekrAPIError.commandRejected(let code, _) where code == "079001" {
             isOnlineHeartbeatUnsupported = true
-        } catch ZeekrAPIError.sessionExpired {
-            throw ZeekrAPIError.sessionExpired
         } catch ZeekrAPIError.httpStatus(let status, _) where status == 403 || status == 404 {
             isOnlineHeartbeatUnsupported = true
         } catch {
-            // Best-effort online registration; never block remote command dispatch.
+            // Best-effort online registration; never block remote command dispatch
+            // (including plain 401 on shared accounts — the main command handles real expiry).
         }
     }
 
@@ -731,10 +730,6 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
 
     public static func sanitizeJSONText(_ raw: String, isAuthEndpoint: Bool = false) -> String {
         ZeekrDiagnosticRedactor.sanitizeJSONText(raw, isAuthEndpoint: isAuthEndpoint)
-    }
-
-    public static func parseVehicleList(from data: Data) throws -> [DiscoveredVehicle] {
-        try ZeekrTSPWireCodec.parseVehicleList(from: data)
     }
 
     public static func parseEUTSPPayloads(
@@ -837,8 +832,9 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
 
         guard (200..<300).contains(statusCode) else {
             let rawBodyText = String(data: data, encoding: .utf8) ?? "<binary>"
-            let is079025 = envelopeHeader?.code == "079025" || rawBodyText.contains("079025")
-            let is079001 = statusCode == 401 && (envelopeHeader?.code == "079001" || rawBodyText.contains("079001"))
+            let structuredCode = envelopeHeader?.code
+            let is079025 = structuredCode == "079025"
+            let is079001 = statusCode == 401 && structuredCode == "079001"
             let sanitizedErrorBody = String(
                 ZeekrDiagnosticRedactor.sanitizeJSONText(rawBodyText, isAuthEndpoint: isAuthEndpoint).prefix(400)
             )
@@ -860,6 +856,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
                     statusCode: statusCode,
                     durationMs: durationMs,
                     isSuccess: false,
+                    tspCode: structuredCode,
                     summary: summary,
                     responsePreview: preview
                 )
@@ -898,6 +895,7 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
                     statusCode: statusCode,
                     durationMs: durationMs,
                     isSuccess: false,
+                    tspCode: envelopeHeader.code,
                     summary: summary,
                     responsePreview: preview
                 )

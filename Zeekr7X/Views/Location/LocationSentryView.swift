@@ -16,6 +16,7 @@ public struct LocationSentryView: View {
     @State private var sentryEyePulse = false
     @State private var isVisible = false
     @State private var showDisarmSentryConfirmation = false
+    @State private var pendingAuthTask: Task<Void, Never>?
     @State private var zonePendingDeletion: TrustedZone?
     @State private var zoneEditorMode: TrustedZoneEditorMode?
     @State private var isShowingExpandedMap = false
@@ -75,11 +76,18 @@ public struct LocationSentryView: View {
             titleVisibility: .visible
         ) {
             Button("Disarm Sentry Mode", role: .destructive) {
-                store.setSentry(armed: false)
+                pendingAuthTask?.cancel()
+                pendingAuthTask = store.performDeviceAuthenticatedAction(reason: "Authenticate to disarm Sentry Mode.") {
+                    store.setSentry(armed: false)
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This will stop 360° perimeter monitoring while your vehicle is parked.")
+        }
+        .onDisappear {
+            pendingAuthTask?.cancel()
+            pendingAuthTask = nil
         }
         .confirmationDialog(
             "Remove Trusted Area?",
@@ -345,16 +353,8 @@ public struct LocationSentryView: View {
 
     private func locationStatusPill(for state: VehicleState) -> (label: String, tint: Color, fill: Color) {
         let badge = VehicleStateMachine.locationBadge(for: state)
-        switch badge.tone {
-        case .chargingBlue:
-            return (badge.title, palette.chargingBlue, palette.chargingBlueSoft)
-        case .pine:
-            return (badge.title, palette.accentPine, palette.accentPineSoft)
-        case .heatAmber:
-            return (badge.title, palette.heatAccent, palette.heatAccentSoft)
-        case .neutral:
-            return (badge.title, palette.textSecondary, palette.bgSurface)
-        }
+        let colors = palette.toneColors(for: badge.tone)
+        return (badge.title, colors.fg, colors.bg)
     }
 
     // MARK: - Sentry Mode Card
@@ -547,6 +547,7 @@ public struct LocationSentryView: View {
                                                     .foregroundStyle(palette.textTertiary)
                                                     .lineLimit(2)
                                                     .multilineTextAlignment(.leading)
+                                                    .privacySensitive()
                                             }
 
                                             Spacer(minLength: 6)
@@ -971,6 +972,7 @@ private struct TrustedZoneEditorSheet: View {
                             Text(selectedAddressNote)
                                 .font(.system(size: 12))
                                 .foregroundStyle(palette.textSecondary)
+                                .privacySensitive()
                         }
                     }
                 } header: {
@@ -987,6 +989,7 @@ private struct TrustedZoneEditorSheet: View {
                             .multilineTextAlignment(.trailing)
                             .nordicTabular()
                             .frame(maxWidth: 160)
+                            .privacySensitive()
                             #if os(iOS)
                             .keyboardType(.numbersAndPunctuation)
                             #endif
@@ -998,6 +1001,7 @@ private struct TrustedZoneEditorSheet: View {
                             .multilineTextAlignment(.trailing)
                             .nordicTabular()
                             .frame(maxWidth: 160)
+                            .privacySensitive()
                             #if os(iOS)
                             .keyboardType(.numbersAndPunctuation)
                             #endif
@@ -1416,6 +1420,7 @@ private struct ExpandedVehicleMapView: View {
             latitudinalMeters: 550,
             longitudinalMeters: 550
         )
+        currentRegion = region
         withAnimation(.easeInOut(duration: 0.3)) {
             cameraPosition = .region(region)
         }

@@ -8,6 +8,8 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Authenticate with Face ID before unlocking your Zeekr 7X, opening the frunk or tailgate, venting windows, or disarming Sentry Mode.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

@@ -6,7 +6,12 @@ import LocalAuthentication
 /// Abstraction over `LocalAuthentication` protecting sensitive physical vehicle actions
 /// (unlocking doors, opening frunk/tailgate, venting windows, disarming Sentry Mode).
 public protocol DeviceAuthenticating: Sendable {
+    func canEvaluate() -> Bool
     func authenticate(reason: String) async -> Bool
+}
+
+public extension DeviceAuthenticating {
+    func canEvaluate() -> Bool { true }
 }
 
 public struct LocalAuthenticationGate: DeviceAuthenticating, Sendable {
@@ -14,13 +19,19 @@ public struct LocalAuthenticationGate: DeviceAuthenticating, Sendable {
 
     public init() {}
 
+    public func canEvaluate() -> Bool {
+        let context = LAContext()
+        return context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+    }
+
     public func authenticate(reason: String) async -> Bool {
         let context = LAContext()
         context.localizedCancelTitle = "Cancel"
         var authError: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &authError) else {
-            // Devices without a passcode enrolled (e.g. fresh Simulator) allow the action after confirmation dialog.
-            return true
+            // Fail closed whenever device authentication is unavailable (including no passcode).
+            // Tests and previews inject `AutoApproveDeviceAuthGate` explicitly.
+            return false
         }
         return await withCheckedContinuation { continuation in
             context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
@@ -36,6 +47,8 @@ public struct AutoApproveDeviceAuthGate: DeviceAuthenticating, Sendable {
     public init(shouldApprove: Bool = true) {
         self.shouldApprove = shouldApprove
     }
+
+    public func canEvaluate() -> Bool { true }
 
     public func authenticate(reason: String) async -> Bool {
         shouldApprove

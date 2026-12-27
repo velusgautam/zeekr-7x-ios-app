@@ -12,6 +12,7 @@ public struct APIDiagnosticEntry: Identifiable, Equatable, Sendable {
     public let statusCode: Int?
     public let durationMs: Int
     public let isSuccess: Bool
+    public let tspCode: String?
     public let summary: String
     public let responsePreview: String
 
@@ -23,6 +24,7 @@ public struct APIDiagnosticEntry: Identifiable, Equatable, Sendable {
         statusCode: Int?,
         durationMs: Int,
         isSuccess: Bool,
+        tspCode: String? = nil,
         summary: String,
         responsePreview: String
     ) {
@@ -33,6 +35,7 @@ public struct APIDiagnosticEntry: Identifiable, Equatable, Sendable {
         self.statusCode = statusCode
         self.durationMs = durationMs
         self.isSuccess = isSuccess
+        self.tspCode = tspCode
         self.summary = summary
         self.responsePreview = responsePreview
     }
@@ -44,20 +47,34 @@ public enum ZeekrDiagnosticRedactor {
         "tokenvalue", "usertoken", "authtoken", "bearertoken", "authcode",
         "token", "jwt", "tspcode", "tsp_code", "password", "authorization",
         "secret", "prodsecret", "hmacsecretkey", "vinkey", "viniv",
-        "vin", "vehiclevin", "email", "platenumber", "plateno", "licenseplate",
+        "vin", "vehiclevin", "x-vin", "vincode", "encryptedvin",
+        "email", "useremail", "loginemail", "username",
+        "platenumber", "plateno", "licenseplate",
         "latitude", "longitude", "lat", "lon", "lng", "gpslat", "gpslon", "altitude",
-        "identifier", "deviceid", "logindeviceid", "logindevicejgid",
-        "loginid", "login_id", "userid", "user_id", "uid", "openid", "accountid",
+        "identifier", "deviceid", "device_id", "logindeviceid", "logindevicejgid",
+        "loginid", "login_id", "userid", "user_id", "uid", "openid", "open_id", "accountid", "account_id",
         "phone", "mobile", "iccid", "imei", "imsi", "nickname", "address",
         "sessionkey", "ticket", "cookie", "set-cookie"
     ]
 
     private static let redactedSubstrings: [String] = [
-        "token", "secret", "password", "deviceid", "userid", "loginid",
-        "openid", "accountid", "phone", "mobile", "iccid", "imei", "imsi",
+        "token", "secret", "password", "deviceid", "device_id", "userid", "user_id",
+        "loginid", "login_id", "openid", "open_id", "accountid", "account_id",
+        "email", "username", "vin",
+        "phone", "mobile", "iccid", "imei", "imsi",
         "session", "ticket", "cookie", "coord", "gpslat", "gpslon", "address",
         "plate"
     ]
+
+    private static let emailRegex = try? NSRegularExpression(
+        pattern: #"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"#
+    )
+    private static let vinCandidateRegex = try? NSRegularExpression(
+        pattern: #"(?<![A-Za-z0-9])[A-Za-z0-9]{17}(?![A-Za-z0-9])"#
+    )
+    private static let longTokenRegex = try? NSRegularExpression(
+        pattern: #"[A-Za-z0-9+/=._\-]{40,}"#
+    )
 
     public static func isAuthDiagnosticContext(contextLabel: String?, url: URL?) -> Bool {
         if let contextLabel {
@@ -138,25 +155,42 @@ public enum ZeekrDiagnosticRedactor {
 
     /// Sanitizes free-form upstream messages/errors so emails, VINs, or long tokens do not leak into summaries.
     public static func sanitizeSummaryMessage(_ raw: String, maxLength: Int = 180) -> String {
-        let collapsed = raw
+        var text = raw
             .replacingOccurrences(of: "\n", with: " ")
             .replacingOccurrences(of: "\r", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !collapsed.isEmpty else { return "" }
-        let words = collapsed.split(separator: " ").map { token -> String in
-            let s = String(token)
-            if s.contains("@") && s.contains(".") {
-                return "<email>"
-            }
-            if ZeekrVINValidator.isValid(s) {
-                return "<vin>"
-            }
-            if s.count >= 40, !s.contains("/") {
-                return "<redacted>"
-            }
-            return s
+        guard !text.isEmpty else { return "" }
+
+        if let regex = emailRegex {
+            let range = NSRange(text.startIndex..<text.endIndex, in: text)
+            text = regex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "<email>")
         }
-        return String(words.joined(separator: " ").prefix(maxLength))
+        if let regex = vinCandidateRegex {
+            let matches = regex.matches(in: text, options: [], range: NSRange(text.startIndex..<text.endIndex, in: text)).reversed()
+            for match in matches {
+                guard let swiftRange = Range(match.range, in: text) else { continue }
+                let candidate = String(text[swiftRange])
+                let hasLetter = candidate.unicodeScalars.contains { ($0.value >= 0x41 && $0.value <= 0x5A) || ($0.value >= 0x61 && $0.value <= 0x7A) }
+                let hasDigit = candidate.unicodeScalars.contains { $0.value >= 0x30 && $0.value <= 0x39 }
+                if hasLetter && hasDigit {
+                    text.replaceSubrange(swiftRange, with: "<vin>")
+                }
+            }
+        }
+        if let regex = longTokenRegex {
+            let matches = regex.matches(in: text, options: [], range: NSRange(text.startIndex..<text.endIndex, in: text)).reversed()
+            for match in matches {
+                guard let swiftRange = Range(match.range, in: text) else { continue }
+                let candidate = String(text[swiftRange])
+                // Preserve plain URL paths (leading `/` without Base64 padding/plus).
+                if candidate.hasPrefix("/") && !candidate.contains("=") && !candidate.contains("+") {
+                    continue
+                }
+                text.replaceSubrange(swiftRange, with: "<redacted>")
+            }
+        }
+
+        return String(text.prefix(maxLength))
     }
 
     public static func batteryPreheatDiagnosticSuffix(from data: Data) -> String? {
@@ -199,6 +233,10 @@ public enum ZeekrDiagnosticRedactor {
         return redactedSubstrings.contains { lower.contains($0) }
     }
 
+    private static let freeFormMessageKeys: Set<String> = [
+        "msg", "message", "error", "detail"
+    ]
+
     private static func redactJSONValue(
         _ value: Any,
         currentKey: String?,
@@ -214,16 +252,20 @@ public enum ZeekrDiagnosticRedactor {
                     copy[key] = "<redacted>"
                 } else if insideAuthData {
                     if authSafeDataKeys.contains(lower) {
-                        if (lower == "msg" || lower == "message"), let text = nested as? String {
-                            copy[key] = sanitizeSummaryMessage(text)
-                        } else {
+                        if let text = nested as? String {
+                            copy[key] = freeFormMessageKeys.contains(lower) ? sanitizeSummaryMessage(text) : text
+                        } else if nested is NSNumber || nested is Bool || nested is NSNull {
                             copy[key] = nested
+                        } else {
+                            copy[key] = "<redacted>"
                         }
                     } else {
                         copy[key] = "<redacted>"
                     }
                 } else if shouldRedact(key: lower) {
                     copy[key] = "<redacted>"
+                } else if freeFormMessageKeys.contains(lower), let text = nested as? String {
+                    copy[key] = sanitizeSummaryMessage(text)
                 } else if isAuthEndpoint && lower == "data" {
                     copy[key] = redactJSONValue(nested, currentKey: lower, insideAuthData: true, isAuthEndpoint: true)
                 } else {

@@ -7,6 +7,8 @@ import SwiftUI
 public struct SettingsView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var pendingAuthTask: Task<Void, Never>?
 
     public let onNavigate: (AppRoute) -> Void
 
@@ -130,7 +132,11 @@ public struct SettingsView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(NordicRowButtonStyle(highlightColor: palette.bgSurface))
+                #if os(macOS)
+                .accessibilityHint("Tap to copy VIN to this Mac")
+                #else
                 .accessibilityHint("Tap to copy VIN for 2 minutes")
+                #endif
 
                 if let plate = store.state.plateNumber, !plate.isEmpty {
                     NordicHairline(inset: 14)
@@ -290,18 +296,47 @@ public struct SettingsView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
+                    let isSystemSelected = !store.hasManualThemeOverride
+                    Button {
+                        store.clearThemeOverride(systemColorScheme: colorScheme)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "circle.lefthalf.filled")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("System")
+                                .font(.system(size: 12.5, weight: isSystemSelected ? .semibold : .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .foregroundStyle(isSystemSelected ? palette.accentPine : palette.textSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(
+                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                                .fill(isSystemSelected ? palette.accentPineSoft : palette.bgSurface)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                                .strokeBorder(
+                                    isSystemSelected ? palette.accentPineBorder : palette.borderHairline,
+                                    lineWidth: 1
+                                )
+                        )
+                    }
+                    .buttonStyle(NordicPressScaleStyle())
+                    .accessibilityAddTraits(isSystemSelected ? .isSelected : [])
+
                     ForEach(NordicThemeMode.allCases, id: \.self) { mode in
-                        let isSelected = (store.themeMode == mode)
+                        let isSelected = store.hasManualThemeOverride && (store.themeMode == mode)
                         Button {
                             store.setTheme(mode)
                         } label: {
-                            HStack(spacing: 7) {
+                            HStack(spacing: 5) {
                                 Image(systemName: mode == .night ? "moon.stars.fill" : "sun.max.fill")
-                                    .font(.system(size: 13, weight: .semibold))
-                                Text(mode.rawValue)
-                                    .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text(mode.rawValue.replacingOccurrences(of: "Nordic ", with: ""))
+                                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
+                                    .minimumScaleFactor(0.8)
                             }
                             .foregroundStyle(isSelected ? palette.accentPine : palette.textSecondary)
                             .frame(maxWidth: .infinity, minHeight: 44)
@@ -318,11 +353,12 @@ public struct SettingsView: View {
                             )
                         }
                         .buttonStyle(NordicPressScaleStyle())
+                        .accessibilityLabel(mode.rawValue)
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
 
-                Text("Your selected theme is remembered across app restarts and applied to the launch loader.")
+                Text("System follows your device Light/Dark appearance. Manual selection persists across restarts.")
                     .font(.system(size: 11.5, weight: .regular))
                     .foregroundStyle(palette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -332,7 +368,20 @@ public struct SettingsView: View {
                 Toggle(
                     isOn: Binding(
                         get: { store.automationSettings.requireDeviceAuthForSensitiveActions },
-                        set: { store.setRequireDeviceAuthForSensitiveActions($0) }
+                        set: { enabled in
+                            if enabled {
+                                store.setRequireDeviceAuthForSensitiveActions(true)
+                            } else if store.isDeviceAuthAvailable {
+                                pendingAuthTask?.cancel()
+                                pendingAuthTask = store.performDeviceAuthenticatedAction(
+                                    reason: "Authenticate to disable Face ID / Passcode protection."
+                                ) {
+                                    store.setRequireDeviceAuthForSensitiveActions(false)
+                                }
+                            } else {
+                                store.setRequireDeviceAuthForSensitiveActions(false)
+                            }
+                        }
                     )
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -346,6 +395,10 @@ public struct SettingsView: View {
                     }
                 }
                 .tint(palette.accentPine)
+            }
+            .onDisappear {
+                pendingAuthTask?.cancel()
+                pendingAuthTask = nil
             }
             .padding(14)
             .nordicCard()
