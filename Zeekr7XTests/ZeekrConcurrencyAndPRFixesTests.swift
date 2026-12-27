@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(WeatherKit)
+import WeatherKit
+#endif
 @testable import Zeekr7X
 
 final class ZeekrConcurrencyAndPRFixesTests: XCTestCase {
@@ -418,6 +421,124 @@ final class ZeekrConcurrencyAndPRFixesTests: XCTestCase {
         state.rearLeftSeatHeatLevel = 0
         state.rearRightSeatHeatLevel = 3
         XCTAssertEqual(ClimatePresentation.activeComfortZoneCount(for: state), 3)
+    }
+
+    func testWeatherAtmosphereMappingAndRefreshThrottling() {
+        #if canImport(WeatherKit)
+        XCTAssertEqual(VehicleWeatherMapper.atmosphereKind(for: .snow, isDaylight: true), .snow)
+        XCTAssertEqual(VehicleWeatherMapper.atmosphereKind(for: .rain, isDaylight: true), .rain)
+        XCTAssertEqual(VehicleWeatherMapper.atmosphereKind(for: .thunderstorms, isDaylight: false), .storm)
+        XCTAssertEqual(VehicleWeatherMapper.atmosphereKind(for: .foggy, isDaylight: true), .fog)
+        XCTAssertEqual(VehicleWeatherMapper.atmosphereKind(for: .windy, isDaylight: true), .wind)
+        XCTAssertEqual(VehicleWeatherMapper.atmosphereKind(for: .cloudy, isDaylight: true), .cloudy)
+        XCTAssertEqual(VehicleWeatherMapper.atmosphereKind(for: .clear, isDaylight: true), .clearDay)
+        XCTAssertEqual(VehicleWeatherMapper.atmosphereKind(for: .clear, isDaylight: false), .clearNight)
+        #endif
+
+        let now = Date()
+        XCTAssertTrue(
+            VehicleWeatherMapper.shouldRefresh(
+                lastFetchedAt: nil,
+                lastLatitude: nil,
+                lastLongitude: nil,
+                currentLatitude: 59.3293,
+                currentLongitude: 18.0686,
+                now: now
+            )
+        )
+        XCTAssertFalse(
+            VehicleWeatherMapper.shouldRefresh(
+                lastFetchedAt: now.addingTimeInterval(-300),
+                lastLatitude: 59.3293,
+                lastLongitude: 18.0686,
+                currentLatitude: 59.3294,
+                currentLongitude: 18.0687,
+                now: now
+            )
+        )
+        XCTAssertTrue(
+            VehicleWeatherMapper.shouldRefresh(
+                lastFetchedAt: now.addingTimeInterval(-16 * 60),
+                lastLatitude: 59.3293,
+                lastLongitude: 18.0686,
+                currentLatitude: 59.3293,
+                currentLongitude: 18.0686,
+                now: now
+            )
+        )
+        XCTAssertTrue(
+            VehicleWeatherMapper.shouldRefresh(
+                lastFetchedAt: now.addingTimeInterval(-60),
+                lastLatitude: 59.3293,
+                lastLongitude: 18.0686,
+                currentLatitude: 59.3500,
+                currentLongitude: 18.0686,
+                now: now
+            )
+        )
+        XCTAssertFalse(
+            VehicleWeatherMapper.shouldRefresh(
+                lastFetchedAt: nil,
+                lastLatitude: nil,
+                lastLongitude: nil,
+                currentLatitude: 0,
+                currentLongitude: 0,
+                now: now
+            )
+        )
+    }
+
+    @MainActor
+    func testVehicleStoreWeatherRefreshAndFallback() async {
+        let legalURL = URL(string: "https://weatherkit.apple.com/legal-attribution.html")!
+        let snapshot = VehicleWeatherSnapshot(
+            conditionKind: .rain,
+            conditionDescription: "Light Rain",
+            symbolName: "cloud.rain.fill",
+            temperatureC: 4.0,
+            isDaylight: true,
+            fetchedAt: Date(),
+            latitude: 59.3293,
+            longitude: 18.0686
+        )
+        let provider = MockWeatherProvider(result: .success((snapshot, WeatherAttributionInfo(legalPageURL: legalURL))))
+        let mockClient = MockZeekrAPIClient(simulatedLatencyNanoseconds: 0)
+        let store = VehicleStore(
+            apiClient: mockClient,
+            initialState: .defaultMock,
+            weatherProvider: provider
+        )
+
+        store.refreshWeatherIfNeeded()
+        for _ in 0..<20 where store.liveWeather == nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(store.liveWeather?.conditionKind, .rain)
+        XCTAssertEqual(store.activeAtmosphereKind, .rain)
+        XCTAssertEqual(store.weatherAttribution?.legalPageURL, legalURL)
+        let callsAfterFirst = await provider.fetchCount
+        XCTAssertEqual(callsAfterFirst, 1)
+
+        // Second non-forced refresh within TTL must be throttled
+        store.refreshWeatherIfNeeded(force: false)
+        try? await Task.sleep(for: .milliseconds(30))
+        let callsAfterSecond = await provider.fetchCount
+        XCTAssertEqual(callsAfterSecond, 1)
+
+        // Failing provider falls back cleanly without throwing
+        let failingProvider = MockWeatherProvider(result: .failure(URLError(.notConnectedToInternet)))
+        let fallbackStore = VehicleStore(
+            apiClient: mockClient,
+            initialState: .defaultMock,
+            weatherProvider: failingProvider
+        )
+        fallbackStore.refreshWeatherIfNeeded()
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertNil(fallbackStore.liveWeather)
+        let expectedFallback = VehicleWeatherMapper.fallbackAtmosphereKind(
+            for: VehicleStateMachine.atmosphereSeason(for: fallbackStore.state)
+        )
+        XCTAssertEqual(fallbackStore.activeAtmosphereKind, expectedFallback)
     }
 
     // MARK: - Greg Stubing A.6 Scheduling, Window, DST, Grace & OFF Plan Tests
@@ -1231,4 +1352,21 @@ private final class SimpleTestKeychain: ZeekrKeychainStoring, @unchecked Sendabl
     func saveSession(_ session: ZeekrSession) throws { lock.withLock { self.session = session } }
     func clearSession() { lock.withLock { session = nil } }
     func loadOrCreateDeviceId() -> String { "test-device-id" }
+}
+
+private actor MockWeatherProvider: VehicleWeatherProviding {
+    private let result: Result<(snapshot: VehicleWeatherSnapshot, attribution: WeatherAttributionInfo), Error>
+    private(set) var fetchCount = 0
+
+    init(result: Result<(snapshot: VehicleWeatherSnapshot, attribution: WeatherAttributionInfo), Error>) {
+        self.result = result
+    }
+
+    func fetchCurrentWeather(
+        latitude: Double,
+        longitude: Double
+    ) async throws -> (snapshot: VehicleWeatherSnapshot, attribution: WeatherAttributionInfo) {
+        fetchCount += 1
+        return try result.get()
+    }
 }

@@ -8,6 +8,7 @@ public struct SettingsView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("zeekr7x.weatherAtmosphereEnabled") private var weatherAtmosphereEnabled = true
     @State private var pendingAuthTask: Task<Void, Never>?
 
     public let onNavigate: (AppRoute) -> Void
@@ -248,56 +249,81 @@ public struct SettingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             NordicSectionHeader(title: "Appearance")
 
-            HStack(spacing: 8) {
-                let isSystemSelected = !store.hasManualThemeOverride
-                Button {
-                    store.clearThemeOverride(systemColorScheme: colorScheme)
-                } label: {
-                    Text("System")
-                        .font(.system(size: 13, weight: .medium))
-                        .lineLimit(1)
-                        .foregroundStyle(isSystemSelected ? palette.accentPine : palette.textSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(
-                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                                .fill(isSystemSelected ? palette.accentPineSoft : palette.bgSurface)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                                .strokeBorder(
-                                    isSystemSelected ? palette.accentPineBorder : palette.borderHairline,
-                                    lineWidth: 1
-                                )
-                        )
-                }
-                .buttonStyle(NordicPressScaleStyle())
-                .accessibilityAddTraits(isSystemSelected ? .isSelected : [])
-
-                ForEach(NordicThemeMode.allCases, id: \.self) { mode in
-                    let isSelected = store.hasManualThemeOverride && (store.themeMode == mode)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    let isSystemSelected = !store.hasManualThemeOverride
                     Button {
-                        store.setTheme(mode)
+                        store.clearThemeOverride(systemColorScheme: colorScheme)
                     } label: {
-                        Text(mode.rawValue.replacingOccurrences(of: "Nordic ", with: ""))
+                        Text("System")
                             .font(.system(size: 13, weight: .medium))
                             .lineLimit(1)
-                            .foregroundStyle(isSelected ? palette.accentPine : palette.textSecondary)
+                            .foregroundStyle(isSystemSelected ? palette.accentPine : palette.textSecondary)
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(
                                 RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                                    .fill(isSelected ? palette.accentPineSoft : palette.bgSurface)
+                                    .fill(isSystemSelected ? palette.accentPineSoft : palette.bgSurface)
                             )
                             .overlay(
                                 RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                                     .strokeBorder(
-                                        isSelected ? palette.accentPineBorder : palette.borderHairline,
+                                        isSystemSelected ? palette.accentPineBorder : palette.borderHairline,
                                         lineWidth: 1
                                     )
                             )
                     }
                     .buttonStyle(NordicPressScaleStyle())
-                    .accessibilityLabel(mode.rawValue)
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .accessibilityAddTraits(isSystemSelected ? .isSelected : [])
+
+                    ForEach(NordicThemeMode.allCases, id: \.self) { mode in
+                        let isSelected = store.hasManualThemeOverride && (store.themeMode == mode)
+                        Button {
+                            store.setTheme(mode)
+                        } label: {
+                            Text(mode.rawValue.replacingOccurrences(of: "Nordic ", with: ""))
+                                .font(.system(size: 13, weight: .medium))
+                                .lineLimit(1)
+                                .foregroundStyle(isSelected ? palette.accentPine : palette.textSecondary)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(
+                                    RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                                        .fill(isSelected ? palette.accentPineSoft : palette.bgSurface)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                                        .strokeBorder(
+                                            isSelected ? palette.accentPineBorder : palette.borderHairline,
+                                            lineWidth: 1
+                                        )
+                                )
+                        }
+                        .buttonStyle(NordicPressScaleStyle())
+                        .accessibilityLabel(mode.rawValue)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    }
+                }
+
+                NordicHairline()
+
+                Toggle("Weather atmosphere", isOn: $weatherAtmosphereEnabled)
+                    .font(NordicFont.scaled(.subheadline, weight: .medium))
+                    .foregroundStyle(palette.textPrimary)
+                    .tint(palette.accentPine)
+
+                if weatherAtmosphereEnabled {
+                    HStack(spacing: 6) {
+                        Text("Weather data by  Weather")
+                            .foregroundStyle(palette.textTertiary)
+
+                        Spacer(minLength: 4)
+
+                        Link(
+                            "Legal",
+                            destination: store.weatherAttribution?.legalPageURL ?? WeatherAttributionInfo.fallbackLegalURL
+                        )
+                        .foregroundStyle(palette.textSecondary)
+                    }
+                    .font(NordicFont.scaled(.caption, weight: .regular))
                 }
             }
             .padding(14)

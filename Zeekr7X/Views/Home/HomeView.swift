@@ -6,6 +6,7 @@ public struct HomeView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
     @AppStorage("zeekr7x.showWLTPRange") private var showWLTPRange = false
+    @AppStorage("zeekr7x.weatherAtmosphereEnabled") private var weatherAtmosphereEnabled = true
 
     @State private var showUnlockConfirmation = false
     @State private var showTailgateConfirmation = false
@@ -19,24 +20,39 @@ public struct HomeView: View {
     }
 
     public var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 0) {
-                headerSection
-                HeroStageView()
-                    .padding(.top, NordicSpacing.xs)
-                    .padding(.bottom, NordicSpacing.lg)
-                quickActionBar
-                    .padding(.bottom, NordicSpacing.lg)
-                navigationList
+        ZStack(alignment: .top) {
+            if weatherAtmosphereEnabled {
+                WeatherAtmosphereView(kind: store.activeAtmosphereKind)
+                    .frame(height: 340)
+                    .ignoresSafeArea(edges: .top)
+                    .transition(.opacity)
             }
-            .nordicReadableWidth()
-            .padding(.bottom, NordicSpacing.bottomSafeScroll)
-        }
-        .refreshable {
-            await store.refreshStatusAsync(forceFresh: true)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 0) {
+                    headerSection
+                    HeroStageView()
+                        .padding(.top, NordicSpacing.xs)
+                        .padding(.bottom, NordicSpacing.xs)
+                    weatherReadoutRow
+                        .padding(.bottom, NordicSpacing.md)
+                    quickActionBar
+                        .padding(.bottom, NordicSpacing.lg)
+                    navigationList
+                }
+                .nordicReadableWidth()
+                .padding(.bottom, NordicSpacing.bottomSafeScroll)
+            }
+            .refreshable {
+                await store.refreshStatusAsync(forceFresh: true)
+            }
         }
         .background(palette.bgPrimary.ignoresSafeArea())
         .sensoryFeedback(.selection, trigger: showWLTPRange)
+        .sensoryFeedback(.selection, trigger: weatherAtmosphereEnabled)
+        .task {
+            store.refreshWeatherIfNeeded()
+        }
         .onDisappear {
             pendingAuthTask?.cancel()
             pendingAuthTask = nil
@@ -177,6 +193,40 @@ public struct HomeView: View {
         .padding(.horizontal, NordicSpacing.horizontalMargin)
         .padding(.top, 12)
         .padding(.bottom, 4)
+    }
+
+    // MARK: - Quiet Live Weather Readout
+
+    private var weatherReadoutRow: some View {
+        Button {
+            withAnimation(NordicAnimation.nordicEase(duration: 0.3)) {
+                weatherAtmosphereEnabled.toggle()
+            }
+            store.showToast(
+                weatherAtmosphereEnabled
+                    ? "Weather atmosphere on"
+                    : "Weather atmosphere off"
+            )
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: store.activeWeatherSymbolName)
+                    .font(.system(size: 11, weight: .medium))
+
+                Text(store.activeWeatherSummaryLabel)
+                    .font(NordicFont.scaled(.caption, weight: .regular))
+                    .nordicTabular()
+                    .lineLimit(1)
+            }
+            .foregroundStyle(weatherAtmosphereEnabled ? palette.textSecondary : palette.textTertiary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(NordicPressScaleStyle())
+        .padding(.vertical, -8)
+        .accessibilityLabel(
+            "\(store.activeWeatherSummaryLabel), weather atmosphere \(weatherAtmosphereEnabled ? "on" : "off"). Tap to toggle."
+        )
     }
 
     // MARK: - 5 Circular Quick-Action Buttons
