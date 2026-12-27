@@ -29,6 +29,8 @@ public struct AutoArmSentryIntent: AppIntent {
             return .result(dialog: "Sign in to Zeekr 7X first to auto-arm Sentry.")
         case .missingVIN:
             return .result(dialog: "No vehicle VIN configured in Zeekr 7X.")
+        case .vehicleChanged:
+            return .result(dialog: "Selected vehicle changed; Sentry not armed.")
         case .cooldownActive:
             return .result(dialog: "Auto-Sentry check skipped (recently evaluated).")
         case .unlocked:

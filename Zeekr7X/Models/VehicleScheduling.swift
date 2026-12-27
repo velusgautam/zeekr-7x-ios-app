@@ -456,8 +456,7 @@ public enum TripOrchestrator {
         if !desiredPlan.isEnabled {
             return true
         }
-        guard normalizeHHMM(carPlan.departureTime) == normalizeHHMM(desiredPlan.departureTime),
-              carPlan.batteryPreconditioning == desiredPlan.batteryPreconditioning,
+        guard carPlan.batteryPreconditioning == desiredPlan.batteryPreconditioning,
               carPlan.acPreconditioning == desiredPlan.acPreconditioning,
               carPlan.steeringWheelHeating == desiredPlan.steeringWheelHeating
         else {
@@ -472,11 +471,19 @@ public enum TripOrchestrator {
             .map { "\(normalizeDay($0.day))@\(normalizeHHMM($0.startTime))" }
             .sorted()
         if normalizedCarSlots.isEmpty && !carPlan.scheduledTimeMs.isEmpty {
-            guard normalizedDesiredSlots.count <= 1 else { return false }
+            guard normalizedDesiredSlots.count <= 1,
+                  normalizeHHMM(carPlan.departureTime) == normalizeHHMM(desiredPlan.departureTime)
+            else {
+                return false
+            }
             if !desiredPlan.scheduledTimeMs.isEmpty {
                 return carPlan.scheduledTimeMs == desiredPlan.scheduledTimeMs
             }
             return true
+        }
+        if normalizedDesiredSlots.isEmpty {
+            return normalizedCarSlots.isEmpty
+                && normalizeHHMM(carPlan.departureTime) == normalizeHHMM(desiredPlan.departureTime)
         }
         return normalizedCarSlots == normalizedDesiredSlots
     }

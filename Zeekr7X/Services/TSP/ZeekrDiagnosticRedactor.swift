@@ -275,9 +275,15 @@ public enum ZeekrDiagnosticRedactor {
             return copy
         }
         if let array = value as? [Any] {
+            if insideAuthData {
+                return "<redacted>"
+            }
             return array.map {
                 redactJSONValue($0, currentKey: currentKey, insideAuthData: insideAuthData, isAuthEndpoint: isAuthEndpoint)
             }
+        }
+        if insideAuthData {
+            return "<redacted>"
         }
         return value
     }

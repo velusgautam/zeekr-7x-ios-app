@@ -9,6 +9,16 @@ public actor AutoSentryCoordinator {
     public static let shared = AutoSentryCoordinator()
 
     public static let defaultCooldownSeconds: TimeInterval = 60
+    public static let accountContextGenerationKey = "zeekr7x.accountContextGeneration"
+
+    public static func currentAccountContextGeneration(in defaults: UserDefaults = .standard) -> Int {
+        defaults.integer(forKey: accountContextGenerationKey)
+    }
+
+    public static func bumpAccountContextGeneration(in defaults: UserDefaults = .standard) {
+        let next = defaults.integer(forKey: accountContextGenerationKey) &+ 1
+        defaults.set(next, forKey: accountContextGenerationKey)
+    }
 
     public enum Outcome: Equatable, Sendable {
         case disabled
@@ -16,6 +26,7 @@ public actor AutoSentryCoordinator {
         case missingSigningKeys
         case signedOut
         case missingVIN
+        case vehicleChanged
         case cooldownActive
         case unlocked
         case lockStatusUnavailable
@@ -25,6 +36,19 @@ public actor AutoSentryCoordinator {
         case insideTrustedZone
         case armedAndConfirmed
         case commandSentPendingConfirmation
+    }
+
+    private struct AccountContextInvalidatedError: Error {}
+
+    private enum BootstrapResult {
+        case early(Outcome)
+        case ready(
+            vin: String,
+            profile: ZeekrConnectionProfile,
+            session: ZeekrSession?,
+            client: any ZeekrAPIClientProtocol,
+            accountGeneration: Int
+        )
     }
 
     private struct Waiter {
@@ -66,109 +90,20 @@ public actor AutoSentryCoordinator {
 
         // Phase 1: Serialize auth, token refresh, and VIN discovery globally so concurrent
         // AppIntent invocations never race on rotating refresh tokens or double-login.
-        try await beginAuthLock()
         let initialVIN: String
         let bootstrappedProfile: ZeekrConnectionProfile
         let bootstrappedSession: ZeekrSession?
         let bootstrappedClient: any ZeekrAPIClientProtocol
-        do {
-            let loadedProfile: ZeekrConnectionProfile
-            switch keychain.loadProfileResult() {
-            case .success(let maybeProfile):
-                loadedProfile = maybeProfile ?? ZeekrConnectionProfile()
-            case .failure:
-                endAuthLock()
-                return .signedOut
-            }
-
-            guard loadedProfile.mode == .liveEU else {
-                endAuthLock()
-                return .demoMode
-            }
-            guard loadedProfile.hasSigningKeys else {
-                endAuthLock()
-                return .missingSigningKeys
-            }
-
-            var session: ZeekrSession?
-            switch keychain.loadSessionResult() {
-            case .success(let loaded):
-                session = loaded
-            case .failure:
-                endAuthLock()
-                return .signedOut
-            }
-
-            let client = makeClient(profile: loadedProfile, session: session, keychain: keychain, clientFactory: clientFactory)
-
-            if session == nil || (session?.isExpired ?? true) {
-                if let existing = session, !existing.refreshToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    do {
-                        let refreshed = try await client.refreshSession(existing)
-                        session = refreshed
-                        try? keychain.saveSession(refreshed)
-                    } catch is CancellationError {
-                        endAuthLock()
-                        throw CancellationError()
-                    } catch let urlError as URLError where urlError.code == .cancelled {
-                        endAuthLock()
-                        throw CancellationError()
-                    } catch {
-                        session = nil
-                    }
-                }
-                if session == nil || (session?.isExpired ?? true) {
-                    guard loadedProfile.hasCredentials else {
-                        endAuthLock()
-                        return .signedOut
-                    }
-                    let authenticated = try await client.authenticate(
-                        credentials: ZeekrCredentials(
-                            email: loadedProfile.email,
-                            password: loadedProfile.password,
-                            countryCode: loadedProfile.countryCode
-                        )
-                    )
-                    session = authenticated
-                    try? keychain.saveSession(authenticated)
-                }
-            }
-
-            var resolvedVIN = loadedProfile.vin.trimmingCharacters(in: .whitespacesAndNewlines)
-            if resolvedVIN.isEmpty {
-                let vehicles = try await fetchWithSessionRetry(
-                    client: client,
-                    profile: loadedProfile,
-                    keychain: keychain,
-                    session: &session
-                ) {
-                    try await client.fetchVehicleList()
-                }
-                if let first = vehicles.first {
-                    resolvedVIN = first.vin
-                    // Re-read Keychain immediately before saving `.vin` so a concurrent
-                    // sign-out's cleared password is never resurrected.
-                    if case .success(let latestProfile?) = keychain.loadProfileResult(),
-                       latestProfile.mode == .liveEU {
-                        var updatedProfile = latestProfile
-                        updatedProfile.vin = first.vin
-                        try? keychain.saveProfile(updatedProfile)
-                    }
-                }
-            }
-            guard !resolvedVIN.isEmpty else {
-                endAuthLock()
-                return .missingVIN
-            }
-
-            initialVIN = resolvedVIN
-            bootstrappedProfile = loadedProfile
+        let initialAuthGeneration: Int
+        switch try await bootstrapAuthAndVIN(keychain: keychain, defaults: defaults, clientFactory: clientFactory) {
+        case .early(let outcome):
+            return outcome
+        case .ready(let vin, let profile, let session, let client, let accountGeneration):
+            initialVIN = vin
+            bootstrappedProfile = profile
             bootstrappedSession = session
             bootstrappedClient = client
-            endAuthLock()
-        } catch {
-            endAuthLock()
-            throw error
+            initialAuthGeneration = accountGeneration
         }
 
         let normalizedVIN = initialVIN.uppercased()
@@ -176,6 +111,10 @@ public actor AutoSentryCoordinator {
         try await beginSerialized(forVIN: normalizedVIN)
         defer { endSerialized(forVIN: normalizedVIN) }
         try Task.checkCancellation()
+
+        guard Self.currentAccountContextGeneration(in: defaults) == initialAuthGeneration else {
+            return .signedOut
+        }
 
         // Reload settings, profile, and session *inside* the serialized per-VIN critical section.
         let latestSettings = AutomationSettings.load(from: defaults)
@@ -206,9 +145,11 @@ public actor AutoSentryCoordinator {
             return .signedOut
         }
 
-        let resolvedVIN = activeProfile.vin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? initialVIN
-            : activeProfile.vin.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reloadedVIN = activeProfile.vin.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !reloadedVIN.isEmpty && reloadedVIN.uppercased() != normalizedVIN {
+            return .vehicleChanged
+        }
+        let resolvedVIN = initialVIN
 
         let client: any ZeekrAPIClientProtocol
         if session == bootstrappedSession && activeProfile == bootstrappedProfile {
@@ -225,156 +166,297 @@ public actor AutoSentryCoordinator {
             }
         }
 
-        try Task.checkCancellation()
-        var latest = try await fetchWithSessionRetry(
-            client: client,
-            profile: activeProfile,
-            keychain: keychain,
-            session: &session
-        ) {
-            try await client.fetchVehicleStatus(vin: resolvedVIN, forceFresh: true)
-        }
-
-        if latest.hasConfirmedLockStatus && !latest.isLocked {
-            SentryLockEpisode.save(nil, forVIN: resolvedVIN, to: defaults)
-            try await sleepIfNeeded(lockRetryDelayNanoseconds)
-            latest = try await fetchWithSessionRetry(
+        do {
+            try Task.checkCancellation()
+            var latest = try await fetchWithSessionRetry(
                 client: client,
                 profile: activeProfile,
                 keychain: keychain,
+                defaults: defaults,
+                expectedAccountGeneration: initialAuthGeneration,
                 session: &session
             ) {
                 try await client.fetchVehicleStatus(vin: resolvedVIN, forceFresh: true)
             }
-        } else if !latest.hasConfirmedLockStatus {
-            try await sleepIfNeeded(lockRetryDelayNanoseconds)
-            latest = try await fetchWithSessionRetry(
-                client: client,
-                profile: activeProfile,
-                keychain: keychain,
-                session: &session
-            ) {
-                try await client.fetchVehicleStatus(vin: resolvedVIN, forceFresh: true)
-            }
-        }
 
-        if latest.hasConfirmedLockStatus && !latest.isLocked {
-            SentryLockEpisode.save(nil, forVIN: resolvedVIN, to: defaults)
-            return .unlocked
-        }
-        if !latest.hasConfirmedLockStatus {
-            return .lockStatusUnavailable
-        }
-
-        let episode = SentryLockEpisode.load(forVIN: resolvedVIN, from: defaults)
-        let evalNow = nowProvider()
-        let decision = VehicleAutomationPolicy.evaluateAutoSentry(
-            state: latest,
-            settings: latestSettings,
-            previousEpisode: episode,
-            hasFreshTelemetry: latest.isFreshTelemetry,
-            now: evalNow
-        )
-
-        if decision.consumesEpisode && decision != .arm {
-            SentryLockEpisode.save(
-                SentryLockEpisode(
-                    latitude: latest.location.latitude,
-                    longitude: latest.location.longitude,
-                    odometerKm: latest.odometerKm,
-                    handledAt: evalNow
-                ),
-                forVIN: resolvedVIN,
-                to: defaults
-            )
-        }
-
-        switch decision {
-        case .skipDisabled:
-            return .disabled
-        case .skipLockStatusUnavailable:
-            return .lockStatusUnavailable
-        case .skipUnlocked:
-            return .unlocked
-        case .skipLocationUnavailable:
-            lastInvocationByVIN[normalizedVIN] = evalNow
-            return .locationUnavailable
-        case .skipAlreadyHandled:
-            lastInvocationByVIN[normalizedVIN] = evalNow
-            return .alreadyHandled
-        case .skipAlreadyArmed:
-            lastInvocationByVIN[normalizedVIN] = evalNow
-            return .alreadyArmed
-        case .skipInsideTrustedZone:
-            lastInvocationByVIN[normalizedVIN] = evalNow
-            return .insideTrustedZone
-        case .arm:
-            _ = try await fetchWithSessionRetry(
-                client: client,
-                profile: activeProfile,
-                keychain: keychain,
-                session: &session
-            ) {
-                try await client.sendCommand(.setSentry(armed: true), vin: resolvedVIN)
+            if latest.hasConfirmedLockStatus && !latest.isLocked {
+                SentryLockEpisode.save(nil, forVIN: resolvedVIN, to: defaults)
+                try await sleepIfNeeded(lockRetryDelayNanoseconds)
+                latest = try await fetchWithSessionRetry(
+                    client: client,
+                    profile: activeProfile,
+                    keychain: keychain,
+                    defaults: defaults,
+                    expectedAccountGeneration: initialAuthGeneration,
+                    session: &session
+                ) {
+                    try await client.fetchVehicleStatus(vin: resolvedVIN, forceFresh: true)
+                }
+            } else if !latest.hasConfirmedLockStatus {
+                try await sleepIfNeeded(lockRetryDelayNanoseconds)
+                latest = try await fetchWithSessionRetry(
+                    client: client,
+                    profile: activeProfile,
+                    keychain: keychain,
+                    defaults: defaults,
+                    expectedAccountGeneration: initialAuthGeneration,
+                    session: &session
+                ) {
+                    try await client.fetchVehicleStatus(vin: resolvedVIN, forceFresh: true)
+                }
             }
 
-            // Persist the episode as soon as the arm command is accepted so a concurrent
-            // invocation never sends a second arm command while polling confirmation.
-            SentryLockEpisode.save(
-                SentryLockEpisode(
-                    latitude: latest.location.latitude,
-                    longitude: latest.location.longitude,
-                    odometerKm: latest.odometerKm,
-                    handledAt: evalNow
-                ),
-                forVIN: resolvedVIN,
-                to: defaults
-            )
-            lastInvocationByVIN[normalizedVIN] = evalNow
+            if latest.hasConfirmedLockStatus && !latest.isLocked {
+                SentryLockEpisode.save(nil, forVIN: resolvedVIN, to: defaults)
+                return .unlocked
+            }
+            if !latest.hasConfirmedLockStatus {
+                return .lockStatusUnavailable
+            }
 
-            for delay in armPollDelaysNanoseconds {
-                try await sleepIfNeeded(delay)
-                let polled: VehicleState
-                do {
-                    polled = try await fetchWithSessionRetry(
-                        client: client,
-                        profile: activeProfile,
-                        keychain: keychain,
-                        session: &session
-                    ) {
-                        try await client.fetchVehicleStatus(vin: resolvedVIN, forceFresh: true)
+            let episode = SentryLockEpisode.load(forVIN: resolvedVIN, from: defaults)
+            let evalNow = nowProvider()
+            let decision = VehicleAutomationPolicy.evaluateAutoSentry(
+                state: latest,
+                settings: latestSettings,
+                previousEpisode: episode,
+                hasFreshTelemetry: latest.isFreshTelemetry,
+                now: evalNow
+            )
+
+            if decision.consumesEpisode && decision != .arm {
+                SentryLockEpisode.save(
+                    SentryLockEpisode(
+                        latitude: latest.location.latitude,
+                        longitude: latest.location.longitude,
+                        odometerKm: latest.odometerKm,
+                        handledAt: evalNow
+                    ),
+                    forVIN: resolvedVIN,
+                    to: defaults
+                )
+            }
+
+            switch decision {
+            case .skipDisabled:
+                return .disabled
+            case .skipLockStatusUnavailable:
+                return .lockStatusUnavailable
+            case .skipUnlocked:
+                return .unlocked
+            case .skipLocationUnavailable:
+                lastInvocationByVIN[normalizedVIN] = evalNow
+                return .locationUnavailable
+            case .skipAlreadyHandled:
+                lastInvocationByVIN[normalizedVIN] = evalNow
+                return .alreadyHandled
+            case .skipAlreadyArmed:
+                lastInvocationByVIN[normalizedVIN] = evalNow
+                return .alreadyArmed
+            case .skipInsideTrustedZone:
+                lastInvocationByVIN[normalizedVIN] = evalNow
+                return .insideTrustedZone
+            case .arm:
+                guard Self.currentAccountContextGeneration(in: defaults) == initialAuthGeneration else {
+                    return .signedOut
+                }
+                _ = try await fetchWithSessionRetry(
+                    client: client,
+                    profile: activeProfile,
+                    keychain: keychain,
+                    defaults: defaults,
+                    expectedAccountGeneration: initialAuthGeneration,
+                    session: &session
+                ) {
+                    try await client.sendCommand(.setSentry(armed: true), vin: resolvedVIN)
+                }
+
+                // Persist the episode as soon as the arm command is accepted so a concurrent
+                // invocation never sends a second arm command while polling confirmation.
+                SentryLockEpisode.save(
+                    SentryLockEpisode(
+                        latitude: latest.location.latitude,
+                        longitude: latest.location.longitude,
+                        odometerKm: latest.odometerKm,
+                        handledAt: evalNow
+                    ),
+                    forVIN: resolvedVIN,
+                    to: defaults
+                )
+                lastInvocationByVIN[normalizedVIN] = evalNow
+
+                for delay in armPollDelaysNanoseconds {
+                    try await sleepIfNeeded(delay)
+                    let polled: VehicleState
+                    do {
+                        polled = try await fetchWithSessionRetry(
+                            client: client,
+                            profile: activeProfile,
+                            keychain: keychain,
+                            defaults: defaults,
+                            expectedAccountGeneration: initialAuthGeneration,
+                            session: &session
+                        ) {
+                            try await client.fetchVehicleStatus(vin: resolvedVIN, forceFresh: true)
+                        }
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch let urlError as URLError where urlError.code == .cancelled {
+                        throw CancellationError()
+                    } catch is AccountContextInvalidatedError {
+                        return .signedOut
+                    } catch {
+                        continue
                     }
+
+                    if polled.hasConfirmedLockStatus && !polled.isLocked {
+                        SentryLockEpisode.save(nil, forVIN: resolvedVIN, to: defaults)
+                        return .unlocked
+                    }
+
+                    if polled.isSentryArmed {
+                        if latestSettings.notificationsEnabled {
+                            // Redact exact street address from lock-screen notifications.
+                            await notifier.postAsync(
+                                title: "Sentry Mode Auto-Armed",
+                                lines: [
+                                    "Sentry Mode: Armed (360° Active)",
+                                    "Vehicle: Parked & Locked",
+                                    "Location: Outside trusted zones"
+                                ],
+                                identifier: "zeekr7x.sentry.intent.\(UUID().uuidString)"
+                            )
+                        }
+                        return .armedAndConfirmed
+                    }
+                }
+                return .commandSentPendingConfirmation
+            }
+        } catch is AccountContextInvalidatedError {
+            return .signedOut
+        }
+    }
+
+    private func bootstrapAuthAndVIN(
+        keychain: any ZeekrKeychainStoring,
+        defaults: UserDefaults,
+        clientFactory: (@Sendable (ZeekrConnectionProfile, ZeekrSession?) -> any ZeekrAPIClientProtocol)?
+    ) async throws -> BootstrapResult {
+        try await beginAuthLock()
+        defer { endAuthLock() }
+
+        let accountGeneration = Self.currentAccountContextGeneration(in: defaults)
+        let loadedProfile: ZeekrConnectionProfile
+        switch keychain.loadProfileResult() {
+        case .success(let maybeProfile):
+            loadedProfile = maybeProfile ?? ZeekrConnectionProfile()
+        case .failure:
+            return .early(.signedOut)
+        }
+
+        guard loadedProfile.mode == .liveEU else {
+            return .early(.demoMode)
+        }
+        guard loadedProfile.hasSigningKeys else {
+            return .early(.missingSigningKeys)
+        }
+
+        var session: ZeekrSession?
+        switch keychain.loadSessionResult() {
+        case .success(let loaded):
+            session = loaded
+        case .failure:
+            return .early(.signedOut)
+        }
+
+        let client = makeClient(profile: loadedProfile, session: session, keychain: keychain, clientFactory: clientFactory)
+
+        if session == nil || (session?.isExpired ?? true) {
+            if let existing = session, !existing.refreshToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                do {
+                    let refreshed = try await client.refreshSession(existing)
+                    guard Self.currentAccountContextGeneration(in: defaults) == accountGeneration else {
+                        return .early(.signedOut)
+                    }
+                    session = refreshed
+                    try? keychain.saveSession(refreshed)
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch let urlError as URLError where urlError.code == .cancelled {
                     throw CancellationError()
                 } catch {
-                    continue
-                }
-
-                if polled.hasConfirmedLockStatus && !polled.isLocked {
-                    SentryLockEpisode.save(nil, forVIN: resolvedVIN, to: defaults)
-                    return .unlocked
-                }
-
-                if polled.isSentryArmed {
-                    if latestSettings.notificationsEnabled {
-                        // Redact exact street address from lock-screen notifications.
-                        await notifier.postAsync(
-                            title: "Sentry Mode Auto-Armed",
-                            lines: [
-                                "Sentry Mode: Armed (360° Active)",
-                                "Vehicle: Parked & Locked",
-                                "Location: Outside trusted zones"
-                            ],
-                            identifier: "zeekr7x.sentry.intent.\(UUID().uuidString)"
-                        )
-                    }
-                    return .armedAndConfirmed
+                    session = nil
                 }
             }
-            return .commandSentPendingConfirmation
+            if session == nil || (session?.isExpired ?? true) {
+                guard Self.currentAccountContextGeneration(in: defaults) == accountGeneration else {
+                    return .early(.signedOut)
+                }
+                guard loadedProfile.hasCredentials else {
+                    return .early(.signedOut)
+                }
+                let authenticated = try await client.authenticate(
+                    credentials: ZeekrCredentials(
+                        email: loadedProfile.email,
+                        password: loadedProfile.password,
+                        countryCode: loadedProfile.countryCode
+                    )
+                )
+                guard Self.currentAccountContextGeneration(in: defaults) == accountGeneration else {
+                    return .early(.signedOut)
+                }
+                session = authenticated
+                try? keychain.saveSession(authenticated)
+            }
         }
+
+        var resolvedVIN = loadedProfile.vin.trimmingCharacters(in: .whitespacesAndNewlines)
+        if resolvedVIN.isEmpty {
+            let vehicles: [DiscoveredVehicle]
+            do {
+                vehicles = try await fetchWithSessionRetry(
+                    client: client,
+                    profile: loadedProfile,
+                    keychain: keychain,
+                    defaults: defaults,
+                    expectedAccountGeneration: accountGeneration,
+                    holdsAuthLock: true,
+                    session: &session
+                ) {
+                    try await client.fetchVehicleList()
+                }
+            } catch is AccountContextInvalidatedError {
+                return .early(.signedOut)
+            }
+            guard Self.currentAccountContextGeneration(in: defaults) == accountGeneration else {
+                return .early(.signedOut)
+            }
+            if let first = vehicles.first {
+                resolvedVIN = first.vin
+                // Re-read Keychain immediately before saving `.vin` so a concurrent
+                // sign-out's cleared password is never resurrected.
+                if case .success(let latestProfile?) = keychain.loadProfileResult(),
+                   latestProfile.mode == .liveEU {
+                    var updatedProfile = latestProfile
+                    updatedProfile.vin = first.vin
+                    try? keychain.saveProfile(updatedProfile)
+                }
+            }
+        }
+        guard Self.currentAccountContextGeneration(in: defaults) == accountGeneration else {
+            return .early(.signedOut)
+        }
+        guard !resolvedVIN.isEmpty else {
+            return .early(.missingVIN)
+        }
+
+        return .ready(
+            vin: resolvedVIN,
+            profile: loadedProfile,
+            session: session,
+            client: client,
+            accountGeneration: accountGeneration
+        )
     }
 
     public func resetCooldown(forVIN vin: String) {
@@ -508,39 +590,115 @@ public actor AutoSentryCoordinator {
         client: any ZeekrAPIClientProtocol,
         profile: ZeekrConnectionProfile,
         keychain: any ZeekrKeychainStoring,
+        defaults: UserDefaults,
+        expectedAccountGeneration: Int,
+        holdsAuthLock: Bool = false,
         session: inout ZeekrSession?,
         operation: () async throws -> T
     ) async throws -> T {
         do {
             return try await operation()
         } catch ZeekrAPIError.sessionExpired {
-            if let existing = session, !existing.refreshToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                do {
-                    let refreshed = try await client.refreshSession(existing)
-                    session = refreshed
-                    try? keychain.saveSession(refreshed)
-                    return try await operation()
-                } catch is CancellationError {
-                    throw CancellationError()
-                } catch let urlError as URLError where urlError.code == .cancelled {
-                    throw CancellationError()
-                } catch {
-                    // Fall through to credential login if permitted.
-                }
-            }
-            guard profile.hasCredentials else {
-                throw ZeekrAPIError.sessionExpired
-            }
-            let authenticated = try await client.authenticate(
-                credentials: ZeekrCredentials(
-                    email: profile.email,
-                    password: profile.password,
-                    countryCode: profile.countryCode
-                )
+            let recovered = try await recoverSessionLocked(
+                client: client,
+                fallbackProfile: profile,
+                keychain: keychain,
+                defaults: defaults,
+                expectedAccountGeneration: expectedAccountGeneration,
+                holdsAuthLock: holdsAuthLock,
+                failedSession: session
             )
-            session = authenticated
-            try? keychain.saveSession(authenticated)
+            session = recovered
+            await client.updateSession(recovered)
+            guard Self.currentAccountContextGeneration(in: defaults) == expectedAccountGeneration else {
+                throw AccountContextInvalidatedError()
+            }
             return try await operation()
         }
+    }
+
+    private func recoverSessionLocked(
+        client: any ZeekrAPIClientProtocol,
+        fallbackProfile: ZeekrConnectionProfile,
+        keychain: any ZeekrKeychainStoring,
+        defaults: UserDefaults,
+        expectedAccountGeneration: Int,
+        holdsAuthLock: Bool,
+        failedSession: ZeekrSession?
+    ) async throws -> ZeekrSession {
+        if !holdsAuthLock {
+            try await beginAuthLock()
+        }
+        defer {
+            if !holdsAuthLock {
+                endAuthLock()
+            }
+        }
+
+        guard Self.currentAccountContextGeneration(in: defaults) == expectedAccountGeneration else {
+            throw AccountContextInvalidatedError()
+        }
+
+        var currentSession = failedSession
+        switch keychain.loadSessionResult() {
+        case .success(let persisted):
+            if let persisted, persisted != failedSession, !persisted.isExpired {
+                return persisted
+            }
+            if let persisted {
+                currentSession = persisted
+            }
+        case .failure:
+            throw AccountContextInvalidatedError()
+        }
+
+        let latestProfile: ZeekrConnectionProfile
+        switch keychain.loadProfileResult() {
+        case .success(let loaded):
+            latestProfile = loaded ?? fallbackProfile
+        case .failure:
+            throw AccountContextInvalidatedError()
+        }
+        guard latestProfile.mode == .liveEU, latestProfile.hasSigningKeys else {
+            throw AccountContextInvalidatedError()
+        }
+
+        if let existing = currentSession, !existing.refreshToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            do {
+                let refreshed = try await client.refreshSession(existing)
+                guard Self.currentAccountContextGeneration(in: defaults) == expectedAccountGeneration else {
+                    throw AccountContextInvalidatedError()
+                }
+                try? keychain.saveSession(refreshed)
+                return refreshed
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let urlError as URLError where urlError.code == .cancelled {
+                throw CancellationError()
+            } catch is AccountContextInvalidatedError {
+                throw AccountContextInvalidatedError()
+            } catch {
+                // Fall through to credential login if permitted.
+            }
+        }
+
+        guard Self.currentAccountContextGeneration(in: defaults) == expectedAccountGeneration else {
+            throw AccountContextInvalidatedError()
+        }
+        guard latestProfile.hasCredentials else {
+            throw ZeekrAPIError.sessionExpired
+        }
+        let authenticated = try await client.authenticate(
+            credentials: ZeekrCredentials(
+                email: latestProfile.email,
+                password: latestProfile.password,
+                countryCode: latestProfile.countryCode
+            )
+        )
+        guard Self.currentAccountContextGeneration(in: defaults) == expectedAccountGeneration else {
+            throw AccountContextInvalidatedError()
+        }
+        try? keychain.saveSession(authenticated)
+        return authenticated
     }
 }

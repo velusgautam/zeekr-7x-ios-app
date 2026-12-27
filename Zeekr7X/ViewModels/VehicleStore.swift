@@ -142,7 +142,8 @@ public final class VehicleStore {
     private var inFlightReauthTask: Task<ZeekrSession, Error>?
     private var inFlightReauthToken: UInt64 = 0
     private var isAuthenticatingDeviceOwner: Bool = false
-    private var diagnosticsGeneration: UInt64 = 0
+    private var diagnosticsClearedAt: Date?
+    private var pendingTravelPlanResync: Bool = false
     private var hasPendingAppOwnedTravelPlan: Bool = false
     private var inMemoryLastSyncedCarTripSignature: String?
     private var didFailInitialProfileLoad: Bool = false
@@ -401,7 +402,8 @@ public final class VehicleStore {
 
     private func invalidateInFlightOperationsForContextChange() {
         vehicleContextEpoch &+= 1
-        diagnosticsGeneration &+= 1
+        diagnosticsClearedAt = nil
+        pendingTravelPlanResync = false
         commandSequence &+= 1
         climateStartSequence &+= 1
         for key in Array(domainCommandSequences.keys) {
@@ -607,6 +609,7 @@ public final class VehicleStore {
         }
         lastSyncedAt = nil
         if canPersistDefaults {
+            AutoSentryCoordinator.bumpAccountContextGeneration(in: userDefaults)
             SentryLockEpisode.clearAll(from: userDefaults)
             ProtectedLocalStore.removeData(forKey: Self.lastConfirmedCarTripSyncAtKey, defaults: userDefaults)
             userDefaults.removeObject(forKey: Self.lastSyncedCarTripSignatureKey)
@@ -638,6 +641,7 @@ public final class VehicleStore {
         futureTripsMasterEnabled = true
         automationSettings = AutomationSettings()
         if canPersistDefaults {
+            AutoSentryCoordinator.bumpAccountContextGeneration(in: userDefaults)
             ProtectedLocalStore.removeData(forKey: Self.futureTripsStorageKey, defaults: userDefaults)
             ProtectedLocalStore.removeData(forKey: Self.lastSyncedCarTripSignatureKey, defaults: userDefaults)
             userDefaults.removeObject(forKey: Self.futureTripsMasterKey)
@@ -660,7 +664,7 @@ public final class VehicleStore {
 
     public func clearDiagnostics() {
         triggerLightHaptic()
-        diagnosticsGeneration &+= 1
+        diagnosticsClearedAt = Date()
         diagnostics.removeAll()
         endpointHealth.removeAll()
         showToast("Diagnostics Cleared")
@@ -727,13 +731,14 @@ public final class VehicleStore {
 
     private func rebuildClients() {
         let capturedEpoch = vehicleContextEpoch
-        let capturedDiagGen = diagnosticsGeneration
         let diagnosticHandler: @Sendable (APIDiagnosticEntry) -> Void = { [weak self] entry in
             Task { @MainActor in
                 guard let self,
-                      self.vehicleContextEpoch == capturedEpoch,
-                      self.diagnosticsGeneration == capturedDiagGen
+                      self.vehicleContextEpoch == capturedEpoch
                 else { return }
+                if let clearedAt = self.diagnosticsClearedAt, entry.timestamp < clearedAt {
+                    return
+                }
                 self.appendDiagnostic(entry)
             }
         }
@@ -2382,6 +2387,7 @@ public final class VehicleStore {
             recordConfirmedCarTripSyncAt(nil)
             return
         }
+        guard telemetry.hasConfirmedTravelPlan else { return }
         if TripOrchestrator.carPlanMatchesDesired(carPlan: telemetry.travelPlan, desiredPlan: desiredPlan) {
             recordConfirmedCarTripSyncAt(Date())
         } else {
@@ -2506,6 +2512,9 @@ public final class VehicleStore {
         }
 
         if !forcePush && inFlightDomains.contains(.travelPlan) {
+            if signature != lastSignature {
+                pendingTravelPlanResync = true
+            }
             return false
         }
 
@@ -2553,6 +2562,13 @@ public final class VehicleStore {
                 if self.vehicleContextEpoch == contextEpoch,
                    self.domainCommandSequences[travelDomain] == domainToken {
                     self.inFlightDomains.remove(travelDomain)
+                    if self.pendingTravelPlanResync {
+                        self.pendingTravelPlanResync = false
+                        Task { @MainActor [weak self] in
+                            guard let self, self.vehicleContextEpoch == contextEpoch else { return }
+                            _ = self.pruneAndSyncFutureTrips(forcePush: false)
+                        }
+                    }
                 }
             }
             let previousHadAppOwnedPlan = self.hasPendingAppOwnedTravelPlan
@@ -2815,6 +2831,13 @@ public final class VehicleStore {
                 if self.vehicleContextEpoch == contextEpoch,
                    self.domainCommandSequences[domain] == domainToken {
                     self.inFlightDomains.remove(domain)
+                    if domain == .travelPlan && self.pendingTravelPlanResync {
+                        self.pendingTravelPlanResync = false
+                        Task { @MainActor [weak self] in
+                            guard let self, self.vehicleContextEpoch == contextEpoch else { return }
+                            _ = self.pruneAndSyncFutureTrips(forcePush: false)
+                        }
+                    }
                 }
             }
             guard !Task.isCancelled, self.vehicleContextEpoch == contextEpoch else { return }
@@ -3227,7 +3250,7 @@ public final class VehicleStore {
                     if case .setSentry(armed: false) = command, !resolvedLatest.isSentryArmed {
                         self.recordManualSentryDisarmEpisodeIfNeeded(for: resolvedLatest, vin: targetVIN)
                     }
-                    self.updateConfirmedCarTripSyncFromTelemetry(resolvedLatest)
+                    self.updateConfirmedCarTripSyncFromTelemetry(latest)
                     self.evaluateAutoSentryIfNeeded(for: resolvedLatest, hasFreshTelemetry: resolvedLatest.isFreshTelemetry)
                     return
                 }

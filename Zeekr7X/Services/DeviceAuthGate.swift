@@ -14,6 +14,14 @@ public extension DeviceAuthenticating {
     func canEvaluate() -> Bool { true }
 }
 
+private final class SendableLAContext: @unchecked Sendable {
+    let context: LAContext
+
+    init(_ context: LAContext) {
+        self.context = context
+    }
+}
+
 public struct LocalAuthenticationGate: DeviceAuthenticating, Sendable {
     public static let shared = LocalAuthenticationGate()
 
@@ -25,6 +33,7 @@ public struct LocalAuthenticationGate: DeviceAuthenticating, Sendable {
     }
 
     public func authenticate(reason: String) async -> Bool {
+        guard !Task.isCancelled else { return false }
         let context = LAContext()
         context.localizedCancelTitle = "Cancel"
         var authError: NSError?
@@ -33,10 +42,15 @@ public struct LocalAuthenticationGate: DeviceAuthenticating, Sendable {
             // Tests and previews inject `AutoApproveDeviceAuthGate` explicitly.
             return false
         }
-        return await withCheckedContinuation { continuation in
-            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
-                continuation.resume(returning: success)
+        let box = SendableLAContext(context)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                box.context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, _ in
+                    continuation.resume(returning: success)
+                }
             }
+        } onCancel: {
+            box.context.invalidate()
         }
     }
 }

@@ -869,6 +869,12 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
                     reason: (reason?.isEmpty == false ? reason : nil) ?? "Endpoint not authorized for this account"
                 )
             }
+            if is079025 {
+                throw ZeekrAPIError.commandRejected(
+                    code: "079025",
+                    reason: ZeekrTSPWireCodec.signatureFailure079025Guidance
+                )
+            }
             if statusCode == 401 {
                 throw ZeekrAPIError.sessionExpired
             }

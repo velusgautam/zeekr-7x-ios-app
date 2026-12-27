@@ -427,6 +427,11 @@ final class ZeekrSecurityAndKeychainTests: XCTestCase {
         let sanitizedScalar = ZeekrDiagnosticRedactor.sanitizeJSONText(scalar, isAuthEndpoint: true)
         XCTAssertTrue(sanitizedScalar.contains(#""status":"OK""#))
         XCTAssertTrue(sanitizedScalar.contains(#""success":true"#))
+
+        let arrayPayload = #"{"code":"000000","data":["secret-token-value"]}"#
+        let sanitizedArray = ZeekrDiagnosticRedactor.sanitizeJSONText(arrayPayload, isAuthEndpoint: true)
+        XCTAssertFalse(sanitizedArray.contains("secret-token-value"))
+        XCTAssertTrue(sanitizedArray.contains(#""data":"<redacted>""#))
     }
 
     @MainActor

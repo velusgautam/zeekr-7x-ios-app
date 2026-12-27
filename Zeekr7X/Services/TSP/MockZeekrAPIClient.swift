@@ -163,6 +163,7 @@ public actor MockZeekrAPIClient: ZeekrAPIClientProtocol {
 
         case .setTravelPlan(let plan):
             state.travelPlan = plan
+            state.hasConfirmedTravelPlan = true
             toastMessage = plan.isEnabled
                 ? "Scheduled Trip: \(plan.dayLabel) \(plan.departureTime)"
                 : "Scheduled Trip Off"
