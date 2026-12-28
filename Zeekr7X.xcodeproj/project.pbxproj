@@ -39,6 +39,8 @@
 		D10000130000000000000002 /* ChargingPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000130000000000000001 /* ChargingPresentation.swift */; };
 		D10000140000000000000002 /* ClimatePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000140000000000000001 /* ClimatePresentation.swift */; };
 		D10000150000000000000002 /* VehicleAngleGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000150000000000000001 /* VehicleAngleGeometry.swift */; };
+		D10000160000000000000002 /* VehicleWeatherService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000160000000000000001 /* VehicleWeatherService.swift */; };
+		D10000170000000000000002 /* WeatherAtmosphereView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000170000000000000001 /* WeatherAtmosphereView.swift */; };
 		D20000010000000000000002 /* ZeekrSecurityAndKeychainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000010000000000000001 /* ZeekrSecurityAndKeychainTests.swift */; };
 		D20000020000000000000002 /* ZeekrConcurrencyAndPRFixesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000020000000000000001 /* ZeekrConcurrencyAndPRFixesTests.swift */; };
 		D2F00461F0E423DB52987730 /* ChargingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2F59798AAC8F45FE180750 /* ChargingView.swift */; };
@@ -98,6 +100,9 @@
 		D10000130000000000000001 /* ChargingPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ChargingPresentation.swift; path = Zeekr7X/Views/Charging/ChargingPresentation.swift; sourceTree = SOURCE_ROOT; };
 		D10000140000000000000001 /* ClimatePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ClimatePresentation.swift; path = Zeekr7X/Views/Climate/ClimatePresentation.swift; sourceTree = SOURCE_ROOT; };
 		D10000150000000000000001 /* VehicleAngleGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleAngleGeometry.swift; path = Zeekr7X/Views/Home/VehicleAngleGeometry.swift; sourceTree = SOURCE_ROOT; };
+		D10000160000000000000001 /* VehicleWeatherService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = VehicleWeatherService.swift; path = Zeekr7X/Services/VehicleWeatherService.swift; sourceTree = SOURCE_ROOT; };
+		D10000170000000000000001 /* WeatherAtmosphereView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WeatherAtmosphereView.swift; path = Zeekr7X/Views/Components/WeatherAtmosphereView.swift; sourceTree = SOURCE_ROOT; };
+		D10000180000000000000001 /* Zeekr7X.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = Zeekr7X.entitlements; path = Zeekr7X/Resources/Zeekr7X.entitlements; sourceTree = SOURCE_ROOT; };
 		D20000010000000000000001 /* ZeekrSecurityAndKeychainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ZeekrSecurityAndKeychainTests.swift; path = Zeekr7XTests/ZeekrSecurityAndKeychainTests.swift; sourceTree = SOURCE_ROOT; };
 		D20000020000000000000001 /* ZeekrConcurrencyAndPRFixesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ZeekrConcurrencyAndPRFixesTests.swift; path = Zeekr7XTests/ZeekrConcurrencyAndPRFixesTests.swift; sourceTree = SOURCE_ROOT; };
 		D30000010000000000000001 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Zeekr7X/Config/Debug.xcconfig; sourceTree = SOURCE_ROOT; };
@@ -130,6 +135,7 @@
 			children = (
 				F94334593198CE2B646ADE85 /* NordicComponents.swift */,
 				D10000120000000000000001 /* NordicScrubGesture.swift */,
+				D10000170000000000000001 /* WeatherAtmosphereView.swift */,
 			);
 			name = Components;
 			sourceTree = "<group>";
@@ -218,6 +224,7 @@
 				F27350402AF113B3B6541427 /* Assets.xcassets */,
 				7B29D6FCA8B363DA3F3385CD /* Info.plist */,
 				B1C2D3E4F5061728394A5B01 /* PrivacyInfo.xcprivacy */,
+				D10000180000000000000001 /* Zeekr7X.entitlements */,
 			);
 			name = Resources;
 			sourceTree = "<group>";
@@ -299,6 +306,7 @@
 				D10000010000000000000001 /* ProtectedLocalStore.swift */,
 				D10000020000000000000001 /* DeviceAuthGate.swift */,
 				D10000030000000000000001 /* AutoSentryCoordinator.swift */,
+				D10000160000000000000001 /* VehicleWeatherService.swift */,
 			);
 			name = Services;
 			sourceTree = "<group>";
@@ -486,6 +494,8 @@
 				D10000130000000000000002 /* ChargingPresentation.swift in Sources */,
 				D10000140000000000000002 /* ClimatePresentation.swift in Sources */,
 				D10000150000000000000002 /* VehicleAngleGeometry.swift in Sources */,
+				D10000160000000000000002 /* VehicleWeatherService.swift in Sources */,
+				D10000170000000000000002 /* WeatherAtmosphereView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -566,6 +576,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Zeekr7X/Resources/Zeekr7X.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "";
@@ -609,6 +620,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Zeekr7X/Resources/Zeekr7X.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "";

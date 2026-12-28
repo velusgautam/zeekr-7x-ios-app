@@ -616,6 +616,7 @@ public enum ZeekrTSPWireCodec {
         state.hasConfirmedLocation = false
         state.hasConfirmedLockStatus = false
         state.hasConfirmedExteriorTemp = false
+        state.hasConfirmedTravelPlan = false
         state.isFreshTelemetry = isFreshTelemetry
 
         var hasAuthoritativeStatusSoc = false
@@ -912,6 +913,7 @@ public enum ZeekrTSPWireCodec {
             }
         }
         state.travelPlan = plan
+        state.hasConfirmedTravelPlan = true
     }
 
     private static func formatHHMM(from date: Date, calendar: Calendar) -> String {
@@ -1524,7 +1526,8 @@ public enum ZeekrTSPWireCodec {
     private static func firstNormalizedPercent(in dict: [String: Any], keys: [String]) -> Int? {
         guard let raw = firstDouble(in: dict, keys: keys) else { return nil }
         let normalized = (raw > 100.0 && raw <= 1000.0) ? (raw / 10.0) : raw
-        return min(100, max(0, Int(normalized.rounded())))
+        guard let rounded = Int(exactly: normalized.rounded()) else { return nil }
+        return min(100, max(0, rounded))
     }
 
     /// Strict integer parser rejecting booleans, non-finite values, and fractional values (e.g. `"2.7"`).

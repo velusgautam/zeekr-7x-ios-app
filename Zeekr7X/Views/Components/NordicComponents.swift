@@ -153,7 +153,7 @@ public struct NordicStatusPill: View {
         text: String,
         tint: Color,
         isHighlighted: Bool,
-        showDot: Bool = true,
+        showDot: Bool = false,
         softBackground: Color? = nil,
         borderTint: Color? = nil
     ) {
@@ -166,33 +166,25 @@ public struct NordicStatusPill: View {
     }
 
     public var body: some View {
-        HStack(spacing: 5) {
-            if showDot {
-                Circle()
-                    .fill(isHighlighted ? tint : palette.textTertiary)
-                    .frame(width: 6, height: 6)
-            }
-
-            Text(text)
-                .font(NordicFont.scaled(.caption2, weight: .semibold))
-                .nordicTabular()
-                .foregroundStyle(isHighlighted ? tint : palette.textSecondary)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(
-            Capsule(style: .continuous)
-                .fill(isHighlighted ? (softBackground ?? tint.opacity(0.14)) : palette.bgSurface)
-        )
-        .overlay(
-            Capsule(style: .continuous)
-                .strokeBorder(
-                    isHighlighted ? (borderTint ?? tint.opacity(0.32)) : palette.borderHairline,
-                    lineWidth: 1
-                )
-        )
+        Text(text)
+            .font(NordicFont.scaled(.caption2, weight: .semibold))
+            .nordicTabular()
+            .foregroundStyle(isHighlighted ? tint : palette.textSecondary)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(isHighlighted ? (softBackground ?? tint.opacity(0.14)) : palette.bgSurface)
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .strokeBorder(
+                        isHighlighted ? (borderTint ?? tint.opacity(0.32)) : palette.borderHairline,
+                        lineWidth: 1
+                    )
+            )
     }
 }
 
@@ -309,7 +301,7 @@ public struct NordicBatteryGlyph: View {
     }
 }
 
-// MARK: - Uppercase Section Header
+// MARK: - Section Header
 
 public struct NordicSectionHeader: View {
     @Environment(\.nordicPalette) private var palette
@@ -324,10 +316,9 @@ public struct NordicSectionHeader: View {
 
     public var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title.uppercased())
-                .font(NordicFont.scaled(.caption2, weight: .medium))
-                .tracking(0.88)
-                .foregroundStyle(palette.textTertiary)
+            Text(title)
+                .font(NordicFont.scaled(.footnote, weight: .semibold))
+                .foregroundStyle(palette.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .accessibilityAddTraits(.isHeader)
@@ -336,7 +327,7 @@ public struct NordicSectionHeader: View {
                 Spacer(minLength: 8)
 
                 Text(trailing)
-                    .font(NordicFont.scaled(.caption2, weight: .medium))
+                    .font(NordicFont.scaled(.footnote, weight: .medium))
                     .foregroundStyle(palette.textSecondary)
                     .nordicTabular()
                     .lineLimit(1)
@@ -535,154 +526,4 @@ public struct NordicAssetImage: View {
         return resolved
     }
     #endif
-}
-
-// MARK: - Temperature-Driven Seasonal Atmosphere & Top Edge Cap
-
-public struct NordicSeasonalAtmosphereView: View {
-    @Environment(\.nordicPalette) private var palette
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var isVisible = false
-    public let season: NordicSeason
-
-    private struct ParticleSeed {
-        let x: Double
-        let yOffset: Double
-        let speed: Double
-        let radius: Double
-        let opacity: Double
-        let swayAmp: Double
-        let swayFreq: Double
-        let phase: Double
-        let colorIndex: Int
-    }
-
-    private static let seeds: [ParticleSeed] = (0..<32).map { i in
-        func hash(_ n: Int) -> Double {
-            let v = sin(Double(n) * 12.9898 + 78.233) * 43758.5453
-            return v - floor(v)
-        }
-        return ParticleSeed(
-            x: hash(i * 7 + 1),
-            yOffset: hash(i * 7 + 2),
-            speed: 0.032 + hash(i * 7 + 3) * 0.045,
-            radius: 1.05 + hash(i * 7 + 4) * 1.65,
-            opacity: 0.28 + hash(i * 7 + 5) * 0.56,
-            swayAmp: 4.0 + hash(i * 7 + 6) * 10.0,
-            swayFreq: 0.55 + hash(i * 7 + 7) * 0.85,
-            phase: hash(i * 11 + 3) * .pi * 2.0,
-            colorIndex: i % 3
-        )
-    }
-
-    public init(season: NordicSeason) {
-        self.season = season
-    }
-
-    public var body: some View {
-        let isNight = palette.mode == .night
-
-        ZStack {
-            // Subtle seasonal ambient glow at top
-            if season == .summer {
-                RadialGradient(
-                    stops: [
-                        .init(color: Color(hex: 0xFBBF24, alpha: isNight ? 0.12 : 0.16), location: 0.0),
-                        .init(color: Color.clear, location: 0.72)
-                    ],
-                    center: UnitPoint(x: 0.84, y: 0.08),
-                    startRadius: 4,
-                    endRadius: 240
-                )
-            } else if season == .winter {
-                LinearGradient(
-                    stops: [
-                        .init(color: Color(hex: 0x93C5FD, alpha: isNight ? 0.08 : 0.10), location: 0.0),
-                        .init(color: Color.clear, location: 0.55)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-
-            let paletteColors = Self.particleColors(for: season, isNight: isNight)
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion || !isVisible || scenePhase != .active)) { timeline in
-                let t = timeline.date.timeIntervalSinceReferenceDate
-                Canvas { context, size in
-                    for seed in Self.seeds {
-                        let progress: Double
-                        if season == .summer {
-                            // Gentle upward floating sun motes
-                            progress = 1.0 - ((t * seed.speed * 0.55 + seed.yOffset).truncatingRemainder(dividingBy: 1.0))
-                        } else {
-                            progress = (t * seed.speed + seed.yOffset).truncatingRemainder(dividingBy: 1.0)
-                        }
-
-                        let px = seed.x * size.width + sin(t * seed.swayFreq + seed.phase) * seed.swayAmp
-                        let py = progress * size.height
-                        let alpha = seed.opacity * (isNight ? 0.88 : 0.65)
-                        let baseColor: Color
-                        switch seed.colorIndex {
-                        case 0: baseColor = paletteColors.0
-                        case 1: baseColor = paletteColors.1
-                        default: baseColor = paletteColors.2
-                        }
-                        let color = baseColor.opacity(alpha)
-
-                        if season == .autumn {
-                            // Delicate tilted autumn micro-leaf ellipse
-                            var leafCtx = context
-                            leafCtx.translateBy(x: px, y: py)
-                            leafCtx.rotate(by: .radians(sin(t * 1.4 + seed.phase) * 0.75))
-                            let rect = CGRect(x: -seed.radius * 1.35, y: -seed.radius * 0.65, width: seed.radius * 2.7, height: seed.radius * 1.3)
-                            leafCtx.fill(Path(ellipseIn: rect), with: .color(color))
-                        } else {
-                            let d = seed.radius * 2.0
-                            let rect = CGRect(x: px - seed.radius, y: py - seed.radius, width: d, height: d)
-                            context.fill(Path(ellipseIn: rect), with: .color(color))
-                        }
-                    }
-                }
-            }
-        }
-        .onAppear { isVisible = true }
-        .onDisappear { isVisible = false }
-        .mask(
-            LinearGradient(
-                stops: [
-                    .init(color: .clear, location: 0.0),
-                    .init(color: .black, location: 0.12),
-                    .init(color: .black, location: 0.62),
-                    .init(color: .clear, location: 1.0)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        )
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private static let winterNightColors = (Color(hex: 0xF8FAFC), Color(hex: 0xDBEAFE), Color(hex: 0xCBD5E1))
-    private static let winterFrostColors = (Color(hex: 0x7DD3FC), Color(hex: 0x93C5FD), Color(hex: 0x64748B))
-    private static let springNightColors = (Color(hex: 0xD1FAE5), Color(hex: 0xECFDF5), Color(hex: 0xFDE2E4))
-    private static let springFrostColors = (Color(hex: 0x34D399), Color(hex: 0xF9A8D4), Color(hex: 0x6EE7B7))
-    private static let summerNightColors = (Color(hex: 0xFDE68A), Color(hex: 0xFEF3C7), Color(hex: 0xFCD34D))
-    private static let summerFrostColors = (Color(hex: 0xF59E0B), Color(hex: 0xFBBF24), Color(hex: 0xD97706))
-    private static let autumnNightColors = (Color(hex: 0xFB923C), Color(hex: 0xF59E0B), Color(hex: 0xEA580C))
-    private static let autumnFrostColors = (Color(hex: 0xEA580C), Color(hex: 0xD97706), Color(hex: 0xB45309))
-
-    private static func particleColors(for season: NordicSeason, isNight: Bool) -> (Color, Color, Color) {
-        switch (season, isNight) {
-        case (.winter, true): winterNightColors
-        case (.winter, false): winterFrostColors
-        case (.spring, true): springNightColors
-        case (.spring, false): springFrostColors
-        case (.summer, true): summerNightColors
-        case (.summer, false): summerFrostColors
-        case (.autumn, true): autumnNightColors
-        case (.autumn, false): autumnFrostColors
-        }
-    }
 }

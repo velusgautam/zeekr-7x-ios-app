@@ -9,6 +9,7 @@ public struct ConnectionSettingsView: View {
     @State private var draftProfile = ZeekrConnectionProfile(mode: .liveEU)
     @State private var hasLoadedProfile = false
     @State private var expandedDiagnosticIDs: Set<UUID> = []
+    @State private var showAllDiagnostics = false
     @State private var showSignOutConfirmation = false
     @State private var showWipeAllConfirmation = false
     @State private var showOverwriteSecretsConfirmation = false
@@ -131,38 +132,29 @@ public struct ConnectionSettingsView: View {
             // Status & Host Row
             VStack(alignment: .leading, spacing: NordicSpacing.sm) {
                 HStack(spacing: NordicSpacing.sm) {
-                    Circle()
-                        .fill(statusIndicatorColor)
-                        .frame(width: 8, height: 8)
-
                     Text(store.connectionStatusLabel)
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(palette.textPrimary)
+                        .foregroundStyle(statusIndicatorColor)
 
                     Spacer(minLength: NordicSpacing.sm)
 
-                    if let session = store.activeSession {
-                        Text(session.isExpired ? "Expired" : "Bearer Active")
+                    if let session = store.activeSession, session.isExpired {
+                        Text("Session Expired")
                             .font(.system(size: 11, weight: .medium))
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
-                            .foregroundStyle(session.isExpired ? palette.sentryRed : palette.accentPine)
+                            .foregroundStyle(palette.sentryRed)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(
                                 Capsule(style: .continuous)
-                                    .fill(session.isExpired ? palette.sentryRed.opacity(0.14) : palette.accentPineSoft)
+                                    .fill(palette.sentryRed.opacity(0.14))
                             )
                     }
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Image(systemName: "person.badge.key.fill")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(palette.textTertiary)
-                            .frame(width: 14, alignment: .center)
-
                         Text("Auth Host")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(palette.textTertiary)
@@ -177,11 +169,6 @@ public struct ConnectionSettingsView: View {
                     }
 
                     HStack(spacing: 6) {
-                        Image(systemName: "globe.europe.africa.fill")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(palette.textTertiary)
-                            .frame(width: 14, alignment: .center)
-
                         Text("Vehicle Gateway")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(palette.textTertiary)
@@ -208,16 +195,7 @@ public struct ConnectionSettingsView: View {
                             .foregroundStyle(palette.sentryRed)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                            .fill(palette.sentryRed.opacity(0.10))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                            .strokeBorder(palette.sentryRed.opacity(0.28), lineWidth: 1)
-                    )
+                    .padding(.top, 2)
                 }
             }
 
@@ -234,26 +212,19 @@ public struct ConnectionSettingsView: View {
                         if store.isAuthenticating {
                             ProgressView()
                                 .controlSize(.small)
-                                .tint(palette.accentPine)
-                        } else {
-                            Image(systemName: "bolt.horizontal.circle.fill")
-                                .font(.system(size: 14, weight: .semibold))
+                                .tint(palette.textOnAccent)
                         }
 
-                        Text(store.isAuthenticating ? "Authenticating EU Cloud…" : "Test Login & Fetch Vehicles")
+                        Text(store.isAuthenticating ? "Signing In…" : "Sign In & Fetch Vehicles")
                             .font(.system(size: 14, weight: .semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }
-                    .foregroundStyle(palette.accentPine)
+                    .foregroundStyle(palette.textOnAccent)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background(
                         Capsule(style: .continuous)
-                            .fill(palette.accentPineSoft)
-                    )
-                    .overlay(
-                        Capsule(style: .continuous)
-                            .strokeBorder(palette.accentPineBorder, lineWidth: 1)
+                            .fill(palette.accentPine)
                     )
                 }
                 .buttonStyle(NordicPressScaleStyle())
@@ -268,9 +239,6 @@ public struct ConnectionSettingsView: View {
                                 ProgressView()
                                     .controlSize(.small)
                                     .tint(palette.textPrimary)
-                            } else {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 12, weight: .semibold))
                             }
                             Text("Refresh")
                                 .font(.system(size: 13, weight: .medium))
@@ -294,23 +262,19 @@ public struct ConnectionSettingsView: View {
                         Button {
                             showSignOutConfirmation = true
                         } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "rectangle.portrait.and.arrow.right")
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text("Sign Out")
-                                    .font(.system(size: 13, weight: .medium))
-                                    .lineLimit(1)
-                            }
-                            .foregroundStyle(palette.sentryRed)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(
-                                Capsule(style: .continuous)
-                                    .fill(palette.sentryRed.opacity(0.10))
-                            )
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(palette.sentryRed.opacity(0.28), lineWidth: 1)
-                            )
+                            Text("Sign Out")
+                                .font(.system(size: 13, weight: .medium))
+                                .lineLimit(1)
+                                .foregroundStyle(palette.sentryRed)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(
+                                    Capsule(style: .continuous)
+                                        .fill(palette.sentryRed.opacity(0.10))
+                                )
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(palette.sentryRed.opacity(0.28), lineWidth: 1)
+                                )
                         }
                         .buttonStyle(NordicPressScaleStyle())
                     }
@@ -320,15 +284,11 @@ public struct ConnectionSettingsView: View {
                     Button(role: .destructive) {
                         showWipeAllConfirmation = true
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "trash")
-                                .font(.system(size: 12, weight: .semibold))
-                            Text("Wipe Saved Keys & Credentials")
-                                .font(.system(size: 12.5, weight: .medium))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(palette.sentryRed)
-                        .frame(maxWidth: .infinity, minHeight: 40)
+                        Text("Wipe Saved Data")
+                            .font(.system(size: 12.5, weight: .medium))
+                            .lineLimit(1)
+                            .foregroundStyle(palette.sentryRed)
+                            .frame(maxWidth: .infinity, minHeight: 40)
                     }
                     .buttonStyle(.plain)
                 }
@@ -361,12 +321,12 @@ public struct ConnectionSettingsView: View {
     private var secondaryAccountSection: some View {
         VStack(alignment: .leading, spacing: NordicSpacing.sm) {
             NordicSectionHeader(
-                title: "SECONDARY ZEEKR ACCOUNT",
-                trailing: draftProfile.hasCredentials ? "Ready" : "Required"
+                title: "Account",
+                trailing: draftProfile.hasCredentials ? nil : "Required"
             )
 
             VStack(alignment: .leading, spacing: NordicSpacing.md) {
-                Text("Use a secondary shared account to avoid official Zeekr app session kickouts. Stored only in iOS Keychain.")
+                Text("Use a secondary shared account so the official Zeekr app stays signed in.")
                     .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -424,7 +384,7 @@ public struct ConnectionSettingsView: View {
 
                 if !store.discoveredVehicles.isEmpty {
                     VStack(alignment: .leading, spacing: NordicSpacing.sm) {
-                        NordicSectionHeader(title: "DISCOVERED VEHICLES")
+                        NordicSectionHeader(title: "Vehicles")
 
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: NordicSpacing.sm) {
@@ -491,15 +451,11 @@ public struct ConnectionSettingsView: View {
     private var signingKeysSection: some View {
         VStack(alignment: .leading, spacing: NordicSpacing.sm) {
             NordicSectionHeader(
-                title: "LOCAL HMAC & CRYPTO KEYS",
-                trailing: draftProfile.hasSigningKeys ? "Configured" : "Missing"
+                title: "Signing Keys",
+                trailing: draftProfile.hasSigningKeys ? nil : "Missing"
             )
 
             VStack(alignment: .leading, spacing: NordicSpacing.md) {
-                Text("Extracted locally from the EU Zeekr APK — never committed to git.")
-                    .font(.system(size: 12, weight: .regular))
-                    .foregroundStyle(palette.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
 
                 NordicSecureFieldRow(
                     label: "App ID",
@@ -554,24 +510,20 @@ public struct ConnectionSettingsView: View {
                     Button {
                         store.saveConnectionProfile(draftProfile)
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "key.fill")
-                                .font(.system(size: 12, weight: .semibold))
-                            Text(hasUnsavedChanges ? "Save Changes" : "Save to Keychain")
-                                .font(NordicFont.scaled(.footnote, weight: .semibold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                        }
-                        .foregroundStyle(palette.accentPine)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(palette.accentPineSoft)
-                        )
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(palette.accentPineBorder, lineWidth: 1)
-                        )
+                        Text(hasUnsavedChanges ? "Save Changes" : "Save Keys")
+                            .font(NordicFont.scaled(.footnote, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            .foregroundStyle(palette.accentPine)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(palette.accentPineSoft)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(palette.accentPineBorder, lineWidth: 1)
+                            )
                     }
                     .buttonStyle(NordicPressScaleStyle())
 
@@ -584,24 +536,20 @@ public struct ConnectionSettingsView: View {
                             draftProfile = imported
                         }
                     } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "doc.badge.gearshape")
-                                .font(.system(size: 12, weight: .semibold))
-                            Text("Load xcconfig")
-                                .font(.system(size: 13, weight: .medium))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                        }
-                        .foregroundStyle(palette.textPrimary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(palette.bgSurface)
-                        )
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(palette.borderHairline, lineWidth: 1)
-                        )
+                        Text("Import Local Keys")
+                            .font(.system(size: 13, weight: .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            .foregroundStyle(palette.textPrimary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(palette.bgSurface)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(palette.borderHairline, lineWidth: 1)
+                            )
                     }
                     .buttonStyle(NordicPressScaleStyle())
                 }
@@ -612,120 +560,102 @@ public struct ConnectionSettingsView: View {
         }
     }
 
-    // MARK: - 4. Live API Diagnostics Console
+    // MARK: - 4. API Diagnostics
 
+    @ViewBuilder
     private var diagnosticsSection: some View {
-        VStack(alignment: .leading, spacing: NordicSpacing.sm) {
-            HStack(alignment: .center, spacing: NordicSpacing.sm) {
-                NordicSectionHeader(
-                    title: "LIVE API DIAGNOSTICS",
-                    trailing: "\(store.diagnostics.count)"
-                )
+        let failingEndpoints = store.endpointHealth.values
+            .filter { $0.consecutiveFailures > 0 }
+            .sorted { $0.path < $1.path }
+
+        if !store.diagnostics.isEmpty || !failingEndpoints.isEmpty {
+            VStack(alignment: .leading, spacing: NordicSpacing.sm) {
+                HStack(alignment: .center, spacing: NordicSpacing.sm) {
+                    NordicSectionHeader(title: "API Diagnostics")
+
+                    if !store.diagnostics.isEmpty {
+                        Button {
+                            withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
+                                expandedDiagnosticIDs.removeAll()
+                                showAllDiagnostics = false
+                                store.clearDiagnostics()
+                            }
+                        } label: {
+                            Text("Clear")
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .foregroundStyle(palette.textSecondary)
+                                .padding(.vertical, 10)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(NordicPressScaleStyle())
+                        .padding(.vertical, -10)
+                        .accessibilityLabel("Clear API diagnostics")
+                    }
+                }
+
+                if !failingEndpoints.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Failing endpoints")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(palette.warningAmber)
+
+                        ForEach(failingEndpoints) { record in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(record.path)
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(palette.textPrimary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Text(
+                                    record.lastTSPCode == "079001"
+                                        ? "Owner account required (079001)"
+                                        : "\(record.consecutiveFailures) failures: \(record.lastSummary)"
+                                )
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(palette.textSecondary)
+                                .lineLimit(2)
+                                .privacySensitive()
+                            }
+                        }
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .nordicCard(fill: palette.warningAmber.opacity(0.08), borderColor: palette.warningAmber.opacity(0.24))
+                }
 
                 if !store.diagnostics.isEmpty {
-                    Button {
-                        withAnimation(NordicAnimation.nordicEase(duration: 0.25)) {
-                            expandedDiagnosticIDs.removeAll()
-                            store.clearDiagnostics()
+                    let visibleDiagnostics = showAllDiagnostics ? store.diagnostics : Array(store.diagnostics.prefix(10))
+
+                    VStack(spacing: 0) {
+                        ForEach(Array(visibleDiagnostics.enumerated()), id: \.element.id) { idx, entry in
+                            diagnosticRow(entry)
+
+                            if idx < visibleDiagnostics.count - 1 {
+                                NordicHairline()
+                            }
                         }
-                    } label: {
-                        Text("Clear")
-                            .font(.system(size: 11, weight: .semibold))
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .foregroundStyle(palette.textSecondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(
-                                Capsule(style: .continuous)
-                                    .fill(palette.bgSurface)
-                            )
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(palette.borderHairline, lineWidth: 1)
-                            )
-                            .padding(.vertical, 10)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(NordicPressScaleStyle())
-                    .padding(.vertical, -10)
-                    .accessibilityLabel("Clear API diagnostics")
-                }
-            }
 
-            let failingEndpoints = store.endpointHealth.values
-                .filter { $0.consecutiveFailures > 0 }
-                .sorted { $0.path < $1.path }
-            if !failingEndpoints.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("ENDPOINT HEALTH")
-                        .font(.system(size: 10, weight: .semibold))
-                        .tracking(0.8)
-                        .foregroundStyle(palette.warningAmber)
-
-                    ForEach(failingEndpoints) { record in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(record.path)
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(palette.textPrimary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Text(
-                                record.lastTSPCode == "079001"
-                                    ? "Refused (079001 · owner account required)"
-                                    : "\(record.consecutiveFailures)x failing · \(record.lastSummary)"
-                            )
-                            .font(.system(size: 11))
-                            .foregroundStyle(palette.textSecondary)
-                            .lineLimit(2)
-                            .privacySensitive()
-                        }
-                    }
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                        .fill(palette.warningAmber.opacity(0.10))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                        .strokeBorder(palette.warningAmber.opacity(0.28), lineWidth: 1)
-                )
-            }
-
-            if store.diagnostics.isEmpty {
-                VStack(alignment: .leading, spacing: NordicSpacing.sm) {
-                    HStack(spacing: NordicSpacing.sm) {
-                        Image(systemName: "terminal.fill")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(palette.textTertiary)
-
-                        Text("Awaiting Live EU Traffic")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(palette.textPrimary)
-                    }
-
-                    Text("Tap Test Login or send a command in Live EU mode to inspect HTTP requests, status codes, and raw TSP responses.")
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundStyle(palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(NordicSpacing.md)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .nordicCard()
-            } else {
-                VStack(spacing: 0) {
-                    let lastID = store.diagnostics.last?.id
-                    ForEach(store.diagnostics) { entry in
-                        diagnosticRow(entry)
-
-                        if entry.id != lastID {
+                        if store.diagnostics.count > 10 {
                             NordicHairline()
+
+                            Button {
+                                withAnimation(NordicAnimation.nordicEase(duration: 0.2)) {
+                                    showAllDiagnostics.toggle()
+                                }
+                            } label: {
+                                Text(showAllDiagnostics ? "Show less" : "Show more (\(store.diagnostics.count - 10))")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(palette.accentPine)
+                                    .frame(maxWidth: .infinity, minHeight: 42)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
+                    .nordicCard()
                 }
-                .nordicCard()
             }
         }
     }
@@ -838,10 +768,6 @@ public struct ConnectionSettingsView: View {
                         RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
                             .fill(palette.bgSurface)
                     )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                            .strokeBorder(palette.borderHairline, lineWidth: 1)
-                    )
 
                     HStack {
                         Spacer()
@@ -891,13 +817,13 @@ public struct ConnectionSettingsView: View {
         let status = entry.statusCode.map(String.init) ?? "ERR"
         let payload = """
         [\(formattedTimestamp(entry.timestamp))] \(entry.method.uppercased()) \(entry.path)
-        Status: \(status) · Duration: \(entry.durationMs) ms
+        Status: \(status), Duration: \(entry.durationMs) ms
         Summary: \(entry.summary)
 
         \(entry.responsePreview)
         """
         NordicPasteboard.copy(payload, localOnly: true, expiresAfter: 120)
-        store.showToast("Diagnostic Copied (Local · 2 min)")
+        store.showToast("Diagnostic copied")
     }
 }
 

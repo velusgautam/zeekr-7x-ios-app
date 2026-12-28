@@ -8,6 +8,7 @@ public struct SettingsView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("zeekr7x.weatherAtmosphereEnabled") private var weatherAtmosphereEnabled = true
     @State private var pendingAuthTask: Task<Void, Never>?
 
     public let onNavigate: (AppRoute) -> Void
@@ -26,9 +27,9 @@ public struct SettingsView: View {
 
                     serverAndAccountSection
 
-                    preferencesSection
+                    appearanceSection
 
-                    appFooter
+                    securitySection
                 }
                 .nordicReadableWidth()
                 .padding(.horizontal, NordicSpacing.horizontalMargin)
@@ -68,41 +69,27 @@ public struct SettingsView: View {
         }()
 
         return VStack(alignment: .leading, spacing: 10) {
-            NordicSectionHeader(title: "VEHICLE INFO")
+            NordicSectionHeader(title: "Vehicle")
 
             VStack(spacing: 0) {
-                // Vehicle Identity Header
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(palette.accentPineSoft)
-                            .frame(width: 44, height: 44)
-                        Image(systemName: "car.side.fill")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(palette.accentPine)
-                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(specs.modelYear) \(specs.modelName) \(specs.trimName)")
+                        .font(NordicFont.scaled(.subheadline, weight: .semibold))
+                        .foregroundStyle(palette.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(specs.modelYear) \(specs.modelName) \(specs.trimName)")
-                            .font(NordicFont.scaled(.subheadline, weight: .semibold))
-                            .foregroundStyle(palette.textPrimary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-
-                        Text(specs.paintName)
-                            .font(NordicFont.scaled(.caption, weight: .regular))
-                            .foregroundStyle(palette.textSecondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                    }
-
-                    Spacer(minLength: 4)
+                    Text(specs.paintName.replacingOccurrences(of: " · ", with: ", "))
+                        .font(NordicFont.scaled(.caption, weight: .regular))
+                        .foregroundStyle(palette.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
 
                 NordicHairline(inset: 14)
 
-                // Interactive VIN Row (tap to copy)
                 Button {
                     NordicPasteboard.copy(store.activeVIN, localOnly: true, expiresAfter: 120)
                     store.showToast("VIN Copied")
@@ -151,76 +138,52 @@ public struct SettingsView: View {
                 infoRow(label: "Odometer", value: formattedOdo, tabular: true)
 
                 NordicHairline(inset: 14)
-                infoRow(label: "12V Auxiliary Battery", value: formatted12V, tabular: true)
+                infoRow(label: "12V Battery", value: formatted12V, tabular: true)
 
                 NordicHairline(inset: 14)
                 infoRow(
-                    label: "Battery Pack",
-                    value: String(format: "%.0f kWh %@ (%.0f kWh usable)", specs.grossBatteryKWh, specs.batteryChemistry, specs.usableBatteryKWh),
+                    label: "Battery",
+                    value: String(format: "%.0f kWh %@", specs.grossBatteryKWh, specs.batteryChemistry),
                     tabular: true
                 )
 
                 NordicHairline(inset: 14)
-                infoRow(
-                    label: "Powertrain",
-                    value: "\(specs.maxPowerKW) kW (\(specs.maxHorsepower) hk) · \(specs.maxTorqueNm) Nm",
-                    tabular: true
-                )
-
-                NordicHairline(inset: 14)
-                infoRow(label: "Wheels & Tires", value: specs.tireSize, tabular: true)
-
-                NordicHairline(inset: 14)
-                infoRow(label: "Interior", value: specs.interiorName)
+                infoRow(label: "Tires", value: specs.tireSize, tabular: true)
             }
             .nordicCard()
         }
     }
 
-    // MARK: - 2. Server & Account Submenu
+    // MARK: - 2. Connection Section
 
     private var serverAndAccountSection: some View {
-        let indicatorColor: Color = {
+        let statusColor: Color = {
             if store.isLiveCloudConnected { return palette.accentPine }
             if store.activeSession?.isExpired == true || store.lastConnectionError != nil {
                 return palette.sentryRed
             }
-            return palette.warningAmber
+            return palette.textSecondary
         }()
 
         return VStack(alignment: .leading, spacing: 10) {
-            NordicSectionHeader(title: "CONNECTIVITY")
+            NordicSectionHeader(title: "Connection")
 
             VStack(spacing: 0) {
                 Button {
                     onNavigate(.connection)
                 } label: {
                     HStack(spacing: 12) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(store.isLiveCloudConnected ? palette.accentPineSoft : palette.bgSurface)
-                                .frame(width: 34, height: 34)
-                            Image(systemName: "antenna.radiowaves.left.and.right")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(store.isLiveCloudConnected ? palette.accentPine : palette.textSecondary)
-                        }
-
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("EU Cloud Connection")
+                            Text("EU Cloud")
                                 .font(.system(size: 14.5, weight: .semibold))
                                 .foregroundStyle(palette.textPrimary)
                                 .lineLimit(1)
 
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(indicatorColor)
-                                    .frame(width: 6, height: 6)
-                                Text(store.connectionStatusLabel)
-                                    .font(.system(size: 12, weight: .regular))
-                                    .foregroundStyle(palette.textSecondary)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-                            }
+                            Text(store.connectionStatusLabel)
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundStyle(statusColor)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                         }
 
                         Spacer(minLength: 8)
@@ -236,47 +199,39 @@ public struct SettingsView: View {
 
                 NordicHairline(inset: 14)
 
-                // Manual Live Telemetry Sync Row
                 Button {
                     store.refreshStatus(silent: false, forceFresh: true)
                 } label: {
                     HStack(spacing: 12) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(palette.bgSurface)
-                                .frame(width: 34, height: 34)
-                            if store.isSyncing {
-                                ProgressView()
-                                    .controlSize(.small)
-                                    .tint(palette.accentPine)
-                            } else {
-                                Image(systemName: "arrow.triangle.2.circlepath")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(palette.textSecondary)
-                            }
-                        }
-
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Sync Vehicle Telemetry")
+                            Text("Sync Telemetry")
                                 .font(NordicFont.scaled(.subheadline, weight: .medium))
                                 .foregroundStyle(palette.textPrimary)
                                 .lineLimit(1)
 
-                            lastSyncSubtitleView
-                                .font(NordicFont.scaled(.caption, weight: .regular))
-                                .nordicTabular()
-                                .foregroundStyle(palette.textSecondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
+                            if let synced = store.lastSyncedAt {
+                                Text("Last synced \(synced, style: .relative)")
+                                    .font(NordicFont.scaled(.caption, weight: .regular))
+                                    .nordicTabular()
+                                    .foregroundStyle(palette.textSecondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                            }
                         }
 
                         Spacer(minLength: 8)
 
-                        Text(store.isSyncing ? "Syncing…" : "Sync Now")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(palette.accentPine)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
+                        if store.isSyncing {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(palette.accentPine)
+                        } else {
+                            Text("Sync Now")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(palette.accentPine)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
                     }
                     .padding(14)
                     .contentShape(Rectangle())
@@ -288,11 +243,11 @@ public struct SettingsView: View {
         }
     }
 
-    // MARK: - 3. App Preferences (Appearance)
+    // MARK: - 3. Appearance Section
 
-    private var preferencesSection: some View {
+    private var appearanceSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            NordicSectionHeader(title: "APPEARANCE")
+            NordicSectionHeader(title: "Appearance")
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
@@ -300,27 +255,22 @@ public struct SettingsView: View {
                     Button {
                         store.clearThemeOverride(systemColorScheme: colorScheme)
                     } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "circle.lefthalf.filled")
-                                .font(.system(size: 12, weight: .semibold))
-                            Text("System")
-                                .font(.system(size: 12.5, weight: isSystemSelected ? .semibold : .medium))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        }
-                        .foregroundStyle(isSystemSelected ? palette.accentPine : palette.textSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(
-                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                                .fill(isSystemSelected ? palette.accentPineSoft : palette.bgSurface)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                                .strokeBorder(
-                                    isSystemSelected ? palette.accentPineBorder : palette.borderHairline,
-                                    lineWidth: 1
-                                )
-                        )
+                        Text("System")
+                            .font(.system(size: 13, weight: .medium))
+                            .lineLimit(1)
+                            .foregroundStyle(isSystemSelected ? palette.accentPine : palette.textSecondary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(
+                                RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                                    .fill(isSystemSelected ? palette.accentPineSoft : palette.bgSurface)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                                    .strokeBorder(
+                                        isSystemSelected ? palette.accentPineBorder : palette.borderHairline,
+                                        lineWidth: 1
+                                    )
+                            )
                     }
                     .buttonStyle(NordicPressScaleStyle())
                     .accessibilityAddTraits(isSystemSelected ? .isSelected : [])
@@ -330,27 +280,22 @@ public struct SettingsView: View {
                         Button {
                             store.setTheme(mode)
                         } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: mode == .night ? "moon.stars.fill" : "sun.max.fill")
-                                    .font(.system(size: 12, weight: .semibold))
-                                Text(mode.rawValue.replacingOccurrences(of: "Nordic ", with: ""))
-                                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                            }
-                            .foregroundStyle(isSelected ? palette.accentPine : palette.textSecondary)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(
-                                RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                                    .fill(isSelected ? palette.accentPineSoft : palette.bgSurface)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
-                                    .strokeBorder(
-                                        isSelected ? palette.accentPineBorder : palette.borderHairline,
-                                        lineWidth: 1
-                                    )
-                            )
+                            Text(mode.rawValue.replacingOccurrences(of: "Nordic ", with: ""))
+                                .font(.system(size: 13, weight: .medium))
+                                .lineLimit(1)
+                                .foregroundStyle(isSelected ? palette.accentPine : palette.textSecondary)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(
+                                    RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                                        .fill(isSelected ? palette.accentPineSoft : palette.bgSurface)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: NordicRadii.control, style: .continuous)
+                                        .strokeBorder(
+                                            isSelected ? palette.accentPineBorder : palette.borderHairline,
+                                            lineWidth: 1
+                                        )
+                                )
                         }
                         .buttonStyle(NordicPressScaleStyle())
                         .accessibilityLabel(mode.rawValue)
@@ -358,44 +303,63 @@ public struct SettingsView: View {
                     }
                 }
 
-                Text("System follows your device Light/Dark appearance. Manual selection persists across restarts.")
-                    .font(.system(size: 11.5, weight: .regular))
-                    .foregroundStyle(palette.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-
                 NordicHairline()
 
-                Toggle(
-                    isOn: Binding(
-                        get: { store.automationSettings.requireDeviceAuthForSensitiveActions },
-                        set: { enabled in
-                            if enabled {
-                                store.setRequireDeviceAuthForSensitiveActions(true)
-                            } else if store.isDeviceAuthAvailable {
-                                pendingAuthTask?.cancel()
-                                pendingAuthTask = store.performDeviceAuthenticatedAction(
-                                    reason: "Authenticate to disable Face ID / Passcode protection."
-                                ) {
-                                    store.setRequireDeviceAuthForSensitiveActions(false)
-                                }
-                            } else {
+                Toggle("Weather atmosphere", isOn: $weatherAtmosphereEnabled)
+                    .font(NordicFont.scaled(.subheadline, weight: .medium))
+                    .foregroundStyle(palette.textPrimary)
+                    .tint(palette.accentPine)
+
+                if weatherAtmosphereEnabled {
+                    HStack(spacing: 6) {
+                        Text("Weather data by  Weather")
+                            .foregroundStyle(palette.textTertiary)
+
+                        Spacer(minLength: 4)
+
+                        Link(
+                            "Legal",
+                            destination: store.weatherAttribution?.legalPageURL ?? WeatherAttributionInfo.fallbackLegalURL
+                        )
+                        .foregroundStyle(palette.textSecondary)
+                    }
+                    .font(NordicFont.scaled(.caption, weight: .regular))
+                }
+            }
+            .padding(14)
+            .nordicCard()
+        }
+    }
+
+    // MARK: - 4. Security Section
+
+    private var securitySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            NordicSectionHeader(title: "Security")
+
+            Toggle(
+                "Require Face ID for sensitive controls",
+                isOn: Binding(
+                    get: { store.automationSettings.requireDeviceAuthForSensitiveActions },
+                    set: { enabled in
+                        if enabled {
+                            store.setRequireDeviceAuthForSensitiveActions(true)
+                        } else if store.isDeviceAuthAvailable {
+                            pendingAuthTask?.cancel()
+                            pendingAuthTask = store.performDeviceAuthenticatedAction(
+                                reason: "Authenticate to disable Face ID / Passcode protection."
+                            ) {
                                 store.setRequireDeviceAuthForSensitiveActions(false)
                             }
+                        } else {
+                            store.setRequireDeviceAuthForSensitiveActions(false)
                         }
-                    )
-                ) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Require Face ID / Passcode")
-                            .font(NordicFont.scaled(.footnote, weight: .semibold))
-                            .foregroundStyle(palette.textPrimary)
-                        Text("Protects unlock, frunk, tailgate, windows, and Sentry disarm in Live EU mode.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(palette.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
-                }
-                .tint(palette.accentPine)
-            }
+                )
+            )
+            .font(NordicFont.scaled(.subheadline, weight: .medium))
+            .foregroundStyle(palette.textPrimary)
+            .tint(palette.accentPine)
             .onDisappear {
                 pendingAuthTask?.cancel()
                 pendingAuthTask = nil
@@ -405,26 +369,7 @@ public struct SettingsView: View {
         }
     }
 
-    // MARK: - Footer
-
-    private var appFooter: some View {
-        Text("Zeekr 7X Companion · EU TSP Gateway · Personal Build")
-            .font(.system(size: 11, weight: .regular))
-            .foregroundStyle(palette.textTertiary)
-            .frame(maxWidth: .infinity)
-            .padding(.top, 4)
-    }
-
     // MARK: - Helpers
-
-    @ViewBuilder
-    private var lastSyncSubtitleView: some View {
-        if let synced = store.lastSyncedAt {
-            Text("Last synced \(synced, style: .relative)")
-        } else {
-            Text("Pull fresh live state from EU cloud")
-        }
-    }
 
     private func infoRow(
         label: String,

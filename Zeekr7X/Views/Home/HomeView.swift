@@ -6,16 +6,12 @@ public struct HomeView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
     @AppStorage("zeekr7x.showWLTPRange") private var showWLTPRange = false
-    @AppStorage("zeekr7x.seasonalAtmosphereEnabled") private var seasonalAtmosphereEnabled = true
+    @AppStorage("zeekr7x.weatherAtmosphereEnabled") private var weatherAtmosphereEnabled = true
 
     @State private var showUnlockConfirmation = false
     @State private var showTailgateConfirmation = false
     @State private var showDisarmSentryConfirmation = false
     @State private var pendingAuthTask: Task<Void, Never>?
-
-    private var activeSeason: NordicSeason {
-        VehicleStateMachine.atmosphereSeason(for: store.state)
-    }
 
     public let onNavigate: (AppRoute) -> Void
 
@@ -25,9 +21,9 @@ public struct HomeView: View {
 
     public var body: some View {
         ZStack(alignment: .top) {
-            if seasonalAtmosphereEnabled {
-                NordicSeasonalAtmosphereView(season: activeSeason)
-                    .frame(height: 360)
+            if weatherAtmosphereEnabled {
+                WeatherAtmosphereView(kind: store.activeAtmosphereKind)
+                    .frame(height: 340)
                     .ignoresSafeArea(edges: .top)
                     .transition(.opacity)
             }
@@ -37,9 +33,9 @@ public struct HomeView: View {
                     headerSection
                     HeroStageView()
                         .padding(.top, NordicSpacing.xs)
-                        .padding(.bottom, NordicSpacing.sm)
-                    specHeadlineRow
-                        .padding(.bottom, NordicSpacing.lg)
+                        .padding(.bottom, NordicSpacing.xs)
+                    weatherReadoutRow
+                        .padding(.bottom, NordicSpacing.md)
                     quickActionBar
                         .padding(.bottom, NordicSpacing.lg)
                     navigationList
@@ -53,7 +49,10 @@ public struct HomeView: View {
         }
         .background(palette.bgPrimary.ignoresSafeArea())
         .sensoryFeedback(.selection, trigger: showWLTPRange)
-        .sensoryFeedback(.selection, trigger: seasonalAtmosphereEnabled)
+        .sensoryFeedback(.selection, trigger: weatherAtmosphereEnabled)
+        .task {
+            store.refreshWeatherIfNeeded()
+        }
         .onDisappear {
             pendingAuthTask?.cancel()
             pendingAuthTask = nil
@@ -74,7 +73,7 @@ public struct HomeView: View {
             Text("This will remotely unlock all doors on your Zeekr 7X.")
         }
         .confirmationDialog(
-            "Open 539 L Power Tailgate?",
+            "Open Power Tailgate?",
             isPresented: $showTailgateConfirmation,
             titleVisibility: .visible
         ) {
@@ -107,8 +106,32 @@ public struct HomeView: View {
 
     // MARK: - Top Header
 
+    private var homeHeaderStatus: (text: String, color: Color) {
+        switch store.state.chargingState {
+        case .charging:
+            if let power = store.state.reportedChargePowerKW, power > 0.1 {
+                return ("Charging, \(store.state.liveChargePowerLabel)", palette.chargingBlue)
+            }
+            return ("Charging", palette.chargingBlue)
+        case .connectedPaused:
+            return ("Plugged in", palette.textSecondary)
+        case .completed:
+            return ("Charge complete", palette.accentPine)
+        case .unplugged:
+            if store.state.isChargePortOpen {
+                return ("Charge port open", palette.textSecondary)
+            }
+            if !store.state.isLocked {
+                return ("Unlocked", palette.warningAmber)
+            }
+            return ("Parked", palette.textSecondary)
+        }
+    }
+
     private var headerSection: some View {
-        HStack(alignment: .top, spacing: NordicSpacing.sm) {
+        let status = homeHeaderStatus
+
+        return HStack(alignment: .top, spacing: NordicSpacing.sm) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(store.state.specs.modelName)
                     .font(NordicFont.scaled(.title2, weight: .semibold))
@@ -117,10 +140,10 @@ public struct HomeView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
 
-                Text(store.state.homeStatusSubtitle)
+                Text(status.text)
                     .font(NordicFont.scaled(.footnote, weight: .regular))
                     .nordicTabular()
-                    .foregroundStyle(store.state.isCharging ? palette.accentPine : palette.textSecondary)
+                    .foregroundStyle(status.color)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
@@ -172,51 +195,38 @@ public struct HomeView: View {
         .padding(.bottom, 4)
     }
 
-    // MARK: - Spec Headline & Seasonal Exterior Temp Row
+    // MARK: - Quiet Live Weather Readout
 
-    private var specHeadlineRow: some View {
-        HStack(spacing: NordicSpacing.sm) {
-            Text(store.state.specs.specHeadline)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(palette.textTertiary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.82)
-
-            Button {
-                withAnimation(NordicAnimation.nordicEase(duration: 0.35)) {
-                    seasonalAtmosphereEnabled.toggle()
-                }
-                store.showToast(
-                    seasonalAtmosphereEnabled
-                        ? "\(activeSeason.displayName) Atmosphere On"
-                        : "Seasonal Atmosphere Off"
-                )
-            } label: {
-                let tempInt = Int(store.state.exteriorTempC.rounded())
-                HStack(spacing: 4) {
-                    Image(systemName: activeSeason.symbolName)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(seasonalAtmosphereEnabled ? activeSeason.accentColor(for: palette.mode) : palette.textTertiary)
-                    Text("\(tempInt)°C")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .nordicTabular()
-                        .foregroundStyle(seasonalAtmosphereEnabled ? palette.textSecondary : palette.textTertiary)
-                        .lineLimit(1)
-                }
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3.5)
-                .background(Capsule().fill(palette.bgSurface))
-                .overlay(Capsule().strokeBorder(palette.borderHairline, lineWidth: 1))
-                .padding(.vertical, 10)
-                .contentShape(Rectangle())
+    private var weatherReadoutRow: some View {
+        Button {
+            withAnimation(NordicAnimation.nordicEase(duration: 0.3)) {
+                weatherAtmosphereEnabled.toggle()
             }
-            .buttonStyle(NordicPressScaleStyle())
-            .padding(.vertical, -10)
-            .accessibilityLabel("Exterior temperature \(Int(store.state.exteriorTempC.rounded())) degrees, \(activeSeason.displayName) particles \(seasonalAtmosphereEnabled ? "on" : "off"). Tap to toggle.")
+            store.showToast(
+                weatherAtmosphereEnabled
+                    ? "Weather atmosphere on"
+                    : "Weather atmosphere off"
+            )
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: store.activeWeatherSymbolName)
+                    .font(.system(size: 11, weight: .medium))
+
+                Text(store.activeWeatherSummaryLabel)
+                    .font(NordicFont.scaled(.caption, weight: .regular))
+                    .nordicTabular()
+                    .lineLimit(1)
+            }
+            .foregroundStyle(weatherAtmosphereEnabled ? palette.textSecondary : palette.textTertiary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, alignment: .center)
-        .padding(.horizontal, NordicSpacing.horizontalMargin)
+        .buttonStyle(NordicPressScaleStyle())
+        .padding(.vertical, -8)
+        .accessibilityLabel(
+            "\(store.activeWeatherSummaryLabel), weather atmosphere \(weatherAtmosphereEnabled ? "on" : "off"). Tap to toggle."
+        )
     }
 
     // MARK: - 5 Circular Quick-Action Buttons
@@ -337,6 +347,39 @@ public struct HomeView: View {
 
     // MARK: - Full-Width Navigation List
 
+    private var controlsSummarySubtitle: String {
+        if store.state.isTailgateOpen { return "Tailgate open" }
+        if store.state.isFrunkOpen { return "Frunk open" }
+        if store.state.isWindowsVented { return "Windows vented" }
+        if store.state.isPanoramicSunshadeClosed { return "Sunshade closed" }
+        if store.state.isChargePortOpen { return "Charge port open" }
+        return "All closed"
+    }
+
+    private var climateSummarySubtitle: String {
+        if store.state.isClimateActive {
+            return "Target \(store.state.formattedDriverTemp)°C"
+        }
+        return "\(Int(store.state.interiorTempC.rounded()))°C inside"
+    }
+
+    private var chargingSummarySubtitle: String {
+        let limit = store.state.chargeLimitPercent
+        switch store.state.chargingState {
+        case .charging:
+            if let power = store.state.reportedChargePowerKW, power > 0.1 {
+                return store.state.liveChargePowerLabel
+            }
+            return "Charging"
+        case .completed:
+            return "\(limit)% limit reached"
+        case .connectedPaused:
+            return "Plugged in"
+        case .unplugged:
+            return store.state.isChargePortOpen ? "Charge port open" : "\(limit)% limit"
+        }
+    }
+
     private var navigationList: some View {
         VStack(spacing: 0) {
             NordicHairline()
@@ -344,7 +387,7 @@ public struct HomeView: View {
             navigationRow(
                 systemImage: "slider.horizontal.3",
                 title: "Controls",
-                subtitle: "Closures · Windows · Sunshade · Lights"
+                subtitle: controlsSummarySubtitle
             ) {
                 onNavigate(.controls)
             }
@@ -354,7 +397,7 @@ public struct HomeView: View {
             navigationRow(
                 systemImage: "thermometer.medium",
                 title: "Climate",
-                subtitle: store.state.climateNavSubtitle
+                subtitle: climateSummarySubtitle
             ) {
                 onNavigate(.climate)
             }
@@ -364,7 +407,7 @@ public struct HomeView: View {
             navigationRow(
                 systemImage: "bolt.fill",
                 title: "Charging",
-                subtitle: store.state.chargingNavSubtitle
+                subtitle: chargingSummarySubtitle
             ) {
                 onNavigate(.charging)
             }
@@ -385,7 +428,7 @@ public struct HomeView: View {
             navigationRow(
                 systemImage: "gearshape.fill",
                 title: "Settings",
-                subtitle: "Vehicle Info · \(store.connectionStatusLabel)"
+                subtitle: store.connectionStatusLabel
             ) {
                 onNavigate(.settings)
             }
