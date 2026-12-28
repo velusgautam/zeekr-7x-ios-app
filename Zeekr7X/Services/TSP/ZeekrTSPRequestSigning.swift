@@ -223,6 +223,7 @@ public enum ZeekrEUTSPEndpoint: Equatable, Sendable {
     case vehicleStatus(vin: String, latest: Bool = false)
     case remoteControlState(vin: String)
     case remoteCommand(vin: String, serviceId: String)
+    case ecarxTelematicsControl(vin: String, serviceId: String)
     case appHeartbeat(vin: String? = nil)
     case chargingControl(vin: String)
     case chargingStatusQRVS(vin: String)
@@ -244,6 +245,7 @@ public enum ZeekrEUTSPEndpoint: Equatable, Sendable {
              .vehicleStatus,
              .remoteControlState,
              .remoteCommand,
+             .ecarxTelematicsControl,
              .appHeartbeat,
              .chargingControl,
              .chargingStatusQRVS,
@@ -271,6 +273,8 @@ public enum ZeekrEUTSPEndpoint: Equatable, Sendable {
              .setChargingPlan,
              .setTravelPlan:
             return "POST"
+        case .ecarxTelematicsControl:
+            return "PUT"
         case .tspCode,
              .regionURL,
              .vehicleList,
@@ -308,6 +312,9 @@ public enum ZeekrEUTSPEndpoint: Equatable, Sendable {
             return "/ms-app-bff/api/v1.0/remoteControl/getVehicleState"
         case .remoteCommand:
             return "/ms-remote-control/v1.0/remoteControl/control"
+        case .ecarxTelematicsControl(let vin, _):
+            let trimmed = vin.trimmingCharacters(in: .whitespacesAndNewlines)
+            return "/remote-control/vehicle/telematics/\(trimmed)"
         case .appHeartbeat:
             return "/ms-app-online-manager/api/v1.0/app/hb"
         case .chargingControl:
@@ -362,6 +369,7 @@ public enum ZeekrEUTSPEndpoint: Equatable, Sendable {
              .refreshToken,
              .remoteControlState,
              .remoteCommand,
+             .ecarxTelematicsControl,
              .appHeartbeat,
              .chargingControl,
              .chargingStatusQRVS,
@@ -384,6 +392,7 @@ public enum ZeekrEUTSPEndpoint: Equatable, Sendable {
              .vehicleStatus,
              .remoteControlState,
              .remoteCommand,
+             .ecarxTelematicsControl,
              .appHeartbeat,
              .chargingControl,
              .chargingStatusQRVS,
@@ -414,6 +423,7 @@ public enum ZeekrEUTSPEndpoint: Equatable, Sendable {
         case .vehicleStatus(let vin, _),
              .remoteControlState(let vin),
              .remoteCommand(let vin, _),
+             .ecarxTelematicsControl(let vin, _),
              .chargingControl(let vin),
              .chargingStatusQRVS(let vin),
              .latestSoc(let vin),

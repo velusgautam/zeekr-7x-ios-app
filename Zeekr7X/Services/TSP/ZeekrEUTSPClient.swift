@@ -641,7 +641,12 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
         }
 
         let normalizedVIN = vin.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        let encoded = try ZeekrTSPWireCodec.encodeCommandBody(command, vin: vin, encoder: jsonEncoder)
+        let encoded = try ZeekrTSPWireCodec.encodeCommandBody(
+            command,
+            vin: vin,
+            encoder: jsonEncoder,
+            userId: currentSession?.userId ?? ""
+        )
 
         if isLiveNetworkEnabled {
             try await sendOnlineHeartbeatBestEffort(vin: vin)
@@ -654,20 +659,75 @@ public actor ZeekrEUTSPClient: ZeekrAPIClientProtocol {
         }
 
         let requestBodyPreview = String(data: encoded.bodyData, encoding: .utf8)
-        let data = try await executeRequest(
-            request,
-            contextLabel: encoded.contextLabel,
-            requestBodyPreview: requestBodyPreview
-        )
-        try ZeekrTSPWireCodec.validateJSONEnvelope(from: data)
+        let data: Data
+        let receiptContextLabel: String
+        do {
+            let primaryData = try await executeRequest(
+                request,
+                contextLabel: encoded.contextLabel,
+                requestBodyPreview: requestBodyPreview
+            )
+            try ZeekrTSPWireCodec.validateJSONEnvelope(from: primaryData)
+            data = primaryData
+            receiptContextLabel = encoded.contextLabel
+        } catch {
+            guard case .setTailgate(let open) = command,
+                  Self.shouldFallbackTailgateToSystemA(error)
+            else {
+                throw error
+            }
+            let fallback = try ZeekrTSPWireCodec.encodeTailgateSystemAFallback(
+                open: open,
+                vin: vin,
+                encoder: jsonEncoder
+            )
+            let fallbackRequest = try buildSignedRequest(
+                endpoint: fallback.endpoint,
+                bodyData: fallback.bodyData
+            )
+            let fallbackBodyPreview = String(data: fallback.bodyData, encoding: .utf8)
+            let fallbackData = try await executeRequest(
+                fallbackRequest,
+                contextLabel: fallback.contextLabel,
+                requestBodyPreview: fallbackBodyPreview
+            )
+            try ZeekrTSPWireCodec.validateJSONEnvelope(from: fallbackData)
+            data = fallbackData
+            receiptContextLabel = fallback.contextLabel
+        }
         let ack = ZeekrTSPWireCodec.parseCommandAck(from: data)
 
         let receipt = CommandReceipt(
             commandId: ack.commandId ?? UUID().uuidString,
             acceptedAt: Date(),
-            message: ack.message ?? "Command Accepted (\(encoded.contextLabel))"
+            message: ack.message ?? "Command Accepted (\(receiptContextLabel))"
         )
         return (state: lastKnownStateByVIN[normalizedVIN] ?? .emptyLiveBaseline, receipt: receipt)
+    }
+
+    private static func shouldFallbackTailgateToSystemA(_ error: Error) -> Bool {
+        if error is CancellationError || error is URLError {
+            return false
+        }
+        guard let apiError = error as? ZeekrAPIError else {
+            return false
+        }
+        switch apiError {
+        case .httpStatus:
+            return true
+        case .commandRejected(let code, _):
+            return code != "079025"
+        case .sessionExpired,
+             .unauthenticated,
+             .missingSigningSecrets,
+             .invalidVIN,
+             .vinEncryptionFailed,
+             .encodingFailed,
+             .stubNotConfiguredForLiveNetwork:
+            return false
+        default:
+            return false
+        }
     }
 
     private func sendOnlineHeartbeatBestEffort(vin: String) async throws {
