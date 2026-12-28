@@ -1039,14 +1039,14 @@ final class Zeekr7XCoreTests: XCTestCase {
         XCTAssertEqual(frunkOpen.command, "start")
         XCTAssertEqual(frunkOpen.serviceParameters, [ZeekrServiceParameter(key: "target", value: "hood")])
 
-        // Tailgate (System A: RDU/stop open, RDL/start close with target=trunk)
+        // Tailgate (System B ECARX telematics: RDU_2/start open, RDL_2/start close with target=trunk)
         let tailgateOpen = ZeekrCommandPayload.from(.setTailgate(open: true))
-        XCTAssertEqual(tailgateOpen.serviceId, "RDU")
-        XCTAssertEqual(tailgateOpen.command, "stop")
+        XCTAssertEqual(tailgateOpen.serviceId, "RDU_2")
+        XCTAssertEqual(tailgateOpen.command, "start")
         XCTAssertEqual(tailgateOpen.serviceParameters, [ZeekrServiceParameter(key: "target", value: "trunk")])
 
         let tailgateClose = ZeekrCommandPayload.from(.setTailgate(open: false))
-        XCTAssertEqual(tailgateClose.serviceId, "RDL")
+        XCTAssertEqual(tailgateClose.serviceId, "RDL_2")
         XCTAssertEqual(tailgateClose.command, "start")
         XCTAssertEqual(tailgateClose.serviceParameters, [ZeekrServiceParameter(key: "target", value: "trunk")])
 
@@ -1107,17 +1107,284 @@ final class Zeekr7XCoreTests: XCTestCase {
         XCTAssertFalse((heartbeatRequest.value(forHTTPHeaderField: "X-VIN") ?? "").isEmpty)
         XCTAssertNotEqual(heartbeatRequest.value(forHTTPHeaderField: "X-VIN"), vin)
 
-        let tailgateEndpoint = ZeekrEUTSPEndpoint.remoteCommand(vin: vin, serviceId: "RDU_2")
-        XCTAssertEqual(tailgateEndpoint.httpMethod, "POST")
-        XCTAssertEqual(tailgateEndpoint.path, "/ms-remote-control/v1.0/remoteControl/control")
+        let tailgateEndpoint = ZeekrTSPWireCodec.endpoint(for: "RDU_2", vin: vin)
+        XCTAssertEqual(tailgateEndpoint, .ecarxTelematicsControl(vin: vin, serviceId: "RDU_2"))
+        XCTAssertEqual(tailgateEndpoint.httpMethod, "PUT")
+        XCTAssertEqual(tailgateEndpoint.path, "/remote-control/vehicle/telematics/\(vin)")
         XCTAssertEqual(tailgateEndpoint.vinForHeader, vin)
-        let tailgateBody = Data(#"{"command":"start","serviceId":"RDU_2","setting":{"serviceParameters":[{"key":"target","value":"trunk"}]}}"#.utf8)
-        let tailgateRequest = try await client.buildSignedRequest(endpoint: tailgateEndpoint, bodyData: tailgateBody)
-        XCTAssertEqual(tailgateRequest.httpMethod, "POST")
-        XCTAssertEqual(tailgateRequest.url?.path, "/ms-remote-control/v1.0/remoteControl/control")
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let encodedTailgate = try ZeekrTSPWireCodec.encodeCommandBody(
+            .setTailgate(open: true),
+            vin: vin,
+            encoder: encoder,
+            userId: "12345",
+            now: Date(timeIntervalSince1970: 1_765_280_000)
+        )
+        XCTAssertEqual(encodedTailgate.endpoint, .ecarxTelematicsControl(vin: vin, serviceId: "RDU_2"))
+        let tailgateJSON = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: encodedTailgate.bodyData) as? [String: Any]
+        )
+        XCTAssertEqual(tailgateJSON["serviceId"] as? String, "RDU_2")
+        XCTAssertEqual(tailgateJSON["command"] as? String, "start")
+        XCTAssertEqual(tailgateJSON["creator"] as? String, "tc")
+        XCTAssertEqual(tailgateJSON["userId"] as? String, "12345")
+        XCTAssertEqual(tailgateJSON["timestamp"] as? String, "1765280000000")
+        let scheduling = try XCTUnwrap(tailgateJSON["operationScheduling"] as? [String: Any])
+        XCTAssertTrue(scheduling.isEmpty)
+        let serviceParams = try XCTUnwrap(tailgateJSON["serviceParameters"] as? [[String: String]])
+        XCTAssertEqual(serviceParams, [["key": "target", "value": "trunk"]])
+
+        let tailgateRequest = try await client.buildSignedRequest(
+            endpoint: encodedTailgate.endpoint,
+            bodyData: encodedTailgate.bodyData
+        )
+        XCTAssertEqual(tailgateRequest.httpMethod, "PUT")
+        XCTAssertEqual(tailgateRequest.url?.path, "/remote-control/vehicle/telematics/\(vin)")
         XCTAssertFalse((tailgateRequest.value(forHTTPHeaderField: "X-SIGNATURE") ?? "").isEmpty)
         XCTAssertFalse((tailgateRequest.value(forHTTPHeaderField: "X-VIN") ?? "").isEmpty)
         XCTAssertNotEqual(tailgateRequest.value(forHTTPHeaderField: "X-VIN"), vin)
+    }
+
+    func testTailgateSystemBAndFallbackDispatch() async throws {
+        let vin = "L6T79T2E5SN000001"
+        let secrets = ZeekrSigningSecrets(
+            appId: "test-app-id",
+            hmacAccessKey: "test-access-key",
+            hmacSecretKey: "test-hmac-secret",
+            prodSecret: "test-prod-secret",
+            vinKey: "0123456789ABCDEF",
+            vinIV: "FEDCBA9876543210"
+        )
+        let session = ZeekrSession(
+            accessToken: "bearer-token",
+            refreshToken: "refresh-token",
+            userId: "998877",
+            expiresAt: Date().addingTimeInterval(3600)
+        )
+
+        func readBody(_ request: URLRequest) -> String {
+            if let body = request.httpBody {
+                return String(data: body, encoding: .utf8) ?? ""
+            }
+            if let stream = request.httpBodyStream {
+                stream.open()
+                defer { stream.close() }
+                var data = Data()
+                let bufferSize = 1024
+                let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
+                defer { buffer.deallocate() }
+                while stream.hasBytesAvailable {
+                    let read = stream.read(buffer, maxLength: bufferSize)
+                    if read <= 0 { break }
+                    data.append(buffer, count: read)
+                }
+                return String(data: data, encoding: .utf8) ?? ""
+            }
+            return ""
+        }
+
+        // 1. System B success (code 1000, success: true) — single command request, no System A fallback, diagnostic redaction
+        do {
+            let testID = UUID().uuidString
+            let recorded = LockedValue<[(method: String, path: String, body: String)]>([])
+            let diagnostics = LockedValue<[APIDiagnosticEntry]>([])
+            let urlSession = MockURLProtocol.makeSession(testID: testID) { request in
+                let path = request.url?.path ?? ""
+                if path.contains("/app/hb") {
+                    return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"000000","data":{}}"#)
+                }
+                let body = readBody(request)
+                recorded.withLock { $0.append((request.httpMethod ?? "", path, body)) }
+                return MockURLProtocol.jsonResponse(for: request, body: #"{"code":1000,"success":true,"data":{"commandId":"cmd-b-1"}}"#)
+            }
+            defer { MockURLProtocol.removeHandler(for: testID) }
+
+            let client = ZeekrEUTSPClient(
+                configuration: .productionEU,
+                secrets: secrets,
+                session: session,
+                isLiveNetworkEnabled: true,
+                urlSession: urlSession,
+                onDiagnostic: { entry in
+                    diagnostics.withLock { $0.append(entry) }
+                }
+            )
+            let (_, receipt) = try await client.sendCommand(.setTailgate(open: true), vin: vin)
+            XCTAssertEqual(receipt.commandId, "cmd-b-1")
+            let calls = recorded.withLock { $0 }
+            XCTAssertEqual(calls.count, 1)
+            XCTAssertEqual(calls[0].method, "PUT")
+            XCTAssertEqual(calls[0].path, "/remote-control/vehicle/telematics/\(vin)")
+            XCTAssertTrue(calls[0].body.contains(#""serviceId":"RDU_2""#))
+            XCTAssertTrue(calls[0].body.contains(#""command":"start""#))
+
+            let telematicsDiag = diagnostics.withLock {
+                $0.first { $0.path.contains("/remote-control/vehicle/telematics/") }
+            }
+            let diag = try XCTUnwrap(telematicsDiag)
+            XCTAssertFalse(diag.path.contains(vin))
+            XCTAssertTrue(diag.path.contains("/remote-control/vehicle/telematics/<vin>"))
+            XCTAssertFalse(diag.responsePreview.contains("998877"))
+        }
+
+        // 2. System B HTTP 404 (00A01) -> System A fallback for OPEN (RDU / start / target=trunk)
+        do {
+            let testID = UUID().uuidString
+            let recorded = LockedValue<[(method: String, path: String, body: String)]>([])
+            let urlSession = MockURLProtocol.makeSession(testID: testID) { request in
+                let path = request.url?.path ?? ""
+                if path.contains("/app/hb") {
+                    return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"000000","data":{}}"#)
+                }
+                let body = readBody(request)
+                recorded.withLock { $0.append((request.httpMethod ?? "", path, body)) }
+                if path.contains("/telematics/") {
+                    return MockURLProtocol.jsonResponse(
+                        for: request,
+                        statusCode: 404,
+                        body: #"{"code":"00A01","success":false,"message":"not found"}"#
+                    )
+                }
+                return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"000000","success":true,"data":{"commandId":"cmd-a-open"}}"#)
+            }
+            defer { MockURLProtocol.removeHandler(for: testID) }
+
+            let client = ZeekrEUTSPClient(
+                configuration: .productionEU,
+                secrets: secrets,
+                session: session,
+                isLiveNetworkEnabled: true,
+                urlSession: urlSession
+            )
+            let (_, receipt) = try await client.sendCommand(.setTailgate(open: true), vin: vin)
+            XCTAssertEqual(receipt.commandId, "cmd-a-open")
+            let calls = recorded.withLock { $0 }
+            XCTAssertEqual(calls.count, 2)
+            XCTAssertEqual(calls[0].method, "PUT")
+            XCTAssertEqual(calls[1].method, "POST")
+            XCTAssertEqual(calls[1].path, "/ms-remote-control/v1.0/remoteControl/control")
+            XCTAssertTrue(calls[1].body.contains(#""serviceId":"RDU""#))
+            XCTAssertTrue(calls[1].body.contains(#""command":"start""#))
+            XCTAssertFalse(calls[1].body.contains(#""command":"stop""#))
+            XCTAssertTrue(calls[1].body.contains(#""value":"trunk""#))
+        }
+
+        // 3. System B HTTP 200 rejected (037000) -> System A fallback for OPEN (RDU / start / target=trunk)
+        do {
+            let testID = UUID().uuidString
+            let recorded = LockedValue<[(method: String, path: String, body: String)]>([])
+            let urlSession = MockURLProtocol.makeSession(testID: testID) { request in
+                let path = request.url?.path ?? ""
+                if path.contains("/app/hb") {
+                    return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"000000","data":{}}"#)
+                }
+                let body = readBody(request)
+                recorded.withLock { $0.append((request.httpMethod ?? "", path, body)) }
+                if path.contains("/telematics/") {
+                    return MockURLProtocol.jsonResponse(
+                        for: request,
+                        body: #"{"code":"037000","success":false,"message":"parameter is incorrect"}"#
+                    )
+                }
+                return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"000000","success":true,"data":{"commandId":"cmd-a-open-2"}}"#)
+            }
+            defer { MockURLProtocol.removeHandler(for: testID) }
+
+            let client = ZeekrEUTSPClient(
+                configuration: .productionEU,
+                secrets: secrets,
+                session: session,
+                isLiveNetworkEnabled: true,
+                urlSession: urlSession
+            )
+            let (_, receipt) = try await client.sendCommand(.setTailgate(open: true), vin: vin)
+            XCTAssertEqual(receipt.commandId, "cmd-a-open-2")
+            let calls = recorded.withLock { $0 }
+            XCTAssertEqual(calls.count, 2)
+            XCTAssertEqual(calls[0].method, "PUT")
+            XCTAssertEqual(calls[1].method, "POST")
+            XCTAssertEqual(calls[1].path, "/ms-remote-control/v1.0/remoteControl/control")
+            XCTAssertTrue(calls[1].body.contains(#""serviceId":"RDU""#))
+            XCTAssertTrue(calls[1].body.contains(#""command":"start""#))
+        }
+
+        // 4. System B HTTP 404 -> System A fallback for CLOSE (RDL_2 / start / target=trunk)
+        do {
+            let testID = UUID().uuidString
+            let recorded = LockedValue<[(method: String, path: String, body: String)]>([])
+            let urlSession = MockURLProtocol.makeSession(testID: testID) { request in
+                let path = request.url?.path ?? ""
+                if path.contains("/app/hb") {
+                    return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"000000","data":{}}"#)
+                }
+                let body = readBody(request)
+                recorded.withLock { $0.append((request.httpMethod ?? "", path, body)) }
+                if path.contains("/telematics/") {
+                    return MockURLProtocol.jsonResponse(for: request, statusCode: 404, body: #"{"code":"00A01","success":false}"#)
+                }
+                return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"000000","success":true,"data":{"commandId":"cmd-a-close"}}"#)
+            }
+            defer { MockURLProtocol.removeHandler(for: testID) }
+
+            let client = ZeekrEUTSPClient(
+                configuration: .productionEU,
+                secrets: secrets,
+                session: session,
+                isLiveNetworkEnabled: true,
+                urlSession: urlSession
+            )
+            let (_, receipt) = try await client.sendCommand(.setTailgate(open: false), vin: vin)
+            XCTAssertEqual(receipt.commandId, "cmd-a-close")
+            let calls = recorded.withLock { $0 }
+            XCTAssertEqual(calls.count, 2)
+            XCTAssertEqual(calls[0].method, "PUT")
+            XCTAssertTrue(calls[0].body.contains(#""serviceId":"RDL_2""#))
+            XCTAssertEqual(calls[1].method, "POST")
+            XCTAssertEqual(calls[1].path, "/ms-remote-control/v1.0/remoteControl/control")
+            XCTAssertTrue(calls[1].body.contains(#""serviceId":"RDL_2""#))
+            XCTAssertTrue(calls[1].body.contains(#""command":"start""#))
+            XCTAssertTrue(calls[1].body.contains(#""value":"trunk""#))
+        }
+
+        // 5. No fallback on plain HTTP 401 (sessionExpired) or 079025 signature error
+        for (statusCode, responseBody, expectCode) in [
+            (401, #"{"code":"079012","message":"token expired"}"#, "sessionExpired"),
+            (200, #"{"code":"079025","success":false,"message":"bad signature"}"#, "079025")
+        ] {
+            let testID = UUID().uuidString
+            let recorded = LockedValue<[(method: String, path: String)]>([])
+            let urlSession = MockURLProtocol.makeSession(testID: testID) { request in
+                let path = request.url?.path ?? ""
+                if path.contains("/app/hb") {
+                    return MockURLProtocol.jsonResponse(for: request, body: #"{"code":"000000","data":{}}"#)
+                }
+                recorded.withLock { $0.append((request.httpMethod ?? "", path)) }
+                return MockURLProtocol.jsonResponse(for: request, statusCode: statusCode, body: responseBody)
+            }
+            defer { MockURLProtocol.removeHandler(for: testID) }
+
+            let client = ZeekrEUTSPClient(
+                configuration: .productionEU,
+                secrets: secrets,
+                session: session,
+                isLiveNetworkEnabled: true,
+                urlSession: urlSession
+            )
+            do {
+                _ = try await client.sendCommand(.setTailgate(open: true), vin: vin)
+                XCTFail("Expected error for \(expectCode)")
+            } catch ZeekrAPIError.sessionExpired where expectCode == "sessionExpired" {
+                // Expected
+            } catch ZeekrAPIError.commandRejected(let code, _) where code == expectCode {
+                // Expected
+            } catch {
+                XCTFail("Unexpected error for \(expectCode): \(error)")
+            }
+            let calls = recorded.withLock { $0 }
+            XCTAssertEqual(calls.count, 1, "Must not fall back to System A for \(expectCode)")
+        }
     }
 
     @MainActor

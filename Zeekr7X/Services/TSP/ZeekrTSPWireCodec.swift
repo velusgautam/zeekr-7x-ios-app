@@ -161,8 +161,8 @@ public struct ZeekrCommandPayload: Codable, Equatable, Sendable {
 
         case .setTailgate(let open):
             return ZeekrCommandPayload(
-                serviceId: open ? "RDU" : "RDL",
-                command: open ? "stop" : "start",
+                serviceId: open ? "RDU_2" : "RDL_2",
+                command: "start",
                 serviceParameters: [ZeekrServiceParameter(key: "target", value: "trunk")]
             )
 
@@ -249,6 +249,9 @@ public struct ZeekrCommandPayload: Codable, Equatable, Sendable {
 public enum ZeekrTSPWireCodec {
     public static let signatureFailure079025Guidance =
         "Signature authentication failed (079025) — verify Prod Secret / HMAC keys extracted for your EU Zeekr app version."
+
+    /// Powered tailgate commands dispatched via ECARX System B (`PUT /remote-control/vehicle/telematics/{vin}`).
+    public static let ecarxTelematicsServiceIDs: Set<String> = ["RDU_2", "RDL_2"]
 
     private static let activeChargingStateCodes: Set<Int> = [2, 15, 24, 25, 28, 30]
     private static let connectedChargerStateCodes: Set<Int> = [2, 4, 5, 6, 15, 24, 25, 26, 28, 30]
@@ -470,6 +473,7 @@ public enum ZeekrTSPWireCodec {
         _ command: VehicleCommand,
         vin: String,
         encoder: JSONEncoder,
+        userId: String = "",
         now: Date = Date(),
         calendar: Calendar = .current
     ) throws -> (endpoint: ZeekrEUTSPEndpoint, bodyData: Data, contextLabel: String) {
@@ -510,7 +514,20 @@ public enum ZeekrTSPWireCodec {
 
         default:
             let payload = ZeekrCommandPayload.from(command)
-            let endpoint = endpoint(for: payload.serviceId, vin: vin)
+            let targetEndpoint = endpoint(for: payload.serviceId, vin: vin)
+            if ecarxTelematicsServiceIDs.contains(payload.serviceId) {
+                let ecarxBody = EcarxControlRequestDTO(
+                    command: payload.command,
+                    creator: "tc",
+                    operationScheduling: [:],
+                    serviceId: payload.serviceId,
+                    serviceParameters: payload.serviceParameters,
+                    timestamp: String(Int64(now.timeIntervalSince1970 * 1000)),
+                    userId: userId
+                )
+                let body = try encodeJSON(ecarxBody, with: encoder)
+                return (targetEndpoint, body, "Command · \(payload.serviceId) (Telematics)")
+            }
             let wireBody = RemoteControlRequestDTO(
                 command: payload.command,
                 serviceId: payload.serviceId,
@@ -520,13 +537,42 @@ public enum ZeekrTSPWireCodec {
             let label = payload.serviceId == "RCS"
                 ? "Command · RCS (\(payload.command))"
                 : "Command · \(payload.serviceId)"
-            return (endpoint, body, label)
+            return (targetEndpoint, body, label)
         }
+    }
+
+    /// System A fallback payload when ECARX System B (`PUT /remote-control/vehicle/telematics/{vin}`)
+    /// is unrouted or rejected for the tailgate. Mirrors the verified Zeekr 7X latch-release payload
+    /// (`RDU` + `start` + `target=trunk`, matching Frunk `RDU` + `start` + `target=hood`).
+    public static func encodeTailgateSystemAFallback(
+        open: Bool,
+        vin: String,
+        encoder: JSONEncoder
+    ) throws -> (endpoint: ZeekrEUTSPEndpoint, bodyData: Data, contextLabel: String) {
+        let serviceId = open ? "RDU" : "RDL_2"
+        let payload = ZeekrCommandPayload(
+            serviceId: serviceId,
+            command: "start",
+            serviceParameters: [ZeekrServiceParameter(key: "target", value: "trunk")]
+        )
+        let wireBody = RemoteControlRequestDTO(
+            command: payload.command,
+            serviceId: payload.serviceId,
+            setting: payload.setting
+        )
+        let body = try encodeJSON(wireBody, with: encoder)
+        let label = open
+            ? "Command · RDU (Tailgate Latch Fallback)"
+            : "Command · RDL_2 (Tailgate Close Fallback)"
+        return (.remoteCommand(vin: vin, serviceId: serviceId), body, label)
     }
 
     public static func endpoint(for serviceId: String, vin: String) -> ZeekrEUTSPEndpoint {
         if serviceId == "RCS" {
             return .chargingControl(vin: vin)
+        }
+        if ecarxTelematicsServiceIDs.contains(serviceId) {
+            return .ecarxTelematicsControl(vin: vin, serviceId: serviceId)
         }
         return .remoteCommand(vin: vin, serviceId: serviceId)
     }
@@ -1800,6 +1846,16 @@ struct RemoteControlRequestDTO: Encodable {
     let command: String
     let serviceId: String
     let setting: ZeekrCommandSetting
+}
+
+struct EcarxControlRequestDTO: Encodable {
+    let command: String
+    let creator: String
+    let operationScheduling: [String: Int]
+    let serviceId: String
+    let serviceParameters: [ZeekrServiceParameter]
+    let timestamp: String
+    let userId: String
 }
 
 struct AppHeartbeatRequestDTO: Encodable {
