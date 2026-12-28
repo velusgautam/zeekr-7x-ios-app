@@ -936,6 +936,27 @@ final class Zeekr7XCoreTests: XCTestCase {
         XCTAssertEqual(VehicleCameraAngle.rear34.resolvedStudioAssetName(for: state, isDarkMode: false, assetExists: exists).name, "zeekr7x-rear34-tailgate-open")
     }
 
+    func testAllStudioAndCabinAssetsExistInAppBundle() {
+        var expectedAssets: [String] = []
+        for angle in VehicleCameraAngle.allCases {
+            for visualState in VehicleVisualState.priorityOrder(for: angle) {
+                let base = VehicleVisualState.assetBaseName(for: angle, visualState: visualState)
+                expectedAssets.append(base)
+                expectedAssets.append("\(base)-dark")
+            }
+        }
+        XCTAssertEqual(expectedAssets.count, 50)
+        expectedAssets.append("zeekr7x-cabin-overhead-light")
+        expectedAssets.append("zeekr7x-cabin-overhead-dark")
+
+        for name in expectedAssets {
+            XCTAssertTrue(NordicAssetImage.exists(named: name), "Expected bundled asset missing: \(name)")
+        }
+
+        XCTAssertFalse(NordicAssetImage.exists(named: "zeekr7x-interior-cabin"), "Unused asset should be removed")
+        XCTAssertFalse(NordicAssetImage.exists(named: "zeekr7x-interior-cockpit"), "Unused asset should be removed")
+    }
+
     func testPanoramicSunshadeTelemetryAndCommands() {
         // curtainPos is percent open: 100 = open, 0..5 = closed, >100 = N/A sentinel
         let openByPos = Data(#"""

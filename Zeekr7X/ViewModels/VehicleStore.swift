@@ -47,6 +47,7 @@ public final class VehicleStore {
     public private(set) var state: VehicleState
     public private(set) var themeMode: NordicThemeMode = .night
     public private(set) var hasManualThemeOverride: Bool = false
+    public private(set) var systemColorScheme: ColorScheme = .dark
     public private(set) var cameraAngle: VehicleCameraAngle = .front34
     public private(set) var activeToast: ToastNotification?
     public private(set) var drlFlashCount: Int = 0
@@ -278,6 +279,17 @@ public final class VehicleStore {
         self.usesCustomKeychain = !(keychain is ZeekrKeychainStore) || (apiClient == nil)
 
         if apiClient == nil || usesCustomUserDefaults || usesCustomKeychain {
+            #if canImport(UIKit)
+            let detectedSystemScheme: ColorScheme?
+            if apiClient == nil {
+                let resolved = Self.currentNativeSystemColorScheme()
+                    ?? (UITraitCollection.current.userInterfaceStyle == .light ? .light : .dark)
+                self.systemColorScheme = resolved
+                detectedSystemScheme = resolved
+            } else {
+                detectedSystemScheme = nil
+            }
+            #endif
             if let savedRaw = userDefaults.string(forKey: Self.persistedThemeKey),
                let savedTheme = NordicThemeMode(rawValue: savedRaw)
             {
@@ -285,8 +297,9 @@ public final class VehicleStore {
                 self.hasManualThemeOverride = true
             } else if apiClient == nil {
                 #if canImport(UIKit)
-                let isLightSystem = UITraitCollection.current.userInterfaceStyle == .light
-                self.themeMode = isLightSystem ? .frost : .night
+                if let detectedSystemScheme {
+                    self.themeMode = (detectedSystemScheme == .light) ? .frost : .night
+                }
                 #endif
             }
 
@@ -823,11 +836,36 @@ public final class VehicleStore {
         }
     }
 
+    private static func currentNativeSystemColorScheme() -> ColorScheme? {
+        #if canImport(UIKit)
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let activeScene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
+        guard let style = activeScene?.traitCollection.userInterfaceStyle, style != .unspecified else {
+            return nil
+        }
+        return style == .light ? .light : .dark
+        #else
+        return nil
+        #endif
+    }
+
     public func syncSystemColorScheme(_ scheme: ColorScheme) {
+        if systemColorScheme != scheme {
+            systemColorScheme = scheme
+        }
         guard !hasManualThemeOverride else { return }
         let target: NordicThemeMode = (scheme == .light) ? .frost : .night
         if themeMode != target {
-            themeMode = target
+            withAnimation(NordicAnimation.themeTransition) {
+                themeMode = target
+            }
+        }
+    }
+
+    public func refreshSystemColorSchemeFromNative() {
+        guard injectedClient == nil else { return }
+        if let native = Self.currentNativeSystemColorScheme() {
+            syncSystemColorScheme(native)
         }
     }
 
@@ -844,13 +882,22 @@ public final class VehicleStore {
         showToast("\(mode.rawValue) Theme")
     }
 
-    public func clearThemeOverride(systemColorScheme: ColorScheme) {
+    public func clearThemeOverride(systemColorScheme explicitScheme: ColorScheme? = nil) {
         triggerSelectionHaptic()
+        let resolvedScheme: ColorScheme
+        if let explicitScheme {
+            resolvedScheme = explicitScheme
+        } else if injectedClient == nil {
+            resolvedScheme = Self.currentNativeSystemColorScheme() ?? systemColorScheme
+        } else {
+            resolvedScheme = systemColorScheme
+        }
+        self.systemColorScheme = resolvedScheme
         hasManualThemeOverride = false
         if canPersistDefaults {
             userDefaults.removeObject(forKey: Self.persistedThemeKey)
         }
-        let target: NordicThemeMode = (systemColorScheme == .light) ? .frost : .night
+        let target: NordicThemeMode = (resolvedScheme == .light) ? .frost : .night
         withAnimation(NordicAnimation.themeTransition) {
             themeMode = target
         }
@@ -858,6 +905,7 @@ public final class VehicleStore {
     }
 
     public func handleScenePhaseActive() {
+        refreshSystemColorSchemeFromNative()
         var needsRebuild = false
         var contextChanged = false
         let previousVIN = activeVIN
