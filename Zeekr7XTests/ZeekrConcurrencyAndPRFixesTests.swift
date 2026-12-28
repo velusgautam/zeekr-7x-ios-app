@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 #if canImport(WeatherKit)
 import WeatherKit
@@ -1348,6 +1349,69 @@ final class ZeekrConcurrencyAndPRFixesTests: XCTestCase {
         var shiftedCar = carWithSeconds
         shiftedCar.scheduleList = [TravelScheduleSlot(day: "01", startTime: "08:00:00", timerActivation: "1")]
         XCTAssertFalse(TripOrchestrator.carPlanMatchesDesired(carPlan: shiftedCar, desiredPlan: desired))
+    }
+
+    // MARK: - Live Native System Appearance Sync
+
+    @MainActor
+    func testSystemThemeTracksLiveSystemColorSchemeChanges() {
+        let suiteName = "Zeekr7X.ThemeListenerTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = VehicleStore(
+            apiClient: AsyncTestTransport(),
+            userDefaults: defaults,
+            keychain: SimpleTestKeychain()
+        )
+        XCTAssertFalse(store.hasManualThemeOverride)
+        XCTAssertNil(store.preferredColorSchemeOverride)
+
+        store.syncSystemColorScheme(.light)
+        XCTAssertEqual(store.systemColorScheme, .light)
+        XCTAssertEqual(store.themeMode, .frost)
+
+        store.syncSystemColorScheme(.dark)
+        XCTAssertEqual(store.systemColorScheme, .dark)
+        XCTAssertEqual(store.themeMode, .night)
+    }
+
+    @MainActor
+    func testManualThemeOverrideTracksBackgroundSystemSchemeAndRestoresOnClear() {
+        let suiteName = "Zeekr7X.ThemeOverrideTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = VehicleStore(
+            apiClient: AsyncTestTransport(),
+            userDefaults: defaults,
+            keychain: SimpleTestKeychain()
+        )
+        store.syncSystemColorScheme(.light)
+        XCTAssertEqual(store.themeMode, .frost)
+
+        store.setTheme(.night)
+        XCTAssertTrue(store.hasManualThemeOverride)
+        XCTAssertEqual(store.preferredColorSchemeOverride, .dark)
+        XCTAssertEqual(store.themeMode, .night)
+        XCTAssertEqual(defaults.string(forKey: "zeekr7x.selectedThemeMode"), NordicThemeMode.night.rawValue)
+
+        // While manually overridden, background OS scheme changes must keep updating systemColorScheme
+        // without clobbering the user's manual theme choice.
+        store.syncSystemColorScheme(.light)
+        XCTAssertEqual(store.systemColorScheme, .light)
+        XCTAssertEqual(store.themeMode, .night)
+
+        // Clearing back to System with no argument restores the tracked OS appearance (.light -> .frost).
+        store.clearThemeOverride()
+        XCTAssertFalse(store.hasManualThemeOverride)
+        XCTAssertNil(store.preferredColorSchemeOverride)
+        XCTAssertEqual(store.themeMode, .frost)
+        XCTAssertNil(defaults.string(forKey: "zeekr7x.selectedThemeMode"))
+
+        // Subsequent live OS changes immediately update themeMode again.
+        store.syncSystemColorScheme(.dark)
+        XCTAssertEqual(store.themeMode, .night)
     }
 }
 

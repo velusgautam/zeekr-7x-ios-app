@@ -257,7 +257,7 @@ public struct NordicThemeModifier: ViewModifier {
     }
 
     public func body(content: Content) -> some View {
-        // Palette injection only: `.preferredColorScheme` is owned once at the app/window seam
+        // Palette injection only: window appearance override is owned once at the app/window seam
         // so automatic Light/Dark system syncing is never overridden by default `.night` mode.
         content
             .environment(\.nordicPalette, mode.palette)

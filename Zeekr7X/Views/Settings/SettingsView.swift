@@ -7,7 +7,6 @@ import SwiftUI
 public struct SettingsView: View {
     @Environment(VehicleStore.self) private var store
     @Environment(\.nordicPalette) private var palette
-    @Environment(\.colorScheme) private var colorScheme
     @AppStorage("zeekr7x.weatherAtmosphereEnabled") private var weatherAtmosphereEnabled = true
     @State private var pendingAuthTask: Task<Void, Never>?
 
@@ -253,7 +252,7 @@ public struct SettingsView: View {
                 HStack(spacing: 8) {
                     let isSystemSelected = !store.hasManualThemeOverride
                     Button {
-                        store.clearThemeOverride(systemColorScheme: colorScheme)
+                        store.clearThemeOverride()
                     } label: {
                         Text("System")
                             .font(.system(size: 13, weight: .medium))
