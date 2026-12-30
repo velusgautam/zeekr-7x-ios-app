@@ -111,7 +111,7 @@ final class ZeekrSecurityAndKeychainTests: XCTestCase {
         let decrypted = try XCTUnwrap(SecKeyCreateDecryptedData(priv2048, .rsaEncryptionPKCS1, encryptedData as CFData, &err) as Data?)
         XCTAssertEqual(String(data: decrypted, encoding: .utf8), secret)
 
-        // Generate 1024-bit keypair and verify rejection.
+        // Generate 1024-bit keypair (matching Zeekr EU Cloud's server-issued key) and verify round-trip.
         let attrs1024: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
             kSecAttrKeySizeInBits as String: 1024
@@ -119,7 +119,21 @@ final class ZeekrSecurityAndKeychainTests: XCTestCase {
         let priv1024 = try XCTUnwrap(SecKeyCreateRandomKey(attrs1024 as CFDictionary, &err))
         let pub1024 = try XCTUnwrap(SecKeyCopyPublicKey(priv1024))
         let pubData1024 = try XCTUnwrap(SecKeyCopyExternalRepresentation(pub1024, &err) as Data?)
-        XCTAssertNil(ZeekrCrypto.encryptPasswordRSA(secret, publicKeyPEMOrBase64: pubData1024.base64EncodedString()))
+        let encrypted1024B64 = try XCTUnwrap(ZeekrCrypto.encryptPasswordRSA(secret, publicKeyPEMOrBase64: pubData1024.base64EncodedString()))
+        let encrypted1024Data = try XCTUnwrap(Data(base64Encoded: encrypted1024B64))
+        let decrypted1024 = try XCTUnwrap(SecKeyCreateDecryptedData(priv1024, .rsaEncryptionPKCS1, encrypted1024Data as CFData, &err) as Data?)
+        XCTAssertEqual(String(data: decrypted1024, encoding: .utf8), secret)
+
+        // Generate 512-bit keypair and verify rejection.
+        let attrs512: [String: Any] = [
+            kSecAttrKeyType as String: kSecAttrKeyTypeRSA,
+            kSecAttrKeySizeInBits as String: 512
+        ]
+        if let priv512 = SecKeyCreateRandomKey(attrs512 as CFDictionary, &err),
+           let pub512 = SecKeyCopyPublicKey(priv512),
+           let pubData512 = SecKeyCopyExternalRepresentation(pub512, &err) as Data? {
+            XCTAssertNil(ZeekrCrypto.encryptPasswordRSA(secret, publicKeyPEMOrBase64: pubData512.base64EncodedString()))
+        }
     }
 
     func testAES128CBCVINEncryptionRoundTrip() throws {

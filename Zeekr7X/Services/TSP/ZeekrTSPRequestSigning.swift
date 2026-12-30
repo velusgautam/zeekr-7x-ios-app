@@ -9,11 +9,12 @@ import Security
 /// RSA password encryption, and AES-128-CBC VIN header encryption.
 public enum ZeekrCrypto {
     /// Minimum RSA modulus size (bits) accepted for password encryption.
-    public static let minimumRSABitLength = 2048
+    /// Zeekr EU Cloud issues a 1024-bit RSA password public key, so keys below 1024 bits are rejected.
+    public static let minimumRSABitLength = 1024
 
     /// Encrypts `password` using RSA PKCS#1 v1.5 with an X.509 SPKI or PKCS#1 public key
     /// provided in PEM or raw Base64 DER format, returning a Base64 ciphertext string.
-    /// Rejects keys smaller than `minimumRSABitLength` (2048 bits).
+    /// Rejects keys smaller than `minimumRSABitLength` (1024 bits).
     public static func encryptPasswordRSA(_ password: String, publicKeyPEMOrBase64: String) -> String? {
         let stripped = publicKeyPEMOrBase64
             .replacingOccurrences(of: "-----BEGIN PUBLIC KEY-----", with: "")
